@@ -95,3 +95,8 @@ Affects: SPEC sections 6.1, 6.3, 6.4; stages 2 and 7.
 Decision: Draft orientation and notation are a user setting with "American" and "European" presets. Exact definitions are pending confirmation (see the next entry once settled). The setting affects display only (`thrums show`, canvas, renders), never the stored data.
 Reason: Weavers learn one convention and read drafts in it.
 Affects: SPEC sections 10 (quadrant orientation), 11 (`thrums show`); stages 5 and 6.
+
+## 2026-12-08: Drafting convention is a switch with presets plus Custom
+Decision: The convention setting is a switch, American | European, plus Custom. Custom exposes the individual choices: threading above or below the drawdown, end 1 left or right, treadling read top-down or bottom-up, filled tie-up cell means rising or sinking. It is a user preference stored in settings, not in draft files, and it changes display only. Editing in a sinking-notation tie-up writes the complement to the stored (rising) tie-up. Notation is kept separate from the loom's shed type, which is a physical property that changes the cloth. Not a slider: the conventions are bundles of independent choices with no meaningful in-between. Exact European preset details are still to be confirmed (comparison page shared 2026-12-08).
+Reason: Weavers read drafts in the convention they learned; files must stay neutral so they can be shared across conventions.
+Affects: SPEC sections 10 and 11 (`thrums show --convention`); stages 5 and 6; settings file.
