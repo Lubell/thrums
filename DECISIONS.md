@@ -132,3 +132,14 @@ Affects: SPEC sections 6.2 to 6.4, 9, 11, 14.2.
 Decision: The European preset is: threading below the drawdown (tie-up bottom right), end 1 at the right, treadling read bottom-up (pick 1 at the bottom), filled tie-up cell means the shaft sinks. The American preset is: threading above (tie-up top right), end 1 at the right, treadling read top-down, filled tie-up cell means the shaft rises. Still unconfirmed: which threading row is shaft 1 in the European layout (working assumption: the row next to the drawdown).
 Reason: Confirmed by the user and a colleague, 2026-12-08.
 Affects: Drafting convention switch; stages 5 and 6.
+
+## 2026-12-08: Stage 3 implementation choices
+Decision:
+- `Document.execute` applies the command, then checks the HARD rules; on a HARD violation it reverts and returns the violations (nothing recorded, no change notification). A command that cannot run at all raises `CommandRejectedError` from `apply` (draft untouched), reported as a `command_rejected` violation. On success `execute` returns []; warnings come from `Document.violations()` (cached).
+- Drag merging: `PaintCells` carries a `stroke` id. Consecutive paints with the same stroke, quadrant, and value merge into one undo step until `end_merge()` (mouse release), undo, redo, or save.
+- `EditPalette` replaces the whole palette and refuses if a color in use would disappear; `add` and `replace` helpers build the common cases.
+- `ResizeDraft` and `ChangeLoom` snapshot the draft for revert. `ResizeDraft` removes what no longer fits (the stage 7 UI confirms first); `ChangeLoom` refuses instead, as `change_loom` does.
+- Change notification uses a `Region` set (quadrant, drawdown, colors, palette, meta, structure) so views can redraw only what changed. The undo history is capped at 1000 steps.
+- The lint rule for exception names requires an `Error` suffix, so SPEC's "rejected" exception is `CommandRejectedError`.
+Reason: Predictable editing with exact undo, and cheap incremental redraws later.
+Affects: SPEC section 8, stages 6 and 7.
