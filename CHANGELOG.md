@@ -2,6 +2,13 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 4: Native format (v1)
+
+- `io/base.py`: `DraftFormat` interface; `DraftFormatError`, `NewerVersionError`, `SaveRefusedError`. `thrums.io.format_for_path` chooses a format by extension.
+- `io/native.py`: `NativeFormat`; `save` keeps the previous file as `NAME.thrums.bak`, refuses to overwrite a file from a newer format version, writes atomically with fsync, and keeps permissions and symlinks; `migrate` and the `MIGRATIONS` chain for future versions; `file_version`; clearer errors for empty, binary, truncated, deeply nested, and wrongly typed files, and for newer versions.
+- CLI: `thrums convert` will not write over a newer-version file.
+- Tests: property tests that any draft (either control mode, any palette, unicode text) survives save and load and writes identical bytes when saved again; damaged-file fuzzing that only ever yields a draft or a `DraftFormatError`; `.bak` contents, permissions, symlinks, and failure at each step; newer-version refusal; migration ordering with made-up versions; loading 64 shafts, 2000 x 2000 within the open budget (about 30 ms).
+
 ## Stage 3: Document and commands
 
 - `app/commands.py`: `SetCell`, `PaintCells` (merges within one drag stroke), `SetThreadingShaft`, `ResizeDraft`, `SetWarpColor`, `SetWeftColor`, `EditPalette` (with `add` and `replace`), `ChangeLoom`, `EditMeta`; `Region` for change notification; `CommandRejectedError`.

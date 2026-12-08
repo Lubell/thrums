@@ -26,7 +26,13 @@ from thrums.core.loom import (
 )
 from thrums.core.model import ControlMode, Draft
 from thrums.core.validate import INFORMATIONAL_RULES, Severity, Violation, has_hard, validate
-from thrums.io.native import DraftFormatError, atomic_write_text, load, save
+from thrums.io.native import (
+    DraftFormatError,
+    SaveRefusedError,
+    atomic_write_text,
+    load,
+    save,
+)
 from thrums.paths import user_looms_dir
 from thrums.resources import LOOM_PRESETS_DIR
 from thrums.textview import TextMode, describe_loom, render_draft
@@ -133,7 +139,10 @@ def cmd_convert(args: argparse.Namespace) -> int:
             print(_format_violation(v), file=sys.stderr)
         _err("not converted; nothing was written")
         return EXIT_FAILED
-    save(result, args.output)
+    try:
+        save(result, args.output)
+    except SaveRefusedError as exc:
+        raise CliError(str(exc)) from None
     print(f"Wrote {args.output} ({describe_loom(result)})")
     return EXIT_OK
 
