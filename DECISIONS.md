@@ -127,3 +127,8 @@ Decision:
 - `jsonschema` has no type information; it is used only through `thrums/core/schema.py`, with mypy told to skip its import (no stubs dependency added).
 Reason: Keep data safe by default and keep the core API predictable.
 Affects: SPEC sections 6.2 to 6.4, 9, 11, 14.2.
+
+## 2026-12-08: European convention preset confirmed
+Decision: The European preset is: threading below the drawdown (tie-up bottom right), end 1 at the right, treadling read bottom-up (pick 1 at the bottom), filled tie-up cell means the shaft sinks. The American preset is: threading above (tie-up top right), end 1 at the right, treadling read top-down, filled tie-up cell means the shaft rises. Still unconfirmed: which threading row is shaft 1 in the European layout (working assumption: the row next to the drawdown).
+Reason: Confirmed by the user and a colleague, 2026-12-08.
+Affects: Drafting convention switch; stages 5 and 6.
