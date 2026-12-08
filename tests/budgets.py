@@ -1,0 +1,6 @@
+"""Performance budgets (SPEC 14.1), in seconds. Adjust thresholds here only."""
+
+DRAWDOWN_64S_2000X2000 = 0.050
+VALIDATE_64S_2000X2000 = 0.100
+CANVAS_REPAINT_SINGLE_CELL = 0.016
+OPEN_2000X2000_TO_FIRST_PAINT = 1.0

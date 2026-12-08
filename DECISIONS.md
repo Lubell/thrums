@@ -65,3 +65,38 @@ Affects: SPEC sections 3, 6.2, 7.3, 10, 14.3 (every `resources/...` path means `
 Decision: Add `jsonschema` (Draft 2020-12 validator) as a runtime dependency, starting in stage 2. Schemas are standard JSON Schema files in `thrums/resources/schemas/`.
 Reason: Presets and yarn files come from outside contributors, who can check them with any standard JSON Schema tool. A well-tested validator gives clear error paths, and a hand-written checker would drift from the schema files. The cost is a small dependency tree (attrs, referencing, rpds-py).
 Affects: SPEC sections 2, 6.2, 7.3, 14.2.
+
+## 2026-12-08: Stage 1 pulls in small pieces of later stages
+Decision: Stage 1 includes (a) a minimal `LoomProfile`/`LoomType` in `core/loom.py` (no presets or loader), (b) `convert.to_liftplan`, and (c) a read-only version 1 loader in `io/native.py`. Stage 2 completes `loom.py` and `convert.py`; stage 4 adds saving, atomic writes, migration, and `DraftFormat`.
+Reason: `Draft` needs a loom, the stage 1 property test needs a TREADLE-to-LIFTPLAN conversion, and `thrums show FILE` needs to read a file.
+Affects: SPEC section 12 (stages 1, 2, 4).
+
+## 2026-12-08: Liftplan stores selected shafts; shed type applies on top
+Decision: `liftplan` (and the liftplan derived from tie-up and treadling) records which shafts are selected on each pick. On a SINKING shed the selected shafts go down. `to_liftplan` keeps the shed type, so the drawdown is unchanged.
+Reason: This is what the SPEC section 5 formula does for both control modes.
+Affects: SPEC sections 5, 6.4.
+
+## 2026-12-08: Draft.yarns waits for stage 9
+Decision: `Draft` has `sett_epcm` and `ppcm` (default `None`) now; the `yarns` field is added in stage 9 with the `Yarn` type.
+Reason: `Yarn` does not exist before stage 9, and an untyped placeholder would weaken type checking.
+Affects: SPEC section 4.
+
+## 2026-12-08: Text and fixture orientation
+Decision: In fixtures and `thrums show`, end 1 is the leftmost column, pick 1 is the top row, and the threading shows the highest shaft on top (shaft 1 next to the drawdown). Fixture files store the draft in the section 9 layout plus an `expected_drawdown`.
+Reason: Matches the SPEC section 5 reference drawdowns ("pick 1: X.X." for threading 1,2,1,2 lifting shaft 1).
+Affects: SPEC sections 5, 11; GUI orientation settings come in stage 5 and 6.
+
+## 2026-12-08: Loom type sets the control mode; CUSTOM is the untyped default
+Decision: A loom with a specific type must use that type's control mode (SPEC 6.1 table); creating a mismatched profile is an error. Shed type is not forced. CUSTOM means "type not set": any control mode and shed type are allowed, and it is the default when a user does not pick a type. A CUSTOM loom gets a gentle, informational reminder to set its type (an informational rule in stage 2, shown in the loom panel in stage 7), never a blocking warning. `to_liftplan` on a typed treadle loom changes the loom type to CUSTOM.
+Reason: Drafts should match the real loom, but first-time users should not have to classify their loom before they can start.
+Affects: SPEC sections 6.1, 6.3, 6.4; stages 2 and 7.
+
+## 2026-12-08: American and European drafting conventions are a user option
+Decision: Draft orientation and notation are a user setting with "American" and "European" presets. Exact definitions are pending confirmation (see the next entry once settled). The setting affects display only (`thrums show`, canvas, renders), never the stored data.
+Reason: Weavers learn one convention and read drafts in it.
+Affects: SPEC sections 10 (quadrant orientation), 11 (`thrums show`); stages 5 and 6.
+
+## 2026-12-08: Drafting convention is a switch with presets plus Custom
+Decision: The convention setting is a switch, American | European, plus Custom. Custom exposes the individual choices: threading above or below the drawdown, end 1 left or right, treadling read top-down or bottom-up, filled tie-up cell means rising or sinking. It is a user preference stored in settings, not in draft files, and it changes display only. Editing in a sinking-notation tie-up writes the complement to the stored (rising) tie-up. Notation is kept separate from the loom's shed type, which is a physical property that changes the cloth. Not a slider: the conventions are bundles of independent choices with no meaningful in-between. Exact European preset details are still to be confirmed (comparison page shared 2026-12-08).
+Reason: Weavers read drafts in the convention they learned; files must stay neutral so they can be shared across conventions.
+Affects: SPEC sections 10 and 11 (`thrums show --convention`); stages 5 and 6; settings file.

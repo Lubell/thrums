@@ -61,3 +61,4 @@ markers = [
     "perf: performance budget tests (deselect with -m 'not perf')",
 ]
 qt_api = "pyside6"
+pythonpath = ["."]
