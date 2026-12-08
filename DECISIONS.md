@@ -65,3 +65,23 @@ Affects: SPEC sections 3, 6.2, 7.3, 10, 14.3 (every `resources/...` path means `
 Decision: Add `jsonschema` (Draft 2020-12 validator) as a runtime dependency, starting in stage 2. Schemas are standard JSON Schema files in `thrums/resources/schemas/`.
 Reason: Presets and yarn files come from outside contributors, who can check them with any standard JSON Schema tool. A well-tested validator gives clear error paths, and a hand-written checker would drift from the schema files. The cost is a small dependency tree (attrs, referencing, rpds-py).
 Affects: SPEC sections 2, 6.2, 7.3, 14.2.
+
+## 2026-12-08: Stage 1 pulls in small pieces of later stages
+Decision: Stage 1 includes (a) a minimal `LoomProfile`/`LoomType` in `core/loom.py` (no presets or loader), (b) `convert.to_liftplan`, and (c) a read-only version 1 loader in `io/native.py`. Stage 2 completes `loom.py` and `convert.py`; stage 4 adds saving, atomic writes, migration, and `DraftFormat`.
+Reason: `Draft` needs a loom, the stage 1 property test needs a TREADLE-to-LIFTPLAN conversion, and `thrums show FILE` needs to read a file.
+Affects: SPEC section 12 (stages 1, 2, 4).
+
+## 2026-12-08: Liftplan stores selected shafts; shed type applies on top
+Decision: `liftplan` (and the liftplan derived from tie-up and treadling) records which shafts are selected on each pick. On a SINKING shed the selected shafts go down. `to_liftplan` keeps the shed type, so the drawdown is unchanged.
+Reason: This is what the SPEC section 5 formula does for both control modes.
+Affects: SPEC sections 5, 6.4.
+
+## 2026-12-08: Draft.yarns waits for stage 9
+Decision: `Draft` has `sett_epcm` and `ppcm` (default `None`) now; the `yarns` field is added in stage 9 with the `Yarn` type.
+Reason: `Yarn` does not exist before stage 9, and an untyped placeholder would weaken type checking.
+Affects: SPEC section 4.
+
+## 2026-12-08: Text and fixture orientation
+Decision: In fixtures and `thrums show`, end 1 is the leftmost column, pick 1 is the top row, and the threading shows the highest shaft on top (shaft 1 next to the drawdown). Fixture files store the draft in the section 9 layout plus an `expected_drawdown`.
+Reason: Matches the SPEC section 5 reference drawdowns ("pick 1: X.X." for threading 1,2,1,2 lifting shaft 1).
+Affects: SPEC sections 5, 11; GUI orientation settings come in stage 5 and 6.

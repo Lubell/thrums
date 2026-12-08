@@ -1,0 +1,96 @@
+{
+  "description": "SPEC 5: 2/2 twill in LIFTPLAN mode (same drawdown as twill_2_2)",
+  "draft": {
+    "format": "thrums",
+    "version": 1,
+    "meta": {
+      "title": "2/2 twill, liftplan",
+      "author": "",
+      "notes": "",
+      "created": "",
+      "modified": ""
+    },
+    "loom": {
+      "name": "Generic 4-shaft table",
+      "loom_type": "TABLE",
+      "num_shafts": 4,
+      "num_treadles": null,
+      "control_mode": "LIFTPLAN",
+      "shed_type": "RISING"
+    },
+    "num_ends": 4,
+    "num_picks": 4,
+    "threading": [
+      [
+        1
+      ],
+      [
+        2
+      ],
+      [
+        3
+      ],
+      [
+        4
+      ]
+    ],
+    "tieup": null,
+    "treadling": null,
+    "liftplan": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        4,
+        1
+      ]
+    ],
+    "palette": [
+      {
+        "color": {
+          "r": 47,
+          "g": 42,
+          "b": 38,
+          "name": "Dark"
+        },
+        "yarn_id": null
+      },
+      {
+        "color": {
+          "r": 244,
+          "g": 237,
+          "b": 225,
+          "name": "Light"
+        },
+        "yarn_id": null
+      }
+    ],
+    "warp_colors": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "weft_colors": [
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "expected_drawdown": [
+    "XX..",
+    ".XX.",
+    "..XX",
+    "X..X"
+  ]
+}

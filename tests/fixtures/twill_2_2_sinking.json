@@ -1,0 +1,109 @@
+{
+  "description": "SPEC 5: 2/2 twill on a SINKING shed (inverted drawdown)",
+  "draft": {
+    "format": "thrums",
+    "version": 1,
+    "meta": {
+      "title": "2/2 twill, sinking shed",
+      "author": "",
+      "notes": "",
+      "created": "",
+      "modified": ""
+    },
+    "loom": {
+      "name": "4-shaft sinking shed",
+      "loom_type": "CUSTOM",
+      "num_shafts": 4,
+      "num_treadles": 4,
+      "control_mode": "TREADLE",
+      "shed_type": "SINKING"
+    },
+    "num_ends": 4,
+    "num_picks": 4,
+    "threading": [
+      [
+        1
+      ],
+      [
+        2
+      ],
+      [
+        3
+      ],
+      [
+        4
+      ]
+    ],
+    "tieup": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        4,
+        1
+      ]
+    ],
+    "treadling": [
+      [
+        1
+      ],
+      [
+        2
+      ],
+      [
+        3
+      ],
+      [
+        4
+      ]
+    ],
+    "liftplan": null,
+    "palette": [
+      {
+        "color": {
+          "r": 47,
+          "g": 42,
+          "b": 38,
+          "name": "Dark"
+        },
+        "yarn_id": null
+      },
+      {
+        "color": {
+          "r": 244,
+          "g": 237,
+          "b": 225,
+          "name": "Light"
+        },
+        "yarn_id": null
+      }
+    ],
+    "warp_colors": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "weft_colors": [
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "expected_drawdown": [
+    "..XX",
+    "X..X",
+    "XX..",
+    ".XX."
+  ]
+}
