@@ -2,6 +2,12 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 3: Document and commands
+
+- `app/commands.py`: `SetCell`, `PaintCells` (merges within one drag stroke), `SetThreadingShaft`, `ResizeDraft`, `SetWarpColor`, `SetWeftColor`, `EditPalette` (with `add` and `replace`), `ChangeLoom`, `EditMeta`; `Region` for change notification; `CommandRejectedError`.
+- `app/document.py`: `Document` with `execute` (validates and rejects HARD violations, leaving the draft unchanged), undo and redo with labels, drag merging and `end_merge`, dirty tracking that survives undo, redo, merges, and discarded branches, a 1000-step history cap, cached drawdown and violations, and plain-callback change listeners.
+- Tests: every command's apply then revert restores the draft exactly; refused commands change nothing; a drag is one undo step; property test of random command sequences: undo all restores the original, redo all restores the final state, and no HARD violation ever remains.
+
 ## Stage 2: Looms, presets, validation, conversion
 
 - `core/loom.py`: loom type sets the control mode (CUSTOM is free); `LoomPreset`, preset parsing with variant expansion, `load_presets` (built-in plus `$XDG_CONFIG_HOME/thrums/looms/`, user files override by id, corrupt or invalid files skipped with a warning), `preset_to_dict` for sharing.
