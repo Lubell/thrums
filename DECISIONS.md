@@ -40,3 +40,18 @@ Affects: SPEC sections 4, 7.
 Decision: The project is named Thrums (the leftover warp ends on a loom). Python package, CLI command, file extension (`.thrums`), and config/state folder names all use `thrums`.
 Reason: A craft term weavers know; short, typeable, and free on PyPI as of 2026-12-08.
 Affects: All files and paths.
+
+## 2026-12-08: License
+Decision: Thrums is licensed GPL-3.0-or-later.
+Reason: Keeps the app and community-contributed loom and yarn data open; compatible with PySide6 (LGPL).
+Affects: SPEC sections 14.3, 15; `LICENSE`, `pyproject.toml`.
+
+## 2026-12-08: Depend on PySide6-Essentials, not the PySide6 meta-package
+Decision: The runtime Qt dependency is `PySide6-Essentials` (pinned `>=6.12,<6.13`), which contains QtCore, QtGui, QtWidgets, and QtSvg.
+Reason: The full `PySide6` package also pulls in Addons, WebEngine, and PDF (over 150 MB) that Thrums does not use. If a later stage needs an Addons module, revisit this.
+Affects: SPEC section 2, 14.1.
+
+## 2026-12-08: Ruff checks Python files only
+Decision: Ruff excludes `*.md`, so the pseudocode blocks in `SPEC.md` are not linted or reformatted.
+Reason: Current ruff versions format Python code blocks in Markdown, and the spec's pseudocode is intentionally not valid Python.
+Affects: `pyproject.toml`, `scripts/check.sh`.
