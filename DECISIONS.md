@@ -100,3 +100,30 @@ Affects: SPEC sections 10 (quadrant orientation), 11 (`thrums show`); stages 5 a
 Decision: The convention setting is a switch, American | European, plus Custom. Custom exposes the individual choices: threading above or below the drawdown, end 1 left or right, treadling read top-down or bottom-up, filled tie-up cell means rising or sinking. It is a user preference stored in settings, not in draft files, and it changes display only. Editing in a sinking-notation tie-up writes the complement to the stored (rising) tie-up. Notation is kept separate from the loom's shed type, which is a physical property that changes the cloth. Not a slider: the conventions are bundles of independent choices with no meaningful in-between. Exact European preset details are still to be confirmed (comparison page shared 2026-12-08).
 Reason: Weavers read drafts in the convention they learned; files must stay neutral so they can be shared across conventions.
 Affects: SPEC sections 10 and 11 (`thrums show --convention`); stages 5 and 6; settings file.
+
+## 2026-12-08: Dobby bars count the picks in the repeat
+Decision: `dobby_bars_exceeded` compares `max_dobby_bars` with the length of the shortest repeating cycle of the lift sequence (all picks if it never repeats), not with the number of distinct lift rows.
+Reason: A dobby chain advances one bar per pick, so every pick of the repeat needs its own bar even when rows recur.
+Affects: SPEC section 6.3.
+
+## 2026-12-08: Stage 2 ships generic loom presets only
+Decision: Stage 2 bundles the seven generic presets from SPEC 6.2. Named manufacturer models are added later in a separate pass, each with a cited source and human verification.
+Reason: Never invent loom specs; sourcing and checking named models is its own task.
+Affects: SPEC section 6.2, stage 2.
+
+## 2026-12-08: Generic floor looms allow two treadles per pick
+Decision: The generic jack, counterbalance, and countermarch presets set `max_treadles_per_pick` to 2. The `LoomProfile` default stays 1.
+Reason: Two feet is normal practice, and many drafts (skeleton tie-ups) rely on it.
+Affects: generic presets.
+
+## 2026-12-08: Stage 2 implementation choices
+Decision:
+- Conversions (`to_treadling`, `change_loom`) refuse rather than drop: any mark on a shaft or treadle the target loom lacks (threading, tie-up, liftplan, or treadling) is a HARD violation, and the draft comes back unchanged. Removing content first, after the user confirms, is the caller's job (SPEC 14.2, stage 7). On success the returned violation list is empty; callers run `validate` for warnings.
+- Changing shed type (or converting liftplan to treadling) re-derives the tie-up from the lifted shafts, so the drawdown is preserved even when picks combine treadles.
+- Variant ids are `<base id>-<slug of suffix>`; variant display names default to `<base display name> (<suffix>)` and may be overridden with a `display_name` in the variant.
+- Informational rules (`unused_shaft`, `unused_treadle`, `loom_type_custom`) stay SOFT, listed in `INFORMATIONAL_RULES`; the CLI prints them as "note".
+- `unbalanced_shed` default tolerance: a pick is flagged when its raised-shaft count is more than a quarter of the shafts away from half (4 shafts: only 0 or 4 up; 8 shafts: 0, 1, 7, or 8). Configurable in `ValidationConfig`.
+- `thrums convert` needs a writer, so `io/native.py` gains `draft_to_dict`, `dumps`, and an atomic `save` now (temp file, fsync, replace). Stage 4 adds `.bak` copies, newer-version protection, migration, and `DraftFormat`. `convert` and `loom export` refuse to overwrite an existing output without `--force`.
+- `jsonschema` has no type information; it is used only through `thrums/core/schema.py`, with mypy told to skip its import (no stubs dependency added).
+Reason: Keep data safe by default and keep the core API predictable.
+Affects: SPEC sections 6.2 to 6.4, 9, 11, 14.2.

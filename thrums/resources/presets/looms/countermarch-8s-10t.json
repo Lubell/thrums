@@ -1,0 +1,21 @@
+{
+  "schema": "thrums-loom-preset",
+  "schema_version": 1,
+  "id": "generic/countermarch-8s-10t",
+  "display_name": "Generic countermarch loom, 8 shafts, 10 treadles",
+  "manufacturer": "Generic",
+  "model": "Countermarch loom",
+  "loom_type": "FLOOR_COUNTERMARCH",
+  "shed_type": "RISING",
+  "num_shafts": 8,
+  "num_treadles": 10,
+  "max_treadles_per_pick": 2,
+  "max_dobby_bars": null,
+  "weaving_width_cm": null,
+  "heddles_per_shaft": null,
+  "source_url": null,
+  "verified": false,
+  "contributed_by": "",
+  "notes": "Generic preset: a typical configuration, not a specific manufacturer's model. Adjust width and heddles to match your loom.",
+  "discontinued": false
+}

@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Thrums loom preset",
+  "description": "One loom model, optionally with variants (widths, shaft counts). See CONTRIBUTING-LOOMS.md. Array positions in error messages are counted from 1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "schema_version", "id", "display_name", "manufacturer", "model",
+    "loom_type", "shed_type", "num_shafts"
+  ],
+  "properties": {
+    "schema": {"const": "thrums-loom-preset"},
+    "schema_version": {"const": 1},
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "manufacturer-slug/model-slug[-details], lowercase, stable once published"
+    },
+    "display_name": {"$ref": "#/$defs/text1"},
+    "manufacturer": {"$ref": "#/$defs/text1"},
+    "model": {"$ref": "#/$defs/text1"},
+    "loom_type": {
+      "enum": ["FLOOR_JACK", "FLOOR_COUNTERBALANCE", "FLOOR_COUNTERMARCH", "TABLE",
+               "DOBBY_MECHANICAL", "DOBBY_COMPUTER", "CUSTOM"]
+    },
+    "control_mode": {
+      "enum": ["TREADLE", "LIFTPLAN"],
+      "description": "Required for CUSTOM looms; otherwise implied by loom_type"
+    },
+    "shed_type": {"enum": ["RISING", "SINKING"]},
+    "num_shafts": {"$ref": "#/$defs/shafts"},
+    "num_treadles": {"$ref": "#/$defs/treadles"},
+    "max_treadles_per_pick": {"type": "integer", "minimum": 1},
+    "max_dobby_bars": {"type": ["integer", "null"], "minimum": 1},
+    "weaving_width_cm": {"$ref": "#/$defs/width"},
+    "heddles_per_shaft": {"$ref": "#/$defs/heddles"},
+    "variants": {"type": "array", "items": {"$ref": "#/$defs/variant"}},
+    "upgradable_to": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "num_shafts": {"type": "array", "items": {"$ref": "#/$defs/shafts"}},
+        "num_treadles": {"type": "array", "items": {"type": "integer", "minimum": 1}}
+      }
+    },
+    "source_url": {"$ref": "#/$defs/url"},
+    "verified": {"type": "boolean"},
+    "contributed_by": {"type": "string"},
+    "notes": {"type": "string"},
+    "discontinued": {"type": "boolean"}
+  },
+  "if": {"properties": {"loom_type": {"const": "CUSTOM"}}},
+  "then": {"required": ["control_mode"]},
+  "$defs": {
+    "text1": {"type": "string", "minLength": 1},
+    "shafts": {"type": "integer", "minimum": 2, "maximum": 64},
+    "treadles": {"type": ["integer", "null"], "minimum": 1},
+    "width": {"type": ["number", "null"], "exclusiveMinimum": 0},
+    "heddles": {
+      "type": ["array", "null"],
+      "items": {"type": "integer", "minimum": 0}
+    },
+    "url": {"type": ["string", "null"], "pattern": "^https?://\\S+$"},
+    "variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["suffix"],
+      "properties": {
+        "suffix": {"$ref": "#/$defs/text1"},
+        "display_name": {"$ref": "#/$defs/text1"},
+        "num_shafts": {"$ref": "#/$defs/shafts"},
+        "num_treadles": {"$ref": "#/$defs/treadles"},
+        "max_treadles_per_pick": {"type": "integer", "minimum": 1},
+        "max_dobby_bars": {"type": ["integer", "null"], "minimum": 1},
+        "weaving_width_cm": {"$ref": "#/$defs/width"},
+        "heddles_per_shaft": {"$ref": "#/$defs/heddles"},
+        "source_url": {"$ref": "#/$defs/url"},
+        "notes": {"type": "string"},
+        "discontinued": {"type": "boolean"}
+      }
+    }
+  }
+}
