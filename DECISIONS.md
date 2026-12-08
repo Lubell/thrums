@@ -85,3 +85,13 @@ Affects: SPEC section 4.
 Decision: In fixtures and `thrums show`, end 1 is the leftmost column, pick 1 is the top row, and the threading shows the highest shaft on top (shaft 1 next to the drawdown). Fixture files store the draft in the section 9 layout plus an `expected_drawdown`.
 Reason: Matches the SPEC section 5 reference drawdowns ("pick 1: X.X." for threading 1,2,1,2 lifting shaft 1).
 Affects: SPEC sections 5, 11; GUI orientation settings come in stage 5 and 6.
+
+## 2026-12-08: Loom type sets the control mode; CUSTOM is the untyped default
+Decision: A loom with a specific type must use that type's control mode (SPEC 6.1 table); creating a mismatched profile is an error. Shed type is not forced. CUSTOM means "type not set": any control mode and shed type are allowed, and it is the default when a user does not pick a type. A CUSTOM loom gets a gentle, informational reminder to set its type (an informational rule in stage 2, shown in the loom panel in stage 7), never a blocking warning. `to_liftplan` on a typed treadle loom changes the loom type to CUSTOM.
+Reason: Drafts should match the real loom, but first-time users should not have to classify their loom before they can start.
+Affects: SPEC sections 6.1, 6.3, 6.4; stages 2 and 7.
+
+## 2026-12-08: American and European drafting conventions are a user option
+Decision: Draft orientation and notation are a user setting with "American" and "European" presets. Exact definitions are pending confirmation (see the next entry once settled). The setting affects display only (`thrums show`, canvas, renders), never the stored data.
+Reason: Weavers learn one convention and read drafts in it.
+Affects: SPEC sections 10 (quadrant orientation), 11 (`thrums show`); stages 5 and 6.

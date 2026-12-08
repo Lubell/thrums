@@ -1,7 +1,11 @@
 """Loom profiles (SPEC 6.1).
 
-Stage 1 provides the profile itself; presets, the preset loader, and stricter
-validation arrive in stage 2.
+A loom with a specific type must use that type's control mode (a jack loom is
+treadled, a table loom uses a liftplan). CUSTOM is the untyped case: control
+mode and shed type are free. Shed type is never forced, since counterbalance
+looms are RISING only by convention.
+
+Stage 1 provides the profile itself; presets and the preset loader arrive in stage 2.
 """
 
 from __future__ import annotations
@@ -51,6 +55,14 @@ class LoomProfile:
     preset_id: str | None = None
 
     def __post_init__(self) -> None:
+        if self.loom_type is not LoomType.CUSTOM:
+            expected_mode = DEFAULT_MODES[self.loom_type][0]
+            if self.control_mode is not expected_mode:
+                kind = self.loom_type.value.replace("_", " ").lower()
+                raise ValueError(
+                    f"a {kind} loom uses {expected_mode.value.lower()} control; "
+                    f"set the loom type to CUSTOM to choose freely"
+                )
         if not MIN_SHAFTS <= self.num_shafts <= MAX_SHAFTS:
             raise ValueError(
                 f"a loom must have {MIN_SHAFTS} to {MAX_SHAFTS} shafts, not {self.num_shafts}"

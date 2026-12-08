@@ -6,6 +6,7 @@ import numpy as np
 
 from tests.helpers import load_fixture
 from thrums.core.convert import to_liftplan
+from thrums.core.loom import LoomType
 from thrums.core.model import ControlMode
 
 
@@ -39,3 +40,12 @@ def test_to_liftplan_does_not_mutate() -> None:
     before = src.copy()
     to_liftplan(src)
     assert src == before
+
+
+def test_to_liftplan_makes_typed_treadle_loom_custom() -> None:
+    src = load_fixture("twill_2_2").draft
+    assert src.loom.loom_type is LoomType.FLOOR_JACK
+    lift = to_liftplan(src)
+    assert lift.loom.loom_type is LoomType.CUSTOM
+    assert lift.loom.num_shafts == src.loom.num_shafts
+    assert lift.loom.name == src.loom.name
