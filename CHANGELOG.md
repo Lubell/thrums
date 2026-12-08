@@ -2,6 +2,17 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 5: Theme and offscreen rendering
+
+- `ui/theme.py`: light and evening (dark) themes as data, with font families and WCAG contrast helpers.
+- `thrums/convention.py`: drafting conventions (American, European, Custom) and the rising or sinking tie-up notation.
+- `ui/layout.py`: Qt-free geometry for every block (threading, tie-up, treadling or liftplan, drawdown, color bands, numbers) in any convention, with hit testing.
+- `ui/render.py`: `render_image` and `paint_draft` (respects the painter's clip); cell styles ink, dot, numeral, and mark; ink and color drawdowns; yarn-like warp and weft swatches; Plex Mono numbers; optional Fraunces title and loom line; subtle paper grain; device-pixel-aligned rules at any scale.
+- `ui/assets.py`: bundled font loading, themed icons, paper texture, headless Qt app for rendering.
+- Bundled IBM Plex Sans, IBM Plex Mono, Fraunces, 22 Phosphor icons, and their licenses; `scripts/make_paper_texture.py`.
+- CLI: `thrums render FILE -o OUT.png [--theme light|dark] [--convention american|european] [--drawdown ink|color] [--cell PX] [--scale N] [--no-header] [--force]`.
+- Tests: every cell of every fixture lands where the layout says, in all 16 convention combinations; color drawdown pixels; clipping; strong rules counted from end 1; layout property tests (no overlaps, every cell maps there and back); theme contrast; no hard-coded colors outside `theme.py`; icons and licenses; `pytest --update-snapshots` with 11 new reference images.
+
 ## Stage 4: Native format (v1)
 
 - `io/base.py`: `DraftFormat` interface; `DraftFormatError`, `NewerVersionError`, `SaveRefusedError`. `thrums.io.format_for_path` chooses a format by extension.

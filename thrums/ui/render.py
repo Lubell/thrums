@@ -1,0 +1,464 @@
+"""All grid drawing (SPEC section 10), as functions of (draft, theme, options, viewport).
+
+The canvas (stage 6) and the snapshot tests share ``paint_draft``; offscreen
+images come from ``render_image``. Geometry comes from ``ui/layout.py``.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from enum import Enum
+
+import numpy as np
+from numpy.typing import NDArray
+from PySide6.QtCore import QBuffer, QIODevice, QPointF, QRectF, Qt
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QFont,
+    QFontMetricsF,
+    QImage,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+)
+
+from thrums.convention import DEFAULT, Convention
+from thrums.core.drawdown import color_drawdown, compute_drawdown
+from thrums.core.model import BoolGrid, ControlMode, Draft
+from thrums.textview import describe_loom
+from thrums.ui.assets import ensure_app, font, paper_grain, qcolor
+from thrums.ui.layout import MARGIN, Area, Block, Layout, compute_layout
+from thrums.ui.theme import LIGHT, Theme
+
+
+class CellStyle(Enum):
+    INK = "ink"  # inset square with softly rounded corners, as if inked by hand
+    DOT = "dot"  # centered filled circle
+    NUMERAL = "numeral"  # the shaft (or treadle) number in the cell
+    MARK = "mark"  # a short diagonal stroke
+
+
+class DrawdownMode(Enum):
+    INK = "ink"  # interlacement in ink on paper
+    COLOR = "color"  # warp and weft colors, cells abutting like cloth
+
+
+@dataclass(frozen=True)
+class RenderOptions:
+    convention: Convention = DEFAULT
+    cell: float = 16.0  # logical pixels per cell
+    strong_every: int = 4  # a stronger rule every N cells (SPEC 15: 4 or 8, configurable)
+    threading_style: CellStyle = CellStyle.INK
+    tieup_style: CellStyle = CellStyle.INK
+    treadling_style: CellStyle = CellStyle.INK  # also used for the liftplan
+    drawdown: DrawdownMode = DrawdownMode.INK
+    numbers: bool = True
+    colors: bool = True
+    grain: bool = True
+    header: bool = False  # title and loom line above the draft
+
+
+# Proportions from SPEC section 10.
+INK_INSET = 0.12
+INK_RADIUS = 0.15
+DOT_DIAMETER = 0.56
+MARK_INSET = 0.24
+MARK_WIDTH = 0.13
+NUMERAL_SIZE = 0.66
+SWATCH_ACROSS = 0.62  # yarn swatch thickness, as a fraction of a cell
+SWATCH_ALONG = 0.92
+MIN_CELL_FOR_NUMBERS = 9.0  # below this, numbers would be unreadable
+MIN_CELL_FOR_CLOTH_RULES = 12.0  # color drawdowns show hairlines only when zoomed in
+HEADER_HEIGHT = 64.0
+
+
+def layout_for(draft: Draft, options: RenderOptions) -> Layout:
+    return compute_layout(draft, options.convention, numbers=options.numbers, colors=options.colors)
+
+
+def image_size(draft: Draft, options: RenderOptions, theme: Theme = LIGHT) -> tuple[int, int]:
+    """Logical size of a full render (wide enough for the header text, if shown)."""
+    layout = layout_for(draft, options)
+    width = layout.width * options.cell
+    height = layout.height * options.cell
+    if options.header:
+        height += HEADER_HEIGHT
+        title, detail = _header_text(draft)
+        margin = MARGIN * options.cell
+        for f, text in ((_title_font(theme), title), (_detail_font(theme), detail)):
+            width = max(width, 2 * margin + QFontMetricsF(f).horizontalAdvance(text))
+    return math.ceil(width), math.ceil(height)
+
+
+def render_image(
+    draft: Draft,
+    theme: Theme = LIGHT,
+    options: RenderOptions | None = None,
+    dpr: float = 1.0,
+) -> QImage:
+    """The whole draft as an image, ``dpr`` device pixels per logical pixel."""
+    ensure_app()
+    options = options or RenderOptions()
+    width, height = image_size(draft, options, theme)
+    image = QImage(
+        round(width * dpr), round(height * dpr), QImage.Format.Format_ARGB32_Premultiplied
+    )
+    image.setDevicePixelRatio(dpr)
+    image.fill(qcolor(theme.colors.paper))
+    painter = QPainter(image)
+    try:
+        origin = QPointF(0, HEADER_HEIGHT if options.header else 0.0)
+        paint_draft(painter, draft, theme, options, origin=origin, dpr=dpr)
+        if options.header:
+            _paint_header(painter, draft, theme, options)
+    finally:
+        painter.end()
+    return image
+
+
+def png_bytes(image: QImage) -> bytes:
+    """Encode ``image`` as PNG."""
+    buffer = QBuffer()
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    # The stubs say bytes, but PySide6 6.12 accepts only str here at runtime.
+    if not image.save(buffer, "PNG"):  # type: ignore[call-overload]
+        raise RuntimeError("could not encode the image as PNG")
+    return bytes(buffer.data().data())
+
+
+def paint_draft(
+    painter: QPainter,
+    draft: Draft,
+    theme: Theme,
+    options: RenderOptions,
+    *,
+    origin: QPointF | None = None,
+    dpr: float = 1.0,
+    layout: Layout | None = None,
+) -> None:
+    """Paint the draft with its top-left corner at ``origin`` (logical pixels).
+
+    Respects the painter's clip, so a canvas can repaint only what changed.
+    """
+    layout = layout or layout_for(draft, options)
+    p = _Painter(painter, theme, options, layout, origin or QPointF(0, 0), dpr)
+    p.paint(draft)
+
+
+# ---------------------------------------------------------------- internals
+
+
+class _Painter:
+    def __init__(
+        self,
+        painter: QPainter,
+        theme: Theme,
+        options: RenderOptions,
+        layout: Layout,
+        origin: QPointF,
+        dpr: float,
+    ) -> None:
+        self.qp = painter
+        self.theme = theme
+        self.c = theme.colors
+        self.opt = options
+        self.layout = layout
+        self.origin = origin
+        self.dpr = dpr
+        self.cell = options.cell
+
+    # ------------------------------------------------------------ geometry
+
+    def snap(self, v: float) -> float:
+        """Round a logical coordinate to the device pixel grid."""
+        return round(v * self.dpr) / self.dpr
+
+    def block_origin(self, block: Block) -> QPointF:
+        return QPointF(
+            self.snap(self.origin.x() + block.x * self.cell),
+            self.snap(self.origin.y() + block.y * self.cell),
+        )
+
+    def block_rect(self, block: Block) -> QRectF:
+        o = self.block_origin(block)
+        return QRectF(o.x(), o.y(), block.cols * self.cell, block.rows * self.cell)
+
+    def cell_rect(self, block: Block, r: int, c: int) -> QRectF:
+        """Rectangle of data cell ``(r, c)`` of ``block``."""
+        dr, dc = block.to_display(r, c)
+        o = self.block_origin(block)
+        return QRectF(o.x() + dc * self.cell, o.y() + dr * self.cell, self.cell, self.cell)
+
+    # ------------------------------------------------------------ painting
+
+    def paint(self, draft: Draft) -> None:
+        qp = self.qp
+        qp.save()
+        qp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        qp.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        self.paper()
+        blocks = self.layout.blocks
+        treadle = draft.control_mode is ControlMode.TREADLE
+        shed = draft.loom.shed_type
+        cv = self.opt.convention
+
+        self.grid_cells(blocks[Area.THREADING], draft.threading, self.opt.threading_style)
+        if treadle:
+            tieup = cv.displayed_selection(draft.tieup, shed)
+            self.grid_cells(blocks[Area.TIEUP], tieup, self.opt.tieup_style)
+            self.grid_cells(blocks[Area.TREADLING], draft.treadling, self.opt.treadling_style)
+        else:
+            liftplan = cv.displayed_selection(draft.liftplan, shed)
+            self.grid_cells(blocks[Area.LIFTPLAN], liftplan, self.opt.treadling_style)
+        self.drawdown(draft, blocks[Area.DRAWDOWN])
+        if Area.WARP_COLORS in blocks:
+            self.swatches(draft, blocks[Area.WARP_COLORS], vertical=True)
+            self.swatches(draft, blocks[Area.WEFT_COLORS], vertical=False)
+        if Area.SHAFT_NUMBERS in blocks and self.cell >= MIN_CELL_FOR_NUMBERS:
+            self.numbers(draft)
+        qp.restore()
+
+    def paper(self) -> None:
+        qp = self.qp
+        rect = QRectF(
+            self.origin.x(),
+            self.origin.y(),
+            self.layout.width * self.cell,
+            self.layout.height * self.cell,
+        )
+        qp.fillRect(rect, qcolor(self.c.paper))
+        if self.opt.grain and self.theme.grain_opacity > 0:
+            qp.save()
+            qp.setCompositionMode(QPainter.CompositionMode.CompositionMode_SoftLight)
+            qp.setOpacity(self.theme.grain_opacity)
+            qp.drawTiledPixmap(rect, QPixmap.fromImage(paper_grain()), self.origin * -1)
+            qp.restore()
+
+    def rules(self, block: Block, *, color_alpha: float = 1.0, base: str | None = None) -> None:
+        """Fine rules on every cell boundary, stronger every N cells counted from cell 1.
+
+        Rules are drawn as device-pixel-aligned filled rectangles so they stay
+        crisp at any zoom: fine rules are one device pixel, strong rules one
+        logical pixel.
+        """
+        if block.rows == 0 or block.cols == 0:
+            return
+        qp = self.qp
+        qp.save()
+        qp.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        rect = self.block_rect(block)
+        k = self.opt.strong_every
+        fine = qcolor(base or self.c.rule_fine, color_alpha)
+        strong = qcolor(base or self.c.rule_strong, color_alpha)
+        thin = 1 / self.dpr
+        thick = max(thin, self.snap(1.0))
+
+        def line(pos: float, vertical: bool, is_strong: bool) -> None:
+            w = thick if is_strong else thin
+            w_dev = max(1, round(w * self.dpr))
+            start = (round(pos * self.dpr) - w_dev // 2) / self.dpr  # centered, pixel-aligned
+            if vertical:
+                r = QRectF(start, rect.top(), w, rect.height() + thin)
+            else:
+                r = QRectF(rect.left(), start, rect.width() + thin, w)
+            qp.fillRect(r, strong if is_strong else fine)
+
+        # Fine first, so strong rules sit on top where they cross.
+        for strong_pass in (False, True):
+            for i in range(block.cols + 1):
+                n = block.data_boundary_col(i)
+                is_strong = k > 0 and n % k == 0 and 0 < n < block.cols
+                if is_strong == strong_pass:
+                    line(rect.left() + i * self.cell, True, is_strong)
+            for i in range(block.rows + 1):
+                n = block.data_boundary_row(i)
+                is_strong = k > 0 and n % k == 0 and 0 < n < block.rows
+                if is_strong == strong_pass:
+                    line(rect.top() + i * self.cell, False, is_strong)
+        qp.restore()
+
+    def grid_cells(self, block: Block, grid: BoolGrid, style: CellStyle) -> None:
+        self.rules(block)
+        qp = self.qp
+        ink = qcolor(self.c.ink)
+        qp.save()
+        clip = qp.clipBoundingRect() if qp.hasClipping() else None
+        s = self.cell
+        if style is CellStyle.MARK:
+            pen = QPen(ink, max(1.0, s * MARK_WIDTH))
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            qp.setPen(pen)
+            qp.setBrush(Qt.BrushStyle.NoBrush)
+        elif style is CellStyle.NUMERAL:
+            qp.setFont(font(self.theme.fonts.numerals, s * NUMERAL_SIZE, QFont.Weight.Medium))
+            qp.setPen(ink)
+        else:
+            qp.setPen(Qt.PenStyle.NoPen)
+            qp.setBrush(ink)
+        for r, c in np.argwhere(grid):
+            rect = self.cell_rect(block, int(r), int(c))
+            if clip is not None and not clip.intersects(rect):
+                continue
+            if style is CellStyle.INK:
+                inner = rect.adjusted(s * INK_INSET, s * INK_INSET, -s * INK_INSET, -s * INK_INSET)
+                radius = s * INK_RADIUS
+                qp.drawRoundedRect(inner, radius, radius)
+            elif style is CellStyle.DOT:
+                d = s * DOT_DIAMETER
+                qp.drawEllipse(rect.center(), d / 2, d / 2)
+            elif style is CellStyle.MARK:
+                m = s * MARK_INSET
+                qp.drawLine(
+                    QPointF(rect.left() + m, rect.bottom() - m),
+                    QPointF(rect.right() - m, rect.top() + m),
+                )
+            else:
+                qp.drawText(rect, Qt.AlignmentFlag.AlignCenter, str(int(c) + 1))
+        qp.restore()
+
+    def drawdown(self, draft: Draft, block: Block) -> None:
+        """The cloth: one image pixel per cell, scaled up without smoothing."""
+        if block.rows == 0 or block.cols == 0:
+            return
+        dd = compute_drawdown(draft)
+        if self.opt.drawdown is DrawdownMode.INK:
+            self.rules(block)
+            ink = _argb(self.c.ink)
+            pixels = np.where(dd, ink, np.uint32(0)).astype(np.uint32)
+        else:
+            idx = color_drawdown(draft, dd)
+            lut = np.array(
+                [_argb(_hex(e.color.r, e.color.g, e.color.b)) for e in draft.palette],
+                dtype=np.uint32,
+            )
+            pixels = lut[idx]
+        if block.flip_rows:
+            pixels = pixels[::-1]
+        if block.flip_cols:
+            pixels = pixels[:, ::-1]
+        image = _image_from_argb(pixels)
+        qp = self.qp
+        qp.save()
+        qp.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+        qp.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        qp.drawImage(self.block_rect(block), image)
+        qp.restore()
+        if self.opt.drawdown is DrawdownMode.COLOR and self.cell >= MIN_CELL_FOR_CLOTH_RULES:
+            self.rules(block, color_alpha=0.22, base=self.c.paper)
+
+    def swatches(self, draft: Draft, block: Block, *, vertical: bool) -> None:
+        """Warp and weft colors as small yarn-like strands."""
+        colors = draft.warp_colors if vertical else draft.weft_colors
+        qp = self.qp
+        qp.save()
+        s = self.cell
+        outline = QPen(qcolor(self.c.ink_soft, 0.55), 1 / self.dpr)
+        for i, palette_index in enumerate(colors):
+            entry = draft.palette[int(palette_index)]
+            base = QColor(entry.color.r, entry.color.g, entry.color.b)
+            rect = self.cell_rect(block, i, 0)
+            across, along = s * SWATCH_ACROSS, s * SWATCH_ALONG
+            if vertical:
+                strand = QRectF(0, 0, across, along)
+                grad = QLinearGradient(
+                    rect.center().x() - across / 2, 0, rect.center().x() + across / 2, 0
+                )
+            else:
+                strand = QRectF(0, 0, along, across)
+                grad = QLinearGradient(
+                    0, rect.center().y() - across / 2, 0, rect.center().y() + across / 2
+                )
+            strand.moveCenter(rect.center())
+            grad.setColorAt(0.0, base.darker(112))
+            grad.setColorAt(0.45, base.lighter(108))
+            grad.setColorAt(1.0, base.darker(118))
+            path = QPainterPath()
+            path.addRoundedRect(strand, across / 2, across / 2)
+            qp.fillPath(path, QBrush(grad))
+            qp.strokePath(path, outline)
+        qp.restore()
+
+    def numbers(self, draft: Draft) -> None:
+        """Shaft, treadle, end, and pick numbers in the numeral font."""
+        qp = self.qp
+        qp.save()
+        s = self.cell
+        size = min(13.0, max(8.0, s * 0.62))
+        qp.setFont(font(self.theme.fonts.numerals, size))
+        qp.setPen(qcolor(self.c.ink_soft))
+        k = max(1, self.opt.strong_every)
+        blocks = self.layout.blocks
+        align_right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        align_left = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        center = Qt.AlignmentFlag.AlignCenter
+
+        shaft_block = blocks[Area.SHAFT_NUMBERS]
+        for i in range(draft.num_shafts):
+            r = self.cell_rect(shaft_block, i, 0)
+            qp.drawText(QRectF(r.left(), r.top(), 1.7 * s, s), align_right, str(i + 1))
+
+        right = blocks[Area.RIGHT_NUMBERS]
+        for i in range(right.cols):
+            qp.drawText(self.cell_rect(right, i, 0), center, str(i + 1))
+
+        ends = blocks[Area.END_NUMBERS]
+        for i in range(draft.num_ends):
+            if i == 0 or (i + 1) % k == 0:
+                r = self.cell_rect(ends, i, 0)
+                qp.drawText(QRectF(r.center().x() - 2 * s, r.top(), 4 * s, s), center, str(i + 1))
+
+        picks = blocks[Area.PICK_NUMBERS]
+        for i in range(draft.num_picks):
+            if i == 0 or (i + 1) % k == 0:
+                r = self.cell_rect(picks, i, 0)
+                qp.drawText(
+                    QRectF(r.left() + 0.25 * s, r.top(), 2.5 * s, s), align_left, str(i + 1)
+                )
+        qp.restore()
+
+
+def _header_text(draft: Draft) -> tuple[str, str]:
+    title = draft.meta.title or "Untitled draft"
+    detail = f"{describe_loom(draft)} · {draft.num_ends} ends, {draft.num_picks} picks"
+    return title, detail
+
+
+def _title_font(theme: Theme) -> QFont:
+    return font(theme.fonts.heading, 24, QFont.Weight.DemiBold)
+
+
+def _detail_font(theme: Theme) -> QFont:
+    return font(theme.fonts.ui, 12.5)
+
+
+def _paint_header(painter: QPainter, draft: Draft, theme: Theme, options: RenderOptions) -> None:
+    x = MARGIN * options.cell
+    title, detail = _header_text(draft)
+    painter.save()
+    painter.setPen(qcolor(theme.colors.ink))
+    painter.setFont(_title_font(theme))
+    painter.drawText(QPointF(x, 34), title)
+    painter.setPen(qcolor(theme.colors.ink_soft))
+    painter.setFont(_detail_font(theme))
+    painter.drawText(QPointF(x, 54), detail)
+    painter.restore()
+
+
+def _hex(r: int, g: int, b: int) -> str:
+    return f"#{r:02X}{g:02X}{b:02X}"
+
+
+def _argb(hex_value: str) -> np.uint32:
+    value = int(hex_value.lstrip("#"), 16)
+    return np.uint32(0xFF000000 | value)
+
+
+def _image_from_argb(pixels: NDArray[np.uint32]) -> QImage:
+    data = np.ascontiguousarray(pixels, dtype=np.uint32)
+    h, w = data.shape
+    image = QImage(data.data, w, h, w * 4, QImage.Format.Format_ARGB32_Premultiplied)
+    return image.copy()  # detach from the NumPy buffer

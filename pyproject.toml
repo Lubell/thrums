@@ -51,7 +51,7 @@ warn_redundant_casts = true
 
 # SPEC 2: strict on core/ and app/.
 [[tool.mypy.overrides]]
-module = ["thrums.core.*", "thrums.app.*", "thrums.io.*", "thrums.cli"]
+module = ["thrums.core.*", "thrums.app.*", "thrums.io.*", "thrums.ui.*", "thrums.cli", "thrums.convention"]
 strict = true
 
 # jsonschema ships no type information; it is only used through the typed

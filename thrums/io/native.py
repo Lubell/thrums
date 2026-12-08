@@ -44,6 +44,7 @@ __all__ = [
     "NativeFormat",
     "NewerVersionError",
     "SaveRefusedError",
+    "atomic_write_bytes",
     "atomic_write_text",
     "backup_path",
     "draft_from_dict",
@@ -465,7 +466,11 @@ def _atomic_replace(path: Path, write: Callable[[int], None], mode: int) -> None
 
 def atomic_write_text(path: Path, text: str) -> None:
     """Write via a temp file in the same folder, fsync, then replace (SPEC 14.2)."""
-    data = text.encode("utf-8")
+    atomic_write_bytes(path, text.encode("utf-8"))
+
+
+def atomic_write_bytes(path: Path, data: bytes) -> None:
+    """Like ``atomic_write_text``, for binary files such as rendered images."""
 
     def write(fd: int) -> None:
         view = memoryview(data)
