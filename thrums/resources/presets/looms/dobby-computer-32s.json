@@ -1,0 +1,20 @@
+{
+  "schema": "thrums-loom-preset",
+  "schema_version": 1,
+  "id": "generic/dobby-computer-32s",
+  "display_name": "Generic computer dobby, 32 shafts",
+  "manufacturer": "Generic",
+  "model": "Computer dobby",
+  "loom_type": "DOBBY_COMPUTER",
+  "shed_type": "RISING",
+  "num_shafts": 32,
+  "num_treadles": null,
+  "max_dobby_bars": null,
+  "weaving_width_cm": null,
+  "heddles_per_shaft": null,
+  "source_url": null,
+  "verified": false,
+  "contributed_by": "",
+  "notes": "Generic preset: a typical configuration, not a specific manufacturer's model. Adjust width and heddles to match your loom.",
+  "discontinued": false
+}

@@ -2,6 +2,18 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 2: Looms, presets, validation, conversion
+
+- `core/loom.py`: loom type sets the control mode (CUSTOM is free); `LoomPreset`, preset parsing with variant expansion, `load_presets` (built-in plus `$XDG_CONFIG_HOME/thrums/looms/`, user files override by id, corrupt or invalid files skipped with a warning), `preset_to_dict` for sharing.
+- `thrums/resources/schemas/loom-preset.schema.json` (JSON Schema 2020-12) and seven generic presets in `thrums/resources/presets/looms/`. No named models yet (DECISIONS 2026-12-08).
+- `core/validate.py`: `Severity`, `Location`, `Violation`, `ValidationConfig`; rules `shaft_out_of_range`, `treadle_out_of_range`, `treadles_per_pick` (HARD); `unbalanced_shed`, `dobby_bars_exceeded` (picks in the repeat), `width_exceeded`, `heddles_exceeded`, `end_never_interlaces`, `pick_no_interlace`, `unused_shaft`, `unused_treadle`, `loom_type_custom` (SOFT). About 5 ms on 64 shafts, 2000 x 2000 (budget 100 ms).
+- `core/convert.py`: `to_treadling` (one treadle per distinct lift, first-use order) and `change_loom`; both keep the drawdown and refuse with HARD violations instead of dropping data.
+- `io/native.py`: writer and atomic save (needed by `convert`).
+- CLI: `thrums validate`, `thrums convert`, `thrums loom list|show|validate|export`.
+- `CONTRIBUTING-LOOMS.md`; `thrums/paths.py` (XDG folders); tests never touch real user folders.
+- Tests: one violating and one passing case per rule; round trip treadling to liftplan to treadling; over-capacity conversion; schema checks for every bundled preset; variants, overrides, and corrupt files; property tests that `change_loom` keeps the cloth or refuses, and that random drafts have no HARD violations on their own loom.
+- Dependency added: `jsonschema` (approved 2026-12-08).
+
 ## Stage 1: Core model and drawdown
 
 - `core/model.py`: `Draft` (boolean grids, palette, warp and weft colors, value equality, deep copy, shape checks), `DraftMeta`, `Color`, `PaletteEntry`, `ShedType`, `ControlMode`, `Quadrant`; `Draft.new` and `resize` (ends, picks, shafts, treadles; keeps what fits).

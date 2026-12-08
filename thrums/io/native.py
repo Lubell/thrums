@@ -1,8 +1,8 @@
 """Native ``.thrums`` JSON format (SPEC section 9).
 
-Stage 1 provides a reader for version 1 so the CLI can show drafts. Saving,
-atomic writes, version migration, and the ``DraftFormat`` interface arrive in
-stage 4.
+Stages 1 and 2 provide reading and an atomic ``save`` for version 1 (the CLI
+needs both). Stage 4 adds ``.bak`` copies, newer-version protection, version
+migration, and the ``DraftFormat`` interface.
 
 Grids are stored as lists of 1-based indices per row. Palette indices in
 ``warp_colors`` and ``weft_colors`` are 0-based, as in the SPEC example.
@@ -11,6 +11,9 @@ Grids are stored as lists of 1-based indices per row. Palette indices in
 from __future__ import annotations
 
 import json
+import os
+import re
+import tempfile
 from collections.abc import Mapping, Sequence
 from enum import Enum
 from pathlib import Path
@@ -240,3 +243,82 @@ def rows_from_sequence(rows: Sequence[Sequence[int]], num_cols: int) -> BoolGrid
         for idx in row:
             grid[r, idx - 1] = True
     return grid
+
+
+def loom_to_dict(loom: LoomProfile) -> dict[str, Any]:
+    return {
+        "name": loom.name,
+        "loom_type": loom.loom_type.value,
+        "num_shafts": loom.num_shafts,
+        "num_treadles": loom.num_treadles,
+        "control_mode": loom.control_mode.value,
+        "shed_type": loom.shed_type.value,
+        "max_treadles_per_pick": loom.max_treadles_per_pick,
+        "max_dobby_bars": loom.max_dobby_bars,
+        "weaving_width_cm": loom.weaving_width_cm,
+        "heddles_per_shaft": (
+            None if loom.heddles_per_shaft is None else list(loom.heddles_per_shaft)
+        ),
+        "preset_id": loom.preset_id,
+    }
+
+
+def draft_to_dict(draft: Draft) -> dict[str, Any]:
+    """The on-disk (version 1) form of ``draft``."""
+    treadle = draft.control_mode is ControlMode.TREADLE
+    return {
+        "format": FORMAT_NAME,
+        "version": CURRENT_VERSION,
+        "meta": {k: getattr(draft.meta, k) for k in DraftMeta.__dataclass_fields__},
+        "loom": loom_to_dict(draft.loom),
+        "num_ends": draft.num_ends,
+        "num_picks": draft.num_picks,
+        "threading": indices_to_rows(draft.threading),
+        "tieup": indices_to_rows(draft.tieup) if treadle else None,
+        "treadling": indices_to_rows(draft.treadling) if treadle else None,
+        "liftplan": None if treadle else indices_to_rows(draft.liftplan),
+        "palette": [
+            {
+                "color": {"r": e.color.r, "g": e.color.g, "b": e.color.b, "name": e.color.name},
+                "yarn_id": e.yarn_id,
+            }
+            for e in draft.palette
+        ],
+        "warp_colors": [int(c) for c in draft.warp_colors],
+        "weft_colors": [int(c) for c in draft.weft_colors],
+    }
+
+
+def dumps(draft: Draft) -> str:
+    """Pretty-printed JSON with each grid row on one line, for readable diffs."""
+    text = json.dumps(draft_to_dict(draft), indent=2, ensure_ascii=False)
+    # Collapse the innermost index lists ("[\n  1,\n  2\n]") onto one line.
+    return (
+        re.sub(
+            r"\[\s*((?:-?\d+\s*,\s*)*-?\d+)?\s*\]",
+            lambda m: (
+                "[" + ", ".join(x.strip() for x in (m.group(1) or "").split(",") if x.strip()) + "]"
+            ),
+            text,
+        )
+        + "\n"
+    )
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    """Write via a temp file in the same folder, fsync, then replace (SPEC 14.2)."""
+    path = Path(path)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def save(draft: Draft, path: Path) -> None:
+    atomic_write_text(Path(path), dumps(draft))

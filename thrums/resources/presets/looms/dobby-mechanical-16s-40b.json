@@ -1,0 +1,20 @@
+{
+  "schema": "thrums-loom-preset",
+  "schema_version": 1,
+  "id": "generic/dobby-mechanical-16s-40b",
+  "display_name": "Generic mechanical dobby, 16 shafts, 40 bars",
+  "manufacturer": "Generic",
+  "model": "Mechanical dobby",
+  "loom_type": "DOBBY_MECHANICAL",
+  "shed_type": "RISING",
+  "num_shafts": 16,
+  "num_treadles": null,
+  "max_dobby_bars": 40,
+  "weaving_width_cm": null,
+  "heddles_per_shaft": null,
+  "source_url": null,
+  "verified": false,
+  "contributed_by": "",
+  "notes": "Generic preset: a typical configuration, not a specific manufacturer's model. Adjust width and heddles to match your loom.",
+  "discontinued": false
+}

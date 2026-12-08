@@ -1,0 +1,21 @@
+{
+  "schema": "thrums-loom-preset",
+  "schema_version": 1,
+  "id": "generic/counterbalance-4s-6t",
+  "display_name": "Generic counterbalance loom, 4 shafts, 6 treadles",
+  "manufacturer": "Generic",
+  "model": "Counterbalance loom",
+  "loom_type": "FLOOR_COUNTERBALANCE",
+  "shed_type": "RISING",
+  "num_shafts": 4,
+  "num_treadles": 6,
+  "max_treadles_per_pick": 2,
+  "max_dobby_bars": null,
+  "weaving_width_cm": null,
+  "heddles_per_shaft": null,
+  "source_url": null,
+  "verified": false,
+  "contributed_by": "",
+  "notes": "Generic preset: a typical configuration, not a specific manufacturer's model. Adjust width and heddles to match your loom.",
+  "discontinued": false
+}

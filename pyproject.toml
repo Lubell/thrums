@@ -7,6 +7,7 @@ license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.15"
 dependencies = [
+    "jsonschema>=4.23,<5",
     "numpy>=2.1,<3",
     "PySide6-Essentials>=6.12,<6.13",
 ]
@@ -52,6 +53,12 @@ warn_redundant_casts = true
 [[tool.mypy.overrides]]
 module = ["thrums.core.*", "thrums.app.*", "thrums.io.*", "thrums.cli"]
 strict = true
+
+# jsonschema ships no type information; it is only used through the typed
+# wrapper in thrums/core/schema.py.
+[[tool.mypy.overrides]]
+module = ["jsonschema"]
+ignore_missing_imports = true
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
