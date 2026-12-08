@@ -1,4 +1,4 @@
-"""Writing the native format (stage 2 part; .bak and version protection come in stage 4)."""
+"""Writing the native format (stages 2 and 4)."""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ def test_atomic_save_leaves_no_temp_files(tmp_path: Path) -> None:
     path = tmp_path / "d.thrums"
     save(load_fixture("plain_weave").draft, path)
     save(load_fixture("twill_2_2").draft, path)
-    assert os.listdir(tmp_path) == ["d.thrums"]
+    assert sorted(os.listdir(tmp_path)) == ["d.thrums", "d.thrums.bak"]
 
 
 def test_failed_save_keeps_original(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -143,3 +143,15 @@ Decision:
 - The lint rule for exception names requires an `Error` suffix, so SPEC's "rejected" exception is `CommandRejectedError`.
 Reason: Predictable editing with exact undo, and cheap incremental redraws later.
 Affects: SPEC section 8, stages 6 and 7.
+
+## 2026-12-08: Stage 4 implementation choices
+Decision:
+- `io/base.py` holds the `DraftFormat` protocol (`name`, `extensions`, `load`, `save`) and the errors: `DraftFormatError`, `NewerVersionError` (a subclass carrying the file's version), and `SaveRefusedError`. `thrums.io.format_for_path` picks a format by extension (case-insensitive).
+- Saving: the text is built first, then a newer-version check, then the previous file is copied atomically to `NAME.thrums.bak` (replacing any older backup), then the atomic write and a folder fsync. Any existing file is backed up, even one that is not a Thrums draft. Saved files keep the existing file's permissions (a new file gets the normal umask default, not mkstemp's 0600), and saving through a symlink replaces the file it points to.
+- Saving over a file whose `version` is newer is always refused; there is no override in `save`. The GUI offers Save As to a new file instead (SPEC 14.2). The CLI reports it as an error, even with `--force`.
+- Migration: `MIGRATIONS[n]` upgrades a version n document to n + 1. `migrate` runs the chain on a copy, checks each step set the new version, and is used by every load. A test requires a migration for every version below the current one, so `migrate_1_to_2` must exist when version 2 does.
+- The reader no longer converts wrong types quietly: text fields, numbers, and heddle counts of the wrong JSON type are reported, not coerced.
+- Format version 1 does not store `sett_epcm` or `ppcm`; nothing sets them before stage 9, and version 2 adds `cloth`.
+- The open-to-first-paint budget (1 s) is checked against loading alone until stage 5 adds painting. Loading 64 shafts, 2000 x 2000 takes about 30 ms.
+Reason: SPEC 14.2 and the stage 4 acceptance criteria; no silent loss of a user's file, permissions, or links.
+Affects: SPEC sections 9 and 14.2; the GUI save flow in stages 5 to 7; stage 9 (version 2).

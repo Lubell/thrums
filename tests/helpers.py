@@ -10,8 +10,8 @@ from typing import Any
 
 import numpy as np
 
-from thrums.core.loom import LoomProfile
-from thrums.core.model import BoolGrid, ControlMode, Draft
+from thrums.core.loom import LoomProfile, LoomType
+from thrums.core.model import BoolGrid, ControlMode, Draft, ShedType
 from thrums.io.native import draft_from_dict, rows_from_sequence
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -67,4 +67,22 @@ def make_draft(
     else:
         draft.liftplan = rows_from_sequence(liftplan or [], loom.num_shafts)
     draft.check_shapes()
+    return draft
+
+
+def big_draft(mode: ControlMode) -> Draft:
+    """A random 64-shaft, 2000 x 2000 draft for performance budgets."""
+    rng = np.random.default_rng(1)
+    shafts, ends, picks = 64, 2000, 2000
+    treadles = 64 if mode is ControlMode.TREADLE else None
+    loom = LoomProfile(
+        "perf", LoomType.CUSTOM, shafts, treadles, mode, ShedType.RISING, max_treadles_per_pick=64
+    )
+    draft = Draft.new(loom, ends, picks)
+    draft.threading[np.arange(ends), rng.integers(0, shafts, ends)] = True
+    if mode is ControlMode.TREADLE:
+        draft.tieup[:] = rng.random((64, shafts)) < 0.5
+        draft.treadling[np.arange(picks), rng.integers(0, 64, picks)] = True
+    else:
+        draft.liftplan[:] = rng.random((picks, shafts)) < 0.5
     return draft

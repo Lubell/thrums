@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -138,3 +139,47 @@ def any_looms() -> st.SearchStrategy[LoomProfile]:
         st.integers(1, 3),
     )
     return liftplan | treadle
+
+
+# ---------------------------------------------------------------- whole drafts (stage 4)
+
+
+@st.composite
+def drafts(draw: st.DrawFn, max_ends: int = 16, max_picks: int = 16) -> Draft:
+    """Any valid draft: either control mode, any palette, colors, text and loom details."""
+    from thrums.core.model import Color, DraftMeta, PaletteEntry
+
+    text = st.text(max_size=12)  # includes unicode, quotes, newlines
+    loom = draw(any_looms())
+    loom = dataclasses.replace(
+        loom,
+        name=draw(text),
+        weaving_width_cm=draw(st.none() | st.floats(1, 300, allow_nan=False)),
+        heddles_per_shaft=draw(
+            st.none()
+            | st.lists(st.integers(0, 500), min_size=loom.num_shafts, max_size=loom.num_shafts).map(
+                tuple
+            )
+        ),
+    )
+    ends, picks = draw(st.integers(0, max_ends)), draw(st.integers(0, max_picks))
+    draft = Draft.new(loom, ends, picks)
+    draft.meta = DraftMeta(*(draw(text) for _ in range(5)))
+    draft.threading = draw(bool_grids(ends, loom.num_shafts))
+    if loom.control_mode is ControlMode.TREADLE:
+        draft.tieup = draw(bool_grids(draft.num_treadles, loom.num_shafts))
+        draft.treadling = draw(bool_grids(picks, draft.num_treadles))
+    else:
+        draft.liftplan = draw(bool_grids(picks, loom.num_shafts))
+    channel = st.integers(0, 255)
+    color = st.builds(Color, channel, channel, channel, st.none() | text)
+    draft.palette = draw(
+        st.lists(st.builds(PaletteEntry, color, st.none() | text), min_size=1, max_size=6)
+    )
+    index = st.integers(0, len(draft.palette) - 1)
+    draft.warp_colors = np.array(draw(st.lists(index, min_size=ends, max_size=ends)), dtype=np.intp)
+    draft.weft_colors = np.array(
+        draw(st.lists(index, min_size=picks, max_size=picks)), dtype=np.intp
+    )
+    draft.check_shapes()
+    return draft

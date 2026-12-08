@@ -1,20 +1,23 @@
-"""Native ``.thrums`` JSON format (SPEC section 9).
-
-Stages 1 and 2 provide reading and an atomic ``save`` for version 1 (the CLI
-needs both). Stage 4 adds ``.bak`` copies, newer-version protection, version
-migration, and the ``DraftFormat`` interface.
+"""Native ``.thrums`` JSON format (SPEC section 9), version 1.
 
 Grids are stored as lists of 1-based indices per row. Palette indices in
 ``warp_colors`` and ``weft_colors`` are 0-based, as in the SPEC example.
+
+Saving (SPEC 14.2) is atomic, keeps the previous file as ``NAME.thrums.bak``,
+and refuses to overwrite a file written by a newer format version. Loading
+migrates older versions forward through ``MIGRATIONS``, one version at a time,
+and rejects newer versions with a clear error.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
+import shutil
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -31,14 +34,37 @@ from thrums.core.model import (
     PaletteEntry,
     ShedType,
 )
+from thrums.io.base import DraftFormatError, NewerVersionError, SaveRefusedError
+
+__all__ = [
+    "CURRENT_VERSION",
+    "EXTENSION",
+    "MIGRATIONS",
+    "DraftFormatError",
+    "NativeFormat",
+    "NewerVersionError",
+    "SaveRefusedError",
+    "atomic_write_text",
+    "backup_path",
+    "draft_from_dict",
+    "draft_to_dict",
+    "dumps",
+    "file_version",
+    "load",
+    "migrate",
+    "save",
+]
 
 FORMAT_NAME = "thrums"
 CURRENT_VERSION = 1
 EXTENSION = ".thrums"
+BACKUP_SUFFIX = ".bak"
 
+Migration = Callable[[dict[str, Any]], dict[str, Any]]
 
-class DraftFormatError(ValueError):
-    """A draft file could not be read. The message is meant for the user."""
+# MIGRATIONS[n] turns a version n document into a version n + 1 document (and
+# sets "version" to n + 1). Version 2 (stage 9) will add ``migrate_1_to_2``.
+MIGRATIONS: dict[int, Migration] = {}
 
 
 def _require(data: Mapping[str, Any], key: str, where: str = "file") -> Any:
@@ -53,6 +79,22 @@ def _int(value: Any, what: str) -> int:
     return value
 
 
+def _text(value: Any, what: str, *, optional: bool = False) -> Any:
+    if value is None and optional:
+        return None
+    if not isinstance(value, str):
+        raise DraftFormatError(f"{what} must be text, got {value!r}")
+    return value
+
+
+def _number(value: Any, what: str) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise DraftFormatError(f"{what} must be a number, got {value!r}")
+    return float(value)
+
+
 def _enum[E: Enum](cls: type[E], value: Any, what: str) -> E:
     try:
         return cls(value)
@@ -65,9 +107,11 @@ def _loom_from_dict(data: Any) -> LoomProfile:
     if not isinstance(data, dict):
         raise DraftFormatError("'loom' must be an object")
     heddles = data.get("heddles_per_shaft")
+    if heddles is not None and not isinstance(heddles, list):
+        raise DraftFormatError("loom heddles_per_shaft must be a list of whole numbers")
     try:
         return LoomProfile(
-            name=str(data.get("name", "")),
+            name=_text(data.get("name", ""), "loom name"),
             loom_type=_enum(LoomType, _require(data, "loom_type", "loom"), "loom type"),
             num_shafts=_int(_require(data, "num_shafts", "loom"), "loom num_shafts"),
             num_treadles=(
@@ -87,11 +131,13 @@ def _loom_from_dict(data: Any) -> LoomProfile:
                 if data.get("max_dobby_bars") is None
                 else _int(data["max_dobby_bars"], "loom max_dobby_bars")
             ),
-            weaving_width_cm=(
-                None if data.get("weaving_width_cm") is None else float(data["weaving_width_cm"])
+            weaving_width_cm=_number(data.get("weaving_width_cm"), "loom weaving_width_cm"),
+            heddles_per_shaft=(
+                None
+                if heddles is None
+                else tuple(_int(h, "loom heddles_per_shaft entry") for h in heddles)
             ),
-            heddles_per_shaft=None if heddles is None else tuple(int(h) for h in heddles),
-            preset_id=data.get("preset_id"),
+            preset_id=_text(data.get("preset_id"), "loom preset_id", optional=True),
         )
     except DraftFormatError:
         raise
@@ -145,9 +191,14 @@ def _palette(data: Any) -> list[PaletteEntry]:
         try:
             c = item["color"]
             color = Color(
-                _int(c["r"], "red"), _int(c["g"], "green"), _int(c["b"], "blue"), c.get("name")
+                _int(c["r"], "red"),
+                _int(c["g"], "green"),
+                _int(c["b"], "blue"),
+                _text(c.get("name"), "name", optional=True),
             )
-            entries.append(PaletteEntry(color, item.get("yarn_id")))
+            entries.append(
+                PaletteEntry(color, _text(item.get("yarn_id"), "yarn_id", optional=True))
+            )
         except DraftFormatError as exc:
             raise DraftFormatError(f"palette color {i}: {exc}") from None
         except (KeyError, TypeError, ValueError) as exc:
@@ -155,18 +206,48 @@ def _palette(data: Any) -> list[PaletteEntry]:
     return entries
 
 
-def draft_from_dict(data: Any) -> Draft:
-    """Build a ``Draft`` from parsed JSON, raising ``DraftFormatError`` on any problem."""
+def _version(data: Any) -> int:
+    """The format version of a parsed document, after checking it is a Thrums draft."""
     if not isinstance(data, dict):
         raise DraftFormatError("the file does not contain a JSON object")
     if data.get("format") != FORMAT_NAME:
         raise DraftFormatError('this is not a Thrums draft (missing "format": "thrums")')
-    version = data.get("version")
-    if version != CURRENT_VERSION:
-        raise DraftFormatError(
-            f"unsupported file version {version!r}; this version of Thrums reads version "
-            f"{CURRENT_VERSION}"
+    if "version" not in data:
+        raise DraftFormatError("the file has no 'version' field")
+    version = _int(data["version"], "the file version")
+    if version > CURRENT_VERSION:
+        raise NewerVersionError(
+            f"unsupported file version {version}: it was written by a newer version of "
+            f"Thrums, and this version reads file versions 1 to {CURRENT_VERSION}. "
+            "Update Thrums to open it.",
+            version,
         )
+    if version < 1:
+        raise DraftFormatError(f"unsupported file version {version}; versions start at 1")
+    return version
+
+
+def migrate(data: Any) -> dict[str, Any]:
+    """Bring a parsed document up to ``CURRENT_VERSION``. The input is not modified."""
+    version = _version(data)
+    out: dict[str, Any] = copy.deepcopy(data)
+    while version < CURRENT_VERSION:
+        step = MIGRATIONS.get(version)
+        if step is None:
+            raise DraftFormatError(f"cannot upgrade a version {version} file (no migration)")
+        out = step(out)
+        version += 1
+        if out.get("version") != version:
+            raise DraftFormatError(f"upgrading to version {version} failed")
+    return out
+
+
+def draft_from_dict(data: Any) -> Draft:
+    """Build a ``Draft`` from parsed JSON of any supported version.
+
+    Raises ``DraftFormatError`` (or its subclass ``NewerVersionError``) on any problem.
+    """
+    data = migrate(data)
 
     loom = _loom_from_dict(_require(data, "loom"))
     ends = _int(_require(data, "num_ends"), "num_ends")
@@ -192,7 +273,9 @@ def draft_from_dict(data: Any) -> Draft:
     meta_data = data.get("meta") or {}
     if not isinstance(meta_data, dict):
         raise DraftFormatError("'meta' must be an object")
-    meta = DraftMeta(**{k: str(meta_data.get(k, "")) for k in DraftMeta.__dataclass_fields__})
+    meta = DraftMeta(
+        **{k: _text(meta_data.get(k, ""), f"meta {k}") for k in DraftMeta.__dataclass_fields__}
+    )
 
     return Draft(
         meta=meta,
@@ -219,16 +302,39 @@ def load(path: Path) -> Draft:
         raise DraftFormatError(f"{path}: cannot read file ({exc.strerror})") from None
     except UnicodeDecodeError:
         raise DraftFormatError(f"{path}: not a text file") from None
+    if not text.strip():
+        raise DraftFormatError(f"{path}: the file is empty")
     try:
         data = json.loads(text)
+    except RecursionError:
+        raise DraftFormatError(f"{path}: not valid JSON (nested too deeply)") from None
     except json.JSONDecodeError as exc:
         raise DraftFormatError(
             f"{path}: not valid JSON (line {exc.lineno}, column {exc.colno}: {exc.msg})"
         ) from None
     try:
         return draft_from_dict(data)
+    except NewerVersionError as exc:
+        raise NewerVersionError(f"{path}: {exc}", exc.version) from None
     except DraftFormatError as exc:
         raise DraftFormatError(f"{path}: {exc}") from None
+
+
+def file_version(path: Path) -> int | None:
+    """The format version written in an existing Thrums file, or None if it has none.
+
+    Never raises for unreadable or non-Thrums files; they simply have no version.
+    """
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict) or data.get("format") != FORMAT_NAME:
+        return None
+    version = data.get("version")
+    if isinstance(version, bool) or not isinstance(version, int):
+        return None
+    return version
 
 
 def indices_to_rows(grid: BoolGrid) -> list[list[int]]:
@@ -305,20 +411,122 @@ def dumps(draft: Draft) -> str:
     )
 
 
-def atomic_write_text(path: Path, text: str) -> None:
-    """Write via a temp file in the same folder, fsync, then replace (SPEC 14.2)."""
-    path = Path(path)
+def _new_file_mode() -> int:
+    """The permissions a newly created file would get under the current umask."""
+    umask = os.umask(0)
+    os.umask(umask)
+    return 0o666 & ~umask
+
+
+def _fsync_dir(folder: Path) -> None:
+    """Make a rename durable. Not every platform can open a folder; that is fine."""
+    try:
+        fd = os.open(folder, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def _mode_of(path: Path) -> int:
+    """``path``'s permission bits, or the umask default if it does not exist yet."""
+    try:
+        return path.stat().st_mode & 0o7777
+    except FileNotFoundError:
+        return _new_file_mode()
+
+
+def _atomic_replace(path: Path, write: Callable[[int], None], mode: int) -> None:
+    """Create a temp file next to ``path``, let ``write`` fill it, fsync, then replace.
+
+    The new file gets permission bits ``mode``. On any failure the temp file is
+    removed and ``path`` is untouched.
+    """
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
-            fh.flush()
-            os.fsync(fh.fileno())
+        if hasattr(os, "fchmod"):  # not on Windows
+            os.fchmod(fd, mode)
+        write(fd)
+        os.fsync(fd)
+        os.close(fd)
+        fd = -1
         os.replace(tmp, path)
     except BaseException:
+        if fd >= 0:
+            os.close(fd)
         Path(tmp).unlink(missing_ok=True)
         raise
+    _fsync_dir(path.parent)
 
 
-def save(draft: Draft, path: Path) -> None:
-    atomic_write_text(Path(path), dumps(draft))
+def atomic_write_text(path: Path, text: str) -> None:
+    """Write via a temp file in the same folder, fsync, then replace (SPEC 14.2)."""
+    data = text.encode("utf-8")
+
+    def write(fd: int) -> None:
+        view = memoryview(data)
+        while view:
+            view = view[os.write(fd, view) :]
+
+    target = _target(Path(path))
+    _atomic_replace(target, write, _mode_of(target))
+
+
+def _target(path: Path) -> Path:
+    """Follow a symlink so saving replaces the file it points to, not the link."""
+    return Path(os.path.realpath(path)) if path.is_symlink() else path
+
+
+def backup_path(path: Path) -> Path:
+    """Where the previous version of ``path`` is kept: ``NAME.thrums.bak``."""
+    return path.with_name(path.name + BACKUP_SUFFIX)
+
+
+def _write_backup(path: Path) -> None:
+    def write(fd: int) -> None:
+        with path.open("rb") as src:
+            dst = os.fdopen(os.dup(fd), "wb")
+            with dst:
+                shutil.copyfileobj(src, dst)
+
+    _atomic_replace(backup_path(path), write, _mode_of(path))  # same permissions as the original
+
+
+def save(draft: Draft, path: Path, *, backup: bool = True) -> None:
+    """Save ``draft`` to ``path`` (SPEC 14.2).
+
+    - Refuses (``SaveRefusedError``) to overwrite a file written by a newer
+      format version; the user should save to a new file instead.
+    - Unless ``backup`` is False, copies the existing file to ``NAME.thrums.bak``
+      first (replacing any older backup).
+    - Writes atomically, so a failure at any point leaves the existing file intact.
+    """
+    path = _target(Path(path))
+    text = dumps(draft)  # fail before touching the disk
+    if path.exists():
+        version = file_version(path)
+        if version is not None and version > CURRENT_VERSION:
+            raise SaveRefusedError(
+                f"{path} was written by a newer version of Thrums (file version {version}). "
+                "Saving over it would lose what that version added. Save to a new file instead."
+            )
+        if backup and path.is_file():
+            _write_backup(path)
+    atomic_write_text(path, text)
+
+
+class NativeFormat:
+    """The ``.thrums`` format as a ``DraftFormat``."""
+
+    name = "Thrums draft"
+    extensions: tuple[str, ...] = (EXTENSION,)
+
+    def load(self, path: Path) -> Draft:
+        return load(path)
+
+    def save(self, draft: Draft, path: Path) -> None:
+        save(draft, path)
