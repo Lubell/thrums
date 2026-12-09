@@ -355,7 +355,8 @@ REQUIRED_SHORTCUTS = [
 def test_every_tool_and_common_action_has_a_shortcut(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
     w = open_window(thrums_app, qtbot)
     for name in REQUIRED_SHORTCUTS:
-        assert w.actions_by_name[name].shortcuts(), name
+        keys = [k for k in w.actions_by_name[name].shortcuts() if not k.isEmpty()]
+        assert keys, name
 
 
 def test_shortcuts_are_unique(thrums_app: ThrumsApp, qtbot: QtBot) -> None:

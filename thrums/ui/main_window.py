@@ -157,12 +157,8 @@ class MainWindow(QMainWindow):
         self._action("save", self.tr("&Save"), self.save, QKeySequence.StandardKey.Save, menu=file)
         self._action("save_as", self.tr("Save &As..."), self.save_as, "Ctrl+Shift+S", menu=file)
         file.addSeparator()
-        self._action(
-            "close", self.tr("&Close Window"), self.close, QKeySequence.StandardKey.Close, menu=file
-        )
-        self._action(
-            "quit", self.tr("&Quit"), self.app.quit, QKeySequence.StandardKey.Quit, menu=file
-        )
+        self._action("close", self.tr("&Close Window"), self.close, "Ctrl+W", menu=file)
+        self._action("quit", self.tr("&Quit"), self.app.quit, "Ctrl+Q", menu=file)
 
         edit = bar.addMenu(self.tr("&Edit"))
         self._action(
@@ -254,8 +250,8 @@ class MainWindow(QMainWindow):
         drawdown_menu = view.addMenu(self.tr("&Drawdown"))
         modes = QActionGroup(self)
         for name, text, mode in (
-            ("drawdown_ink", self.tr("&Ink"), DrawdownMode.INK),
-            ("drawdown_color", self.tr("&Color"), DrawdownMode.COLOR),
+            ("drawdown_ink", self.tr("&Ink Drawdown"), DrawdownMode.INK),
+            ("drawdown_color", self.tr("&Color Drawdown"), DrawdownMode.COLOR),
         ):
             action = self._action(
                 name,
@@ -618,8 +614,9 @@ class MainWindow(QMainWindow):
                 continue
             rows = []
             for action in _menu_actions(menu):
-                if action.shortcuts():
-                    keys = " or ".join(key_text(k) for k in action.shortcuts())
+                shortcuts = [k for k in action.shortcuts() if not k.isEmpty()]
+                if shortcuts:
+                    keys = " or ".join(key_text(k) for k in shortcuts)
                     rows.append((keys, action.text().replace("&", "").rstrip(".")))
             if rows:
                 sections.append((menu.title().replace("&", ""), rows))

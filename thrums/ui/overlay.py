@@ -73,7 +73,7 @@ class ShortcutsOverlay(QWidget):
         key_font = font(self.theme.fonts.numerals, 13, QFont.Weight.Medium)
         text_font = font(self.theme.fonts.ui, 14)
         line = 24.0
-        col_w = 360.0
+        col_w = 400.0
         columns = 2 if self.width() > 2 * col_w + 120 else 1
         sections = self.entries
         # Split sections over the columns, keeping sections whole.
@@ -107,7 +107,7 @@ class ShortcutsOverlay(QWidget):
             QRectF(card.left() + 36, card.bottom() - 34, card_w - 72, 20),
             self.tr("Press any key to close"),
         )
-        key_w = 150.0
+        key_w = 200.0
         for ci, col in enumerate(cols):
             x = card.left() + 36 + ci * col_w
             y = card.top() + 74
