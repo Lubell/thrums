@@ -223,3 +223,10 @@ Affects: SPEC sections 8, 10, 11, 14; stages 7, 8, 10, 11.
 ## 2026-12-09: Real-draft validation done
 
 - Five published drawdowns (Estes, 1958, copyright expired; University of Arizona archive) were recreated and compared cell by cell. All match; no bugs found, so no fixtures were added (SPEC 14.3). Method, sources and transcriptions are in `docs/REAL-DRAFTS.md`.
+
+## 2026-12-09: Stage 7 design answers
+
+- **Changing to a smaller loom:** marks on shafts and treadles the new loom lacks are listed exactly, then removed once the user confirms; the removal and the loom change are one undo step. Structural misfits (more distinct lifts than the new loom has treadles, or more treadles per pick than it allows) block the change and list the picks involved; Thrums does not guess how to fix them.
+- **Loom editor:** edits change the current draft's loom. "Save to My Looms" also stores the loom as a user preset in `$XDG_CONFIG_HOME/thrums/looms/`, so it appears in the preset browser and the New Draft dialog.
+- **New Draft dialog:** loom (preset browser filtered by maker, type and shafts, or a custom loom through the editor), ends and picks (default 24 by 24), optional title. The last chosen preset is remembered in settings.
+- **Soft warning highlights:** affected rows and columns get a faint `warn` wash plus fine diagonal hatching, and a small marker by the row or column number, so color is never the only signal. Clicking a warning in the panel scrolls to it and flashes the cells. View > Show Warnings turns the highlights off.

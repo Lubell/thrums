@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QWidget
 
 from thrums.app import recovery
 from thrums.app import settings as settings_mod
@@ -20,7 +20,7 @@ from thrums.app.document import Document
 from thrums.app.logs import setup_logging
 from thrums.app.settings import Settings
 from thrums.convention import Convention
-from thrums.core.loom import LoomProfile, LoomType, load_presets
+from thrums.core.loom import LoomProfile, LoomType, PresetLibrary, load_presets
 from thrums.core.model import ControlMode, Draft, ShedType
 from thrums.io import format_for_path
 from thrums.io.base import DraftFormatError
@@ -28,6 +28,7 @@ from thrums.paths import user_looms_dir
 from thrums.resources import DESKTOP_DIR, LOOM_PRESETS_DIR
 from thrums.ui.assets import load_fonts
 from thrums.ui.crash import CrashHandler
+from thrums.ui.dialogs.new_draft import NewDraftDialog
 from thrums.ui.main_window import MainWindow
 from thrums.ui.render import DrawdownMode, RenderOptions
 from thrums.ui.style import apply_theme
@@ -41,13 +42,14 @@ DEFAULT_PICKS = 24
 APP_ID = "thrums"
 
 
-def default_draft() -> Draft:
-    """An empty 24 by 24 draft on the generic 4-shaft jack loom.
+def default_draft(library: PresetLibrary | None = None, loom_id: str | None = None) -> Draft:
+    """An empty 24 by 24 draft for the window Thrums opens with.
 
-    Stage 7 replaces this with the new-draft dialog and loom choice.
+    Uses the loom ``loom_id`` (the last one chosen in New Draft) if the library
+    has it, else the generic 4-shaft jack loom.
     """
-    library = load_presets(LOOM_PRESETS_DIR, user_looms_dir())
-    preset = library.get(DEFAULT_LOOM_ID)
+    library = library or load_presets(LOOM_PRESETS_DIR, user_looms_dir())
+    preset = (library.get(loom_id) if loom_id else None) or library.get(DEFAULT_LOOM_ID)
     if preset is not None:
         loom = preset.profile
     else:
@@ -68,6 +70,8 @@ class ThrumsApp(QObject):
         self.qapp = qapp
         self.settings = settings if settings is not None else settings_mod.load()
         self.windows: list[MainWindow] = []
+        self.looms_dir: Path = user_looms_dir()
+        self._library: PresetLibrary | None = None
         self.crash = CrashHandler(self.write_all_recovery, self.quit_after_crash, self._active)
         load_fonts()
         apply_theme(qapp, self.theme)
@@ -149,8 +153,58 @@ class ThrumsApp(QObject):
         window.show()
         return window
 
-    def new_draft(self) -> MainWindow:
-        return self.new_window(Document(default_draft()))
+    def new_draft(self, draft: Draft | None = None) -> MainWindow:
+        if draft is None:
+            draft = default_draft(self.library, self.settings.last_loom)
+        return self.new_window(Document(draft))
+
+    def make_new_draft_dialog(self, parent: QWidget | None = None) -> NewDraftDialog:
+        dialog = NewDraftDialog(
+            self.library, self.settings.last_loom, parent, looms_dir=self.looms_dir
+        )
+        dialog.looms_saved.connect(lambda _path: self.reload_library())
+        return dialog
+
+    def ask_new_draft(self, parent: MainWindow | None = None) -> MainWindow | None:
+        """The New Draft dialog; opens the draft in a new window."""
+        dialog = self.make_new_draft_dialog(parent)
+        accepted = (
+            parent.run_dialog(dialog)
+            if parent is not None
+            else dialog.exec() == QDialog.DialogCode.Accepted
+        )
+        if not accepted:
+            return None
+        return self.create_from_dialog(dialog)
+
+    def create_from_dialog(self, dialog: NewDraftDialog) -> MainWindow:
+        preset_id = dialog.preset_id()
+        if preset_id is not None and preset_id != self.settings.last_loom:
+            self.settings.last_loom = preset_id
+            self.save_settings()
+        return self.new_draft(dialog.draft())
+
+    # ------------------------------------------------------------ looms
+
+    @property
+    def library(self) -> PresetLibrary:
+        """Loom presets: built-in, then the user's (loaded once, see ``reload_library``)."""
+        if self._library is None:
+            self._library = load_presets(LOOM_PRESETS_DIR, self.looms_dir)
+            for warning in self._library.warnings:
+                log.warning("%s", warning)
+        return self._library
+
+    def reload_library(self) -> None:
+        """Re-read presets (after a loom is saved to My Looms)."""
+        self._library = None
+
+    def toggle_warnings(self) -> None:
+        self.settings.show_warnings = not self.settings.show_warnings
+        for w in self.windows:
+            w.refresh_warnings()
+            w._sync_view_actions()
+        self.save_settings()
 
     def window_closed(self, window: MainWindow) -> None:
         if window in self.windows:

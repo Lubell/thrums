@@ -72,3 +72,18 @@ def test_recent_is_capped_and_deduplicated(tmp_path: Path) -> None:
     assert len(st.recent) == s.MAX_RECENT
     assert st.recent[0].endswith("3.thrums")
     assert len(set(st.recent)) == len(st.recent)
+
+
+def test_warnings_and_last_loom_round_trip(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    s.save(s.Settings(show_warnings=False, last_loom="generic/table-8s"), path)
+    loaded = s.load(path)
+    assert loaded.show_warnings is False
+    assert loaded.last_loom == "generic/table-8s"
+
+
+def test_bad_warnings_and_last_loom_fall_back() -> None:
+    loaded, warnings = s.from_dict({"show_warnings": "yes", "last_loom": 7})
+    assert loaded.show_warnings is True
+    assert loaded.last_loom is None
+    assert len(warnings) == 2

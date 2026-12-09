@@ -20,7 +20,7 @@ from typing import Protocol
 
 import numpy as np
 
-from thrums.core.convert import change_loom
+from thrums.core.convert import change_loom, change_loom_removing
 from thrums.core.loom import LoomProfile
 from thrums.core.model import (
     BoolGrid,
@@ -454,15 +454,22 @@ class ResizeDraft(_Snapshot):
 
 @dataclass
 class ChangeLoom(_Snapshot):
-    """Move the draft to another loom, keeping the cloth (see ``convert.change_loom``)."""
+    """Move the draft to another loom, keeping the cloth (see ``convert.change_loom``).
+
+    With ``remove_misfits`` it first removes the marks on shafts and treadles the
+    new loom lacks (``convert.plan_loom_change`` lists them; the UI confirms first).
+    Removal and loom change are one undo step.
+    """
 
     loom: LoomProfile | None = None
+    remove_misfits: bool = False
     label: str = "Change loom"
 
     def build(self, draft: Draft) -> Draft:
         if self.loom is None:
             raise CommandRejectedError("no loom given")
-        new, problems = change_loom(draft, self.loom)
+        convert = change_loom_removing if self.remove_misfits else change_loom
+        new, problems = convert(draft, self.loom)
         if problems:
             raise CommandRejectedError(problems[0].message, problems)
         return new

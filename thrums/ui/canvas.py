@@ -40,15 +40,23 @@ from PySide6.QtWidgets import QAbstractScrollArea, QWidget
 
 from thrums.app.commands import PaintCells, Region, SetThreadingShaft
 from thrums.app.document import Document
+from thrums.app.highlights import Highlight
 from thrums.app.settings import MAX_CELL, MIN_CELL
 from thrums.core.model import Quadrant
 from thrums.ui.assets import paper_tile, qcolor
-from thrums.ui.layout import Area, Block, Layout
-from thrums.ui.render import RenderOptions, layout_for, paint_draft
+from thrums.ui.layout import QUADRANT_AREAS, Area, Block, Layout
+from thrums.ui.render import (
+    RenderOptions,
+    highlight_shapes,
+    layout_for,
+    paint_draft,
+    paint_highlights,
+)
 from thrums.ui.theme import LIGHT, Theme
 
 ZOOM_STEPS = (4, 5, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64)
 ZOOM_MS = 140
+PULSE_MS = 1400
 FLASH_MS = 450
 
 EDITABLE_AREAS: dict[Area, Quadrant] = {
@@ -111,6 +119,14 @@ class DraftCanvas(QAbstractScrollArea):
         self._flash_anim.setStartValue(1.0)
         self._flash_anim.setEndValue(0.0)
         self._flash_anim.valueChanged.connect(self._on_flash_step)
+        self._highlights: list[Highlight] = []
+        self._pulse: tuple[list[QRectF], float] | None = None  # revealed shapes and opacity
+        self._pulse_anim = QVariantAnimation(self)
+        self._pulse_anim.setDuration(PULSE_MS)
+        self._pulse_anim.setStartValue(1.0)
+        self._pulse_anim.setEndValue(0.0)
+        self._pulse_anim.setEasingCurve(QEasingCurve.Type.InQuad)
+        self._pulse_anim.valueChanged.connect(self._on_pulse_step)
 
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.viewport().setMouseTracking(True)
@@ -341,6 +357,15 @@ class DraftCanvas(QAbstractScrollArea):
             layout=self._layout,
             drawdown=self._document.drawdown(),
         )
+        paint_highlights(
+            painter,
+            self._highlights,
+            self._theme,
+            self._options,
+            origin=o,
+            dpr=self.devicePixelRatioF(),
+            layout=self._layout,
+        )
         self._paint_overlay(painter)
 
     def _paint_overlay(self, painter: QPainter) -> None:
@@ -352,6 +377,12 @@ class DraftCanvas(QAbstractScrollArea):
             cell, opacity = self._flash
             if self._valid(cell):
                 painter.fillRect(self.cell_rect(cell), qcolor(c.error, 0.55 * opacity))
+        if self._pulse is not None:
+            rects, opacity = self._pulse
+            painter.setPen(QPen(qcolor(c.accent_warm, opacity), 2.5))
+            for r in rects:
+                painter.drawRoundedRect(r.adjusted(-1, -1, 1, 1), 3, 3)
+            painter.setPen(Qt.PenStyle.NoPen)
         if self.hover_cell is not None and self.hover_cell[0] in EDITABLE_AREAS:
             pen = QPen(qcolor(c.accent_warm), 1.5)
             painter.setPen(pen)
@@ -472,6 +503,63 @@ class DraftCanvas(QAbstractScrollArea):
         if problems:
             self.flash(cell)
             self.message.emit(problems[0].message)
+
+    # ------------------------------------------------------------ warnings
+
+    @property
+    def highlights(self) -> list[Highlight]:
+        return list(self._highlights)
+
+    def _highlight_bounds(self, highlights: list[Highlight]) -> QRegion:
+        shapes = highlight_shapes(highlights, self._options, self._layout, origin=self.origin())
+        region = QRegion()
+        for r in shapes.bounds():
+            region += r.adjusted(-2, -2, 2, 2).toAlignedRect()
+        return region
+
+    def set_highlights(self, highlights: list[Highlight]) -> None:
+        """Soft warnings to mark on the canvas (repaints only what changes)."""
+        if highlights == self._highlights:
+            return
+        region = self._highlight_bounds(self._highlights) + self._highlight_bounds(highlights)
+        self._highlights = list(highlights)
+        self.viewport().update(region.intersected(self.viewport().rect()))
+
+    def reveal(self, highlight: Highlight) -> bool:
+        """Scroll to a warning's cells and outline them briefly.
+
+        Returns False if there is nothing to show.
+        """
+        area = QUADRANT_AREAS[highlight.quadrant]
+        if area not in self._layout:
+            return False
+        rows, cols = highlight.rows, highlight.cols
+        if not rows and not cols:
+            return False
+        self.ensure_visible((area, rows[0] if rows else 0, cols[0] if cols else 0))
+        shapes = highlight_shapes([highlight], self._options, self._layout, origin=self.origin())
+        if not shapes.rects:
+            return False
+        if self._pulse is not None:
+            self._update_rects(self._pulse[0])
+        self._pulse = (list(shapes.rects), 1.0)
+        self._pulse_anim.stop()
+        self._pulse_anim.start()
+        self._update_rects(self._pulse[0])
+        return True
+
+    def _update_rects(self, rects: list[QRectF]) -> None:
+        region = QRegion()
+        for r in rects:
+            region += r.adjusted(-4, -4, 4, 4).toAlignedRect()
+        self.viewport().update(region.intersected(self.viewport().rect()))
+
+    def _on_pulse_step(self, value: object) -> None:
+        if self._pulse is None or not isinstance(value, float):
+            return
+        rects = self._pulse[0]
+        self._pulse = (rects, value) if value > 0 else None
+        self._update_rects(rects)
 
     def flash(self, cell: Cell) -> None:
         """Briefly mark a refused edit in the error color."""
