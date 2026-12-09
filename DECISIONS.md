@@ -219,3 +219,7 @@ Affects: SPEC sections 8, 10, 11, 14; stages 7, 8, 10, 11.
 - Draw and erase only, until later stages: confirmed. New Draft stays 24 by 24 until the stage 7 dialog: confirmed.
 - Real-draft validation (SPEC 14.3) will use published drafts found online, each cited with its source, instead of the user's own drafts.
 - Fix from the review: in a color drawdown, cloth the same color as the paper (a new draft's light weft on the light theme) vanished. The cloth now has a fine edge in `rule_strong` at every zoom, and when zoomed in the grid rules also show on cloth close to the paper color (composited so contrasting cells are untouched). The two color reference snapshots were updated for this.
+
+## 2026-12-09: Real-draft validation done
+
+- Five published drawdowns (Estes, 1958, copyright expired; University of Arizona archive) were recreated and compared cell by cell. All match; no bugs found, so no fixtures were added (SPEC 14.3). Method, sources and transcriptions are in `docs/REAL-DRAFTS.md`.
