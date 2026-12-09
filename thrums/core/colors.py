@@ -163,7 +163,11 @@ def parse_sequence(text: str, names: Sequence[str]) -> list[int]:
         elif color.casefold() in folded:
             index = folded.index(color.casefold())
         else:
-            raise SequenceError(f"“{part}”: no palette color is called “{color}”")
+            listed = ", ".join(names)
+            raise SequenceError(
+                f"“{part}”: no palette color is called “{color}”. "
+                f"The palette has {listed}; or use a palette number."
+            )
         out += [index] * count
     return out
 

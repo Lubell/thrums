@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QDoubleSpinBox,
     QFormLayout,
-    QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
@@ -25,6 +24,7 @@ from thrums.app import my_looms
 from thrums.core.loom import DEFAULT_MODES, MAX_SHAFTS, MIN_SHAFTS, LoomProfile, LoomType
 from thrums.core.model import ControlMode, ShedType
 from thrums.ui.dialogs.common import loom_type_name, tr
+from thrums.ui.widgets import WrappedLabel
 
 MAX_TREADLES = 64
 MAX_DOBBY_BARS = 9999
@@ -91,8 +91,7 @@ class LoomEditor(QDialog):
         form.addRow(tr("Dobby bars"), self.dobby_bars)
         form.addRow(tr("Weaving width"), self.width_cm)
 
-        self.problem = QLabel()
-        self.problem.setWordWrap(True)
+        self.problem = WrappedLabel()
         self.problem.setProperty("role", "error")
         col.addWidget(self.problem)
 

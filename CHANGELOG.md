@@ -12,6 +12,8 @@ One entry per completed stage (see `SPEC.md` section 12).
 - Core: `core/colors.py` with the swatches, color-blindness simulation (Machado et al. 2009), CIE76 color difference, and color sequence parsing. Commands: per-thread colors and drag merging for `SetWarpColor` and `SetWeftColor`, `RemovePaletteColor`.
 - Tests: swatches, default palette and highlight colors stay distinct under protanopia, deuteranopia and tritanopia; sequence parsing; color commands with undo and merging; thread pixels; pytest-qt tests for the palette panel, painting bands, eyedropper, color dialogs and the sequence dialog. New snapshots `thread-light-1x` and `thread-dark-2x` (via `--update-snapshots`); no existing snapshots changed.
 
+- After review: the sidebar and dialogs grow with wrapped text instead of squeezing it (warnings, loom name, dialog messages), and the sidebar content never runs under its scrollbar; palette chips wrap to the sidebar width. Hovering a color band, or the drawdown with the eyedropper, shows a tooltip naming the color. The Color Sequence dialog lists the palette's colors as buttons that add them to the order, completes color names as you type, and lists the palette's names when a name is not found.
+
 ## Stage 7: Loom setup and live constraints
 
 - New Draft (Ctrl+N): pick a loom in the preset browser (filter by maker, type, and shafts; details with source, upgrade options, and notes) or set up a custom loom; ends, picks, and title. The last chosen loom is remembered.

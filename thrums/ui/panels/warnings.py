@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from thrums.core.validate import INFORMATIONAL_RULES, Severity, Violation
 from thrums.ui.assets import qcolor
 from thrums.ui.theme import Theme
+from thrums.ui.widgets import WrappedLabel
 
 ICON = 16  # logical pixels
 
@@ -54,8 +55,7 @@ class WarningRow(QFrame):
             warning_pixmap(theme, violation.rule in INFORMATIONAL_RULES, self.devicePixelRatioF())
         )
         self.icon.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.text = QLabel(violation.message)
-        self.text.setWordWrap(True)
+        self.text = WrappedLabel(violation.message)
         row.addWidget(self.icon)
         row.addWidget(self.text, 1)
 

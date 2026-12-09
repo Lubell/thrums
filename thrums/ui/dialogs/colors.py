@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import re
 
-from PySide6.QtCore import QRectF, QSize
+from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
     QColorDialog,
     QComboBox,
+    QCompleter,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -29,6 +31,7 @@ from thrums.core.validate import format_indices
 from thrums.ui.dialogs.common import tr
 from thrums.ui.panels.palette import color_name, paint_skein, skein_icon
 from thrums.ui.theme import Theme
+from thrums.ui.widgets import WrappedLabel
 
 _HEX = re.compile(r"#?([0-9a-fA-F]{6})")
 
@@ -116,12 +119,11 @@ class ReplaceColorDialog(QDialog):
             uses.append(tr("ends {0}").format(format_indices(ends)))
         if picks:
             uses.append(tr("picks {0}").format(format_indices(picks)))
-        text = QLabel(
+        text = WrappedLabel(
             tr("{0} is used by {1}. Choose the color they get instead.").format(
                 name, tr(" and ").join(uses)
             )
         )
-        text.setWordWrap(True)
         col.addWidget(text)
         self.replacement = QComboBox()
         for i, entry in enumerate(draft.palette):
@@ -169,6 +171,24 @@ class SequenceDialog(QDialog):
         example = ", ".join(f"{n} {name}" for n, name in zip((4, 2), names, strict=False))
         self.order.setPlaceholderText(tr("For example: {0}").format(example))
         form.addRow(tr("Order"), self.order)
+        # The palette's colors, by name: click one to add it to the order.
+        self.color_buttons: list[QPushButton] = []
+        chips = QGridLayout()
+        chips.setHorizontalSpacing(4)
+        chips.setVerticalSpacing(4)
+        for i, entry in enumerate(draft.palette):
+            name = color_name(draft, i)
+            button = QPushButton(skein_icon(entry.color, theme), f"{i + 1}  {name}")
+            button.setToolTip(tr("Add {0} to the order").format(name))
+            button.setAutoDefault(False)
+            button.clicked.connect(lambda _c=False, name=name: self.add_color(name))
+            chips.addWidget(button, i // 3, i % 3)
+            self.color_buttons.append(button)
+        form.addRow(tr("Colors"), chips)
+        completer = QCompleter(names, self.order)
+        completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        completer.setFilterMode(Qt.MatchFlag.MatchContains)
+        self.order.setCompleter(completer)
         span = QHBoxLayout()
         self.first = QSpinBox()
         self.last = QSpinBox()
@@ -179,16 +199,17 @@ class SequenceDialog(QDialog):
         self.span_label = QLabel()
         form.addRow(self.span_label, span)
         col.addLayout(form)
-        help_text = QLabel(
-            tr("Each part is a count and a color name or palette number. The order repeats.")
+        help_text = WrappedLabel(
+            tr(
+                "Each part is a count and a color name or palette number, for example "
+                "4 Indigo, 2 3. Click a color above to add it. The order repeats."
+            )
         )
-        help_text.setWordWrap(True)
         help_text.setProperty("role", "caption")
         col.addWidget(help_text)
         self.preview = _Strip(theme)
         col.addWidget(self.preview)
-        self.problem = QLabel()
-        self.problem.setWordWrap(True)
+        self.problem = WrappedLabel()
         self.problem.setProperty("role", "error")
         col.addWidget(self.problem)
         self.buttons = QDialogButtonBox(
@@ -203,6 +224,14 @@ class SequenceDialog(QDialog):
         self.first.valueChanged.connect(self._update)
         self.last.valueChanged.connect(self._update)
         self._on_axis()
+
+    def add_color(self, name: str, count: int = 1) -> None:
+        """Append ``count name`` to the order, after a comma if needed."""
+        text = self.order.text().rstrip()
+        if text and not text.endswith((",", ";")):
+            text += ","
+        self.order.setText(f"{text} {count} {name}".strip())
+        self.order.setFocus()
 
     def _count(self) -> int:
         return self.draft.num_ends if self.warp.isChecked() else self.draft.num_picks

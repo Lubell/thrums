@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog
 from pytestqt.qtbot import QtBot
 
@@ -11,9 +12,10 @@ from tests.ui.gui import click, drag, open_window
 from thrums.core.colors import SWATCHES
 from thrums.core.model import Color, Draft, PaletteEntry
 from thrums.ui.application import ThrumsApp
-from thrums.ui.canvas import Tool
+from thrums.ui.canvas import Cell, Tool
 from thrums.ui.dialogs.colors import ColorDialog, ReplaceColorDialog, SequenceDialog
 from thrums.ui.layout import Area
+from thrums.ui.main_window import MainWindow
 from thrums.ui.render import DrawdownMode, thread_pixels
 
 
@@ -168,3 +170,56 @@ def test_thread_pixels_show_top_thread_and_shadowed_crossing() -> None:
     center_weft = rgb(int(px[5, 15]))
     assert center_weft[2] > 180  # second cell: weft on top
     assert rgb(int(px[5, 1]))[0] < center_warp[0]  # shaded toward the edge
+
+
+def _hover(qtbot: QtBot, w: MainWindow, cell: Cell) -> None:
+    QTest.mouseMove(w.canvas.viewport(), w.canvas.cell_center(cell))
+    qtbot.wait(10)
+
+
+def test_hovering_a_band_names_the_color(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    w = open_window(thrums_app, qtbot, _draft())
+    _hover(qtbot, w, (Area.WARP_COLORS, 2, 0))
+    assert w.canvas.hover_cell == (Area.WARP_COLORS, 2, 0)
+    name = w.document.draft.palette[0].color.name or "Color 1"
+    assert w.canvas.color_tip == f"End 3, {name}"
+    assert w.position_label.text() == w.canvas.color_tip
+    # Painting under the pointer updates the tip at once.
+    w.set_current_color(3)
+    click(qtbot, w.canvas, (Area.WARP_COLORS, 2, 0))
+    assert w.canvas.color_tip == "End 3, Madder"
+    # The threading has no color tip.
+    _hover(qtbot, w, (Area.THREADING, 0, 0))
+    assert w.canvas.color_tip == ""
+
+
+def test_eyedropper_hover_names_the_thread_on_top(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    d = _draft()
+    d.warp_colors[:] = 2
+    w = open_window(thrums_app, qtbot, d)
+    _hover(qtbot, w, (Area.DRAWDOWN, 0, 0))
+    assert w.canvas.color_tip == ""  # only while picking
+    w.set_tool(Tool.PICK)
+    pick, end = map(int, np.argwhere(w.document.drawdown())[0])
+    _hover(qtbot, w, (Area.DRAWDOWN, pick, end))
+    assert w.canvas.color_tip == f"End {end + 1}, Pick {pick + 1}: Indigo on top"
+
+
+def test_sequence_dialog_offers_the_palette_names(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    dialog = SequenceDialog(_draft(), thrums_app.theme)
+    qtbot.addWidget(dialog)
+    assert [b.text() for b in dialog.color_buttons][2:] == ["3  Indigo", "4  Madder"]
+    dialog.color_buttons[2].click()
+    dialog.color_buttons[3].click()
+    assert dialog.order.text() == "1 Indigo, 1 Madder"
+    assert dialog.result_colors()[2] == [2, 3, 2, 3]
+    dialog.show()
+    qtbot.waitExposed(dialog)
+    dialog.order.setText("2 blue")
+    qtbot.wait(20)
+    assert "The palette has" in dialog.problem.text()
+    assert "Indigo, Madder" in dialog.problem.text()
+    # The dialog grows for the message instead of squeezing the buttons.
+    for button in dialog.color_buttons:
+        assert button.height() >= button.minimumSizeHint().height()
+    assert dialog.problem.height() >= dialog.problem.heightForWidth(dialog.problem.width())

@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QCoreApplication, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap
+from PySide6.QtGui import (
+    QColor,
+    QIcon,
+    QPainter,
+    QPainterPath,
+    QPaintEvent,
+    QPen,
+    QPixmap,
+    QResizeEvent,
+)
 from PySide6.QtWidgets import (
     QAbstractButton,
     QButtonGroup,
     QGridLayout,
     QHBoxLayout,
-    QLabel,
     QMenu,
     QPushButton,
     QVBoxLayout,
@@ -21,9 +29,11 @@ from thrums.core.model import Color, Draft
 from thrums.core.validate import format_indices
 from thrums.ui.assets import qcolor
 from thrums.ui.theme import Theme, relative_luminance
+from thrums.ui.widgets import WrappedLabel
 
 CHIP = 34  # logical pixels
-COLUMNS = 6
+CHIP_WIDTH = CHIP + 6
+CHIP_SPACING = 2
 
 
 def _hex(c: Color) -> str:
@@ -77,7 +87,7 @@ class SwatchChip(QAbstractButton):
         self.color = color
         self.theme = theme
         self.setCheckable(True)
-        self.setFixedSize(QSize(CHIP + 6, CHIP))
+        self.setFixedSize(QSize(CHIP_WIDTH, CHIP))
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
@@ -125,13 +135,14 @@ class PalettePanel(QWidget):
         self.grid_host = QWidget()
         self.grid = QGridLayout(self.grid_host)
         self.grid.setContentsMargins(0, 0, 0, 0)
-        self.grid.setHorizontalSpacing(2)
-        self.grid.setVerticalSpacing(2)
+        self.grid.setHorizontalSpacing(CHIP_SPACING)
+        self.grid.setVerticalSpacing(CHIP_SPACING)
+        self.grid.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self._columns = 5
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
         col.addWidget(self.grid_host)
-        self.info = QLabel()
-        self.info.setWordWrap(True)
+        self.info = WrappedLabel()
         self.info.setProperty("role", "caption")
         col.addWidget(self.info)
         row = QHBoxLayout()
@@ -142,10 +153,14 @@ class PalettePanel(QWidget):
         self.remove_button = QPushButton(self.tr("Remove..."))
         self.edit_button.clicked.connect(lambda: self.edit_requested.emit(self.current))
         self.remove_button.clicked.connect(lambda: self.remove_requested.emit(self.current))
-        row.addWidget(self.add_button)
-        row.addWidget(self.edit_button)
-        row.addWidget(self.remove_button)
+        # Two rows, so the buttons never squeeze in the narrow sidebar.
+        row.addWidget(self.add_button, 1)
+        row.addWidget(self.edit_button, 1)
         col.addLayout(row)
+        second = QHBoxLayout()
+        second.addWidget(self.remove_button, 1)
+        second.addStretch(1)
+        col.addLayout(second)
         self._fill_add_menu()
 
     def _fill_add_menu(self) -> None:
@@ -179,10 +194,31 @@ class PalettePanel(QWidget):
                 chip.clicked.connect(lambda _c=False, i=i: self.set_current(i, emit=True))
                 chip.setToolTip(color_name(draft, i))
                 self.group.addButton(chip)
-                self.grid.addWidget(chip, i // COLUMNS, i % COLUMNS)
                 self.chips.append(chip)
+            self._place_chips()
         self.set_current(min(self.current, len(draft.palette) - 1))
         self.remove_button.setEnabled(len(draft.palette) > 1)
+
+    def columns_for(self, width: int) -> int:
+        return max(1, (width + CHIP_SPACING) // (CHIP_WIDTH + CHIP_SPACING))
+
+    def _place_chips(self) -> None:
+        for chip in self.chips:
+            self.grid.removeWidget(chip)
+        for i, chip in enumerate(self.chips):
+            self.grid.addWidget(chip, i // self._columns, i % self._columns)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt API)
+        super().resizeEvent(event)
+        columns = self.columns_for(self.width())
+        if columns != self._columns:
+            self._columns = columns
+            self._place_chips()
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt API)
+        # Chips wrap to the width, so only one chip's width is required.
+        hint = super().minimumSizeHint()
+        return QSize(CHIP_WIDTH, hint.height())
 
     def set_current(self, index: int, *, emit: bool = False) -> None:
         if not self.chips:

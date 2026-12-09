@@ -36,7 +36,7 @@ from PySide6.QtGui import (
     QResizeEvent,
     QWheelEvent,
 )
-from PySide6.QtWidgets import QAbstractScrollArea, QWidget
+from PySide6.QtWidgets import QAbstractScrollArea, QToolTip, QWidget
 
 from thrums.app.commands import (
     PaintCells,
@@ -113,6 +113,7 @@ class DraftCanvas(QAbstractScrollArea):
         self._layout: Layout = layout_for(document.draft, self._options)
         self.tool = Tool.DRAW
         self.current_color = 0  # palette index painted on the color bands
+        self.color_tip = ""  # the color tooltip shown while hovering, if any
         self.animate_zoom = True
         self.cursor_cell: Cell | None = None
         self.hover_cell: Cell | None = None
@@ -637,6 +638,7 @@ class DraftCanvas(QAbstractScrollArea):
         if problems:
             self.flash((area, i, 0))
             self.message.emit(problems[0].message)
+        self.show_color_tip(self.hover_cell)  # the color under the pointer changed
 
     def flash(self, cell: Cell) -> None:
         """Briefly mark a refused edit in the error color."""
@@ -702,6 +704,28 @@ class DraftCanvas(QAbstractScrollArea):
         self._update_cell(old)
         self._update_cell(cell)
         self.hover_changed.emit(self.describe(cell) if cell else "")
+        self.show_color_tip(cell)
+
+    def show_color_tip(self, cell: Cell | None) -> None:
+        """A tooltip by the pointer naming the color: on the color bands, and in the
+        drawdown while the eyedropper is chosen."""
+        shows = cell is not None and (
+            cell[0] in COLOR_BANDS or (self.tool is Tool.PICK and cell[0] is Area.DRAWDOWN)
+        )
+        if cell is None or not shows:
+            if self.color_tip:
+                self.color_tip = ""
+                QToolTip.hideText()
+            return
+        index = self.color_at(cell)
+        name = self._color_name(index) if index is not None else ""
+        if cell[0] is Area.DRAWDOWN:
+            self.color_tip = self.tr("{0}: {1} on top").format(self.describe(cell), name)
+        else:
+            self.color_tip = self.describe(cell)
+        rect = self.cell_rect(cell)
+        anchor = self.viewport().mapToGlobal(rect.bottomRight().toPoint())
+        QToolTip.showText(anchor, self.color_tip, self.viewport(), rect.toAlignedRect())
 
     def describe(self, cell: Cell) -> str:
         """Status bar text for a cell, 1-based: "End 12, Pick 30"."""

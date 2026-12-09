@@ -70,6 +70,7 @@ from thrums.ui.panels.palette import PalettePanel
 from thrums.ui.panels.warnings import WarningsPanel
 from thrums.ui.render import DrawdownMode
 from thrums.ui.theme import Theme
+from thrums.ui.widgets import WrappedLabel
 
 if TYPE_CHECKING:
     from thrums.ui.application import ThrumsApp
@@ -491,6 +492,7 @@ class MainWindow(QMainWindow):
 
     def set_tool(self, tool: Tool) -> None:
         self.canvas.tool = tool
+        self.canvas.show_color_tip(self.canvas.hover_cell)  # the eyedropper names colors
         self.tool_buttons[tool].setChecked(True)
         self.actions_by_name[f"tool_{tool.value}"].setChecked(True)
 
@@ -960,8 +962,7 @@ class Sidebar(QScrollArea):
         f.addRow(_caption(self.tr("Control")), self.mode_value)
 
         self.loom_section = Section(self.tr("Loom"), inner)
-        self.loom_name = QLabel()
-        self.loom_name.setWordWrap(True)
+        self.loom_name = WrappedLabel()
         self.loom_shafts = QLabel()
         self.loom_treadles = QLabel()
         self.loom_shed = QLabel()

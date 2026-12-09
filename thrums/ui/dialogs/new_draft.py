@@ -23,6 +23,7 @@ from thrums.core.model import Draft
 from thrums.ui.dialogs.common import loom_summary, tr
 from thrums.ui.dialogs.loom_browser import LoomBrowser
 from thrums.ui.dialogs.loom_editor import LoomEditor
+from thrums.ui.widgets import WrappedLabel
 
 DEFAULT_LOOM_ID = "generic/jack-4s-6t"  # until the user has chosen one
 DEFAULT_SIZE = 24
@@ -56,8 +57,7 @@ class NewDraftDialog(QDialog):
         col.addWidget(self.browser, 1)
 
         custom_row = QHBoxLayout()
-        self.custom_label = QLabel()
-        self.custom_label.setWordWrap(True)
+        self.custom_label = WrappedLabel()
         self.custom_button = QPushButton(tr("Custom Loom..."))
         self.custom_button.clicked.connect(self.edit_custom)
         custom_row.addWidget(self.custom_label, 1)
