@@ -263,3 +263,17 @@ Affects: SPEC sections 8, 10, 11, 14; stages 7, 8, 10, 11.
 - **Built-in yarns:** grist only, computed from the count. WPI and suggested setts stay empty. Instead, Thrums supports building a personal yarn library that could later become a shared, community resource: "Save to My Yarns" (one schema-valid JSON file per yarn, with a `source` for every measured or quoted figure), `thrums yarn export`, `thrums yarn validate`, `thrums yarn import`, and `CONTRIBUTING-YARNS.md` describing how to contribute sourced entries.
 - **`sett_far_from_estimate`:** warns when the draft's sett differs from the estimate by more than 20%. The margin is a setting.
 - **Units:** a Metric / Imperial choice in the View menu (default metric) controls how sett, picks per unit and width are shown. Grist is always shown in both m/kg and yd/lb.
+
+## 2026-12-09: Stage 9 implementation choices
+
+- **Count notation:** cotton, linen and metric counts are read count/ply ("8/2", "Nm 20/2"); worsted counts are read ply/count ("2/18 worsted"), following each system's usual convention. A count with no system ("8/2") is refused with a request to choose the system; Thrums never guesses. The yarn editor shows the reading ("read as Nm 34/2") and live grist in both m/kg and yd/lb.
+- **Built-in yarns:** the 12 examples from SPEC 7.3, ids `generic/...`, counts only. "20/2 silk" is stored as spun silk in the metric system (Nm 20/2), with a note to change it if the label says otherwise. Pearl cotton is marked mercerized (it is by definition); other yarns leave mercerization unknown unless the name says so.
+- **Integrity:** a yarn with WPI or suggested setts must have a `source`, checked when loading any yarn file, in drafts, and in the yarn editor. Adding figures to a yarn that had none (for example a built-in yarn) requires a new source; the old one cannot vouch for them.
+- **Supplier setts** (open, balanced, dense) apply whatever the structure; the balanced value is the estimate and the range is shown.
+- **Yarns in drafts** are copies (SPEC 4). Editing a yarn in a draft changes only the draft's copy; "Save to My Yarns" stores it in `$XDG_CONFIG_HOME/thrums/yarns/`. A saved built-in yarn keeps its id, so the saved copy replaces the built-in one locally.
+- **Yarn fields:** `contributed_by` was added to the SPEC 7.1 fields, for credit in shared files (like loom presets).
+- **File format v2:** `migrate_1_to_2` adds empty `yarns` and `cloth`, and clears palette `yarn_id` links (version 1 had no yarns for them to point to). In version 2, a link to a yarn the file does not include is an error.
+- **Sidebar:** new Cloth (structure, sett, picks, width in reed, estimate with "Use Estimate") and Yarns sections. The palette's color dialog links a color to a draft yarn and offers that yarn's colors.
+- **Numbers in spin boxes** follow American English ("9.5") whatever the system locale, so they match the rest of the interface.
+- `tests/io/test_native_stage4.py`: three migration scaffolding tests built their "version 1 file" by saving a draft, which now writes version 2. They now read a real version 1 fixture; their assertions are unchanged.
+- The Hypothesis draft strategy now generates yarns, links, sett, picks and structure, and the random command sequences include the stage 9 commands, so the save/load and undo/redo property tests cover them.

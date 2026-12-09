@@ -268,6 +268,17 @@ class YarnEditor(QDialog):
             contributed_by=self.original.contributed_by if self.original else None,
         )
         problems = yarn.problems()
+        before = self.original
+        added = (
+            before is not None
+            and before.wpi is None
+            and before.suggested_sett_epcm is None
+            and (yarn.wpi is not None or yarn.suggested_sett_epcm is not None)
+        )
+        if added and before is not None and yarn.source == before.source:
+            # The old source cannot vouch for figures it did not give (for example a
+            # built-in yarn whose source only covers the computed grist).
+            problems = [f"{yarn.id}: WPI and suggested setts need a source"]
         if problems:
             if "need a source" in problems[0]:
                 raise ValueError(
