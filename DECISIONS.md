@@ -256,3 +256,10 @@ Affects: SPEC sections 8, 10, 11, 14; stages 7, 8, 10, 11.
 - Thread drawdown: each cell is a thread segment shaded across its width, with the crossing thread darkened in the gap. Below 4 device pixels per cell it falls back to flat cloth, where segments would be invisible. View > Thread Drawdown (Ctrl+Shift+K); also `thrums render --drawdown thread`.
 - `tests/app/test_settings.py` used `drawdown="thread"` as its example of an invalid value; "thread" is now valid, so the example became "plaid". The test still checks that an unknown drawdown falls back to "ink".
 - After review: wrapped text uses `WrappedLabel`, which sets its minimum height from its width, because Qt's scroll area and dialogs do not pass height-for-width up their layouts. Color names in sequences are matched exactly (ignoring case and spacing); general color words such as "blue" are not mapped to palette colors, since that would mean guessing. Instead the dialog shows the palette's names and lists them in the error.
+
+## 2026-12-09: Stage 9 design answers
+
+- **Sett estimates for other structures:** only plain weave (WPI / 2) and twill (WPI x 2/3) get a WPI estimate. Satin, lace, basket and other structures show no estimate and say why; factors can be added later once sourced (SPEC 15 stays open).
+- **Built-in yarns:** grist only, computed from the count. WPI and suggested setts stay empty. Instead, Thrums supports building a personal yarn library that could later become a shared, community resource: "Save to My Yarns" (one schema-valid JSON file per yarn, with a `source` for every measured or quoted figure), `thrums yarn export`, `thrums yarn validate`, `thrums yarn import`, and `CONTRIBUTING-YARNS.md` describing how to contribute sourced entries.
+- **`sett_far_from_estimate`:** warns when the draft's sett differs from the estimate by more than 20%. The margin is a setting.
+- **Units:** a Metric / Imperial choice in the View menu (default metric) controls how sett, picks per unit and width are shown. Grist is always shown in both m/kg and yd/lb.

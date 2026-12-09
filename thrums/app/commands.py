@@ -32,7 +32,9 @@ from thrums.core.model import (
     Quadrant,
     resize,
 )
+from thrums.core.sett import Structure
 from thrums.core.validate import Violation
+from thrums.core.yarn import Yarn
 
 
 class Region(Enum):
@@ -47,6 +49,7 @@ class Region(Enum):
     WEFT_COLORS = "WEFT_COLORS"
     PALETTE = "PALETTE"
     META = "META"
+    CLOTH = "CLOTH"  # yarns, sett, picks per cm, structure
     STRUCTURE = "STRUCTURE"  # sizes or loom changed: redraw everything
 
 
@@ -599,6 +602,172 @@ class EditMeta:
     def revert(self, draft: Draft) -> None:
         assert self._old is not None, "revert before apply"
         draft.meta = dataclasses.replace(self._old)
+
+    def merge(self, other: Command) -> bool:
+        return False
+
+
+# ---------------------------------------------------------------- yarns and cloth (stage 9)
+
+
+@dataclass
+class AddYarn:
+    """Copy ``yarn`` into the draft, replacing a yarn with the same id (an edit)."""
+
+    yarn: Yarn
+    label: str = "Add yarn"
+    _old: Yarn | None = field(default=None, init=False, repr=False)
+    _existed: bool = field(default=False, init=False, repr=False)
+
+    @property
+    def regions(self) -> frozenset[Region]:
+        return frozenset({Region.CLOTH, Region.PALETTE})
+
+    def apply(self, draft: Draft) -> None:
+        self._existed = self.yarn.id in draft.yarns
+        self._old = draft.yarns.get(self.yarn.id)
+        draft.yarns = {**draft.yarns, self.yarn.id: self.yarn}
+
+    def revert(self, draft: Draft) -> None:
+        yarns = dict(draft.yarns)
+        if self._existed and self._old is not None:
+            yarns[self.yarn.id] = self._old
+        else:
+            yarns.pop(self.yarn.id, None)
+        draft.yarns = yarns
+
+    def merge(self, other: Command) -> bool:
+        return False
+
+
+@dataclass
+class RemoveYarn:
+    """Remove a yarn from the draft; palette colors linked to it lose the link."""
+
+    yarn_id: str
+    label: str = "Remove yarn"
+    _old: tuple[dict[str, Yarn], list[PaletteEntry]] | None = field(
+        default=None, init=False, repr=False
+    )
+
+    @property
+    def regions(self) -> frozenset[Region]:
+        return frozenset({Region.CLOTH, Region.PALETTE})
+
+    def apply(self, draft: Draft) -> None:
+        if self.yarn_id not in draft.yarns:
+            raise CommandRejectedError(f"the draft has no yarn {self.yarn_id}")
+        self._old = (dict(draft.yarns), list(draft.palette))
+        draft.yarns = {k: v for k, v in draft.yarns.items() if k != self.yarn_id}
+        draft.palette = [
+            dataclasses.replace(e, yarn_id=None) if e.yarn_id == self.yarn_id else e
+            for e in draft.palette
+        ]
+
+    def revert(self, draft: Draft) -> None:
+        assert self._old is not None, "revert before apply"
+        yarns, palette = self._old
+        draft.yarns, draft.palette = dict(yarns), list(palette)
+
+    def merge(self, other: Command) -> bool:
+        return False
+
+
+@dataclass
+class LinkPaletteYarn:
+    """Link palette color ``index`` to a yarn in the draft (None removes the link)."""
+
+    index: int
+    yarn_id: str | None
+    label: str = "Link color to yarn"
+    _old: str | None = field(default=None, init=False, repr=False)
+
+    @property
+    def regions(self) -> frozenset[Region]:
+        return frozenset({Region.CLOTH, Region.PALETTE})
+
+    def apply(self, draft: Draft) -> None:
+        if not 0 <= self.index < len(draft.palette):
+            raise CommandRejectedError(f"palette color {self.index + 1} does not exist")
+        if self.yarn_id is not None and self.yarn_id not in draft.yarns:
+            raise CommandRejectedError(f"the draft has no yarn {self.yarn_id}; add it first")
+        entry = draft.palette[self.index]
+        self._old = entry.yarn_id
+        palette = list(draft.palette)
+        palette[self.index] = dataclasses.replace(entry, yarn_id=self.yarn_id)
+        draft.palette = palette
+
+    def revert(self, draft: Draft) -> None:
+        palette = list(draft.palette)
+        palette[self.index] = dataclasses.replace(palette[self.index], yarn_id=self._old)
+        draft.palette = palette
+
+    def merge(self, other: Command) -> bool:
+        return False
+
+
+@dataclass
+class _SetDensity:
+    """Set a per-cm density on the draft (None clears it)."""
+
+    value: float | None
+    label: str = ""
+    _old: float | None = field(default=None, init=False, repr=False)
+    attr = ""  # overridden
+    what = ""
+
+    @property
+    def regions(self) -> frozenset[Region]:
+        return frozenset({Region.CLOTH})
+
+    def apply(self, draft: Draft) -> None:
+        v = self.value
+        if v is not None and not (v > 0 and v < float("inf")):
+            raise CommandRejectedError(f"the {self.what} must be greater than 0")
+        self._old = getattr(draft, self.attr)
+        setattr(draft, self.attr, v)
+
+    def revert(self, draft: Draft) -> None:
+        setattr(draft, self.attr, self._old)
+
+    def merge(self, other: Command) -> bool:
+        return False  # the sidebar applies a value once editing finishes
+
+
+@dataclass
+class SetSett(_SetDensity):
+    """Warp ends per cm."""
+
+    label: str = "Set sett"
+    attr = "sett_epcm"
+    what = "sett"
+
+
+@dataclass
+class SetPpcm(_SetDensity):
+    """Weft picks per cm."""
+
+    label: str = "Set picks per cm"
+    attr = "ppcm"
+    what = "picks per cm"
+
+
+@dataclass
+class SetStructure:
+    structure: Structure | None
+    label: str = "Set structure"
+    _old: Structure | None = field(default=None, init=False, repr=False)
+
+    @property
+    def regions(self) -> frozenset[Region]:
+        return frozenset({Region.CLOTH})
+
+    def apply(self, draft: Draft) -> None:
+        self._old = draft.structure
+        draft.structure = self.structure
+
+    def revert(self, draft: Draft) -> None:
+        draft.structure = self._old
 
     def merge(self, other: Command) -> bool:
         return False

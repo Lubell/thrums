@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Thrums yarn library file",
+  "description": "One or more yarns. See CONTRIBUTING-YARNS.md. WPI and suggested setts need a source. Array positions in error messages are counted from 1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "schema_version", "yarns"],
+  "properties": {
+    "schema": {"const": "thrums-yarns"},
+    "schema_version": {"const": 1},
+    "yarns": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/yarn"}}
+  },
+  "$defs": {
+    "text1": {"type": "string", "minLength": 1},
+    "optional_text": {"type": ["string", "null"]},
+    "positive": {"type": "number", "exclusiveMinimum": 0},
+    "color": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["r", "g", "b"],
+      "properties": {
+        "r": {"type": "integer", "minimum": 0, "maximum": 255},
+        "g": {"type": "integer", "minimum": 0, "maximum": 255},
+        "b": {"type": "integer", "minimum": 0, "maximum": 255},
+        "name": {"$ref": "#/$defs/optional_text"}
+      }
+    },
+    "count": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["system", "singles"],
+      "properties": {
+        "system": {"enum": ["COTTON", "LINEN", "WORSTED", "METRIC", "TEX", "DENIER", "DIRECT"]},
+        "singles": {"$ref": "#/$defs/positive", "description": "The count (8 in 8/2), or for DIRECT the length per weight"},
+        "ply": {"type": "integer", "minimum": 1},
+        "direct_unit": {"enum": ["m_per_100g", "yd_per_lb", "m_per_kg"]}
+      },
+      "if": {"properties": {"system": {"const": "DIRECT"}}},
+      "then": {"required": ["direct_unit"], "not": {"required": ["ply"]}},
+      "else": {"not": {"required": ["direct_unit"]}}
+    },
+    "yarn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "fiber"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "group-slug/yarn-slug, lowercase, stable once published; 'generic/' is for built-in entries"
+        },
+        "name": {"$ref": "#/$defs/text1"},
+        "brand": {"$ref": "#/$defs/optional_text"},
+        "fiber": {"enum": ["COTTON", "LINEN", "WOOL", "SILK", "HEMP", "ALPACA", "BAMBOO_VISCOSE", "SYNTHETIC", "BLEND", "OTHER"]},
+        "fiber_detail": {"$ref": "#/$defs/optional_text"},
+        "count": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/count"}]},
+        "wpi": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/positive"}], "description": "Measured wraps per inch"},
+        "colors": {"type": "array", "items": {"$ref": "#/$defs/color"}},
+        "suggested_sett_epcm": {
+          "oneOf": [
+            {"type": "null"},
+            {"type": "array", "items": {"$ref": "#/$defs/positive"}, "minItems": 3, "maxItems": 3}
+          ],
+          "description": "Ends per cm: open, balanced, dense"
+        },
+        "mercerized": {"type": ["boolean", "null"]},
+        "notes": {"type": "string"},
+        "source": {"$ref": "#/$defs/optional_text", "description": "Where the figures came from: a chart URL, a label, or 'measured by ...'"},
+        "contributed_by": {"$ref": "#/$defs/optional_text"}
+      }
+    }
+  }
+}

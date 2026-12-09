@@ -7,7 +7,7 @@ All grids are boolean NumPy matrices (SPEC section 4).
 from __future__ import annotations
 
 import dataclasses
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
@@ -16,6 +16,8 @@ from numpy.typing import NDArray
 
 if TYPE_CHECKING:
     from thrums.core.loom import LoomProfile
+    from thrums.core.sett import Structure
+    from thrums.core.yarn import Yarn
 
 BoolGrid = NDArray[np.bool_]
 IndexArray = NDArray[np.intp]
@@ -107,9 +109,11 @@ class Draft:
     warp_colors: IndexArray  # (num_ends,)
     weft_colors: IndexArray  # (num_picks,)
 
-    # Cloth parameters (stage 9; optional until then).
-    sett_epcm: float | None = None
-    ppcm: float | None = None
+    # Cloth parameters (stage 9).
+    sett_epcm: float | None = None  # warp ends per cm
+    ppcm: float | None = None  # weft picks per cm
+    yarns: dict[str, Yarn] = field(default_factory=dict)  # copied in from the library
+    structure: Structure | None = None  # chosen by the weaver, for sett estimates
 
     __hash__ = None  # type: ignore[assignment]  # mutable, compared by value
 
@@ -157,6 +161,7 @@ class Draft:
             palette=list(self.palette),
             warp_colors=self.warp_colors.copy(),
             weft_colors=self.weft_colors.copy(),
+            yarns=dict(self.yarns),
         )
 
     # ------------------------------------------------------------ derived
@@ -221,6 +226,8 @@ class Draft:
             and np.array_equal(self.weft_colors, other.weft_colors)
             and self.sett_epcm == other.sett_epcm
             and self.ppcm == other.ppcm
+            and self.yarns == other.yarns
+            and self.structure == other.structure
         )
 
 
@@ -294,4 +301,5 @@ def resize(
         palette=list(draft.palette),
         warp_colors=_fit_colors(draft.warp_colors, e, WARP_PALETTE_INDEX),
         weft_colors=_fit_colors(draft.weft_colors, p, WEFT_PALETTE_INDEX),
+        yarns=dict(draft.yarns),
     )
