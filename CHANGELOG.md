@@ -12,7 +12,8 @@ One entry per completed stage (see `SPEC.md` section 12).
 - Faster editing: incremental drawdown updates in `Document`, clip-limited rendering, pre-blended paper texture.
 - `thrums show --convention american|european`.
 - Desktop launcher, `.thrums` MIME type, app icon, `scripts/install-desktop.sh`.
-- Tests: pytest-qt tests for clicking, dragging, undo, save and open, closing, autosave and recovery, crash handling, shortcuts, settings; incremental repaint equals a full repaint; clipped rendering equals a full render; budgets for edit-and-repaint and open-to-first-paint on a 2000 x 2000 draft. No snapshot images changed.
+- Tests: pytest-qt tests for clicking, dragging, undo, save and open, closing, autosave and recovery, crash handling, shortcuts, settings; incremental repaint equals a full repaint; clipped rendering equals a full render; budgets for edit-and-repaint and open-to-first-paint on a 2000 x 2000 draft. No snapshot images changed during the stage.
+- After the review: color drawdowns keep a visible edge and grid when the cloth matches the paper; `color-light-1x` and `color-dark-2x` snapshots updated for this.
 
 ## Stage 5: Theme and offscreen rendering
 

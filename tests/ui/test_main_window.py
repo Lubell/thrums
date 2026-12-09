@@ -438,7 +438,7 @@ def test_sidebar_shows_draft_and_loom(thrums_app: ThrumsApp, qtbot: QtBot) -> No
 
 def test_status_bar_shows_loom_and_size(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
     w = open_window(thrums_app, qtbot)
-    assert "4 shafts" in w.loom_label.text()
+    assert w.loom_label.text() == w.document.draft.loom.name
     assert w.size_label.text() == "4 ends, 4 picks"
 
 

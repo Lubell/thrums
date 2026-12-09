@@ -427,8 +427,39 @@ class _Painter:
         qp.restore()
         if self.opt.drawdown is DrawdownMode.INK:
             self.ink_rules(block)
-        elif self.cell >= MIN_CELL_FOR_CLOTH_RULES:
-            self.rules(block, color_alpha=0.22, base=self.c.paper)
+        else:
+            if self.cell >= MIN_CELL_FOR_CLOTH_RULES:
+                # Paper-colored hairlines show on cloth that contrasts with the paper ...
+                self.rules(block, color_alpha=0.22, base=self.c.paper)
+                # ... and the usual grid rules show on cloth close to the paper color
+                # (a light weft on linen paper), without touching contrasting cells.
+                self.rules(block, mode=self._toward_ink_mode())
+            self.cloth_edge(block)
+
+    def _toward_ink_mode(self) -> QPainter.CompositionMode:
+        """Darken on light paper, Lighten on dark paper: keeps whichever is nearer the ink."""
+        if relative_luminance(self.c.ink) < relative_luminance(self.c.paper):
+            return QPainter.CompositionMode.CompositionMode_Darken
+        return QPainter.CompositionMode.CompositionMode_Lighten
+
+    def cloth_edge(self, block: Block) -> None:
+        """A fine line just outside the cloth, so it never vanishes into the paper
+        (for example a weft the same color as the page)."""
+        win = self.display_window(block)
+        if win is None:
+            return
+        rect = self.block_rect(block)
+        t = 1 / self.dpr
+        qp = self.qp
+        qp.save()
+        qp.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        color = qcolor(self.c.rule_strong)
+        left, top = rect.left() - t, rect.top() - t
+        qp.fillRect(QRectF(left, top, rect.width() + 2 * t, t), color)
+        qp.fillRect(QRectF(left, rect.bottom(), rect.width() + 2 * t, t), color)
+        qp.fillRect(QRectF(left, top, t, rect.height() + 2 * t), color)
+        qp.fillRect(QRectF(rect.right(), top, t, rect.height() + 2 * t), color)
+        qp.restore()
 
     def ink_rules(self, block: Block) -> None:
         """Faint rules across ink cells, so the grid seems to run behind the cloth.

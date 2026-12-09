@@ -323,3 +323,31 @@ def test_clipped_painting_matches_the_full_render(
         part = pixels(image)
         x0, y0, x1, y1 = clip.left(), clip.top(), clip.right() + 1, clip.bottom() + 1
         assert np.array_equal(part[y0:y1, x0:x1], full[y0:y1, x0:x1]), clip
+
+
+@pytest.mark.parametrize("t", [LIGHT, EVENING], ids=["light", "dark"])
+@pytest.mark.parametrize("cell", [8, 16])
+def test_color_drawdown_of_paper_colored_cloth_stays_visible(
+    qapp: object, t: Theme, cell: int
+) -> None:
+    """Stage 6 review: a new draft (all weft, weft the color of the paper) must not vanish."""
+    draft = Draft.new(load_fixture("twill_2_2").draft.loom, 6, 6)
+    paper = rgb(t.colors.paper)
+    draft.palette = [
+        PaletteEntry(Color(*rgb(t.colors.ink), "Dark")),
+        PaletteEntry(Color(*paper, "Same as paper")),
+    ]
+    options = RenderOptions(
+        cell=cell, drawdown=DrawdownMode.COLOR, numbers=False, colors=False, grain=False
+    )
+    px = pixels(render_image(draft, t, options))
+    block = layout_for(draft, options)[Area.DRAWDOWN]
+    x0, y0 = round(block.x * cell), round(block.y * cell)
+    x1, y1 = x0 + block.cols * cell, y0 + block.rows * cell
+    # The edge just outside the cloth is drawn.
+    mid = cell // 2  # sample mid-cell, away from crossing grid lines
+    assert _close(_bgr(px[y0 + mid, x0 - 1]), t.colors.rule_strong)
+    assert _close(_bgr(px[y1, x0 + mid]), t.colors.rule_strong)
+    assert _close(_bgr(px[y0 + mid, x1]), t.colors.rule_strong)
+    if cell >= 12:  # zoomed in: the grid shows across the cloth too
+        assert _close(_bgr(px[y0 + cell // 2, x0 + cell]), t.colors.rule_fine, tol=6)

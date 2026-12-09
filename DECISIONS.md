@@ -210,3 +210,12 @@ Decision:
 - Real-draft validation (SPEC 14.3) is for after this stage, with drafts from the user.
 
 Affects: SPEC sections 8, 10, 11, 14; stages 7, 8, 10, 11.
+
+## 2026-12-09: Stage 6 review answers
+
+- The window is approved ("feels great").
+- Threading clicks set the end's shaft, and a click on a filled cell clears it: confirmed.
+- Treadling clicks toggle the cell (so looms allowing two treadles per pick work). Left undecided by the review; kept as is and open to change.
+- Draw and erase only, until later stages: confirmed. New Draft stays 24 by 24 until the stage 7 dialog: confirmed.
+- Real-draft validation (SPEC 14.3) will use published drafts found online, each cited with its source, instead of the user's own drafts.
+- Fix from the review: in a color drawdown, cloth the same color as the paper (a new draft's light weft on the light theme) vanished. The cloth now has a fine edge in `rule_strong` at every zoom, and when zoomed in the grid rules also show on cloth close to the paper color (composited so contrasting cells are untouched). The two color reference snapshots were updated for this.

@@ -440,7 +440,7 @@ class MainWindow(QMainWindow):
             is_undo = button.property("icon_name") == "arrow-counter-clockwise"
             button.setEnabled(doc.can_undo if is_undo else doc.can_redo)
         d = doc.draft
-        self.loom_label.setText(describe_loom(d))
+        self.loom_label.setText(d.loom.name or describe_loom(d))
         self.size_label.setText(self.tr("{0} ends, {1} picks").format(d.num_ends, d.num_picks))
         if hasattr(self, "sidebar"):
             self.sidebar.refresh()
