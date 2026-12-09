@@ -28,16 +28,14 @@ def test_single_cell_edit_repaints_within_budget(qtbot: QtBot, mode: ControlMode
     canvas.show()
     qtbot.waitExposed(canvas)
     canvas.set_zoom(16)
+    # Edit a cell the user can see: end 4 (at the far right with end 1 on the right).
+    cell = (Area.THREADING, 3, 0)
+    canvas.ensure_visible(cell)
+    assert canvas.viewport().rect().intersects(canvas.cell_rect(cell).toAlignedRect())
     canvas.viewport().repaint()  # first full paint, caches warm
-    # End 4 is on screen (the view starts at the top left of the draft).
-    assert (
-        canvas.viewport()
-        .rect()
-        .intersects(canvas.cell_rect((Area.THREADING, 3, 0)).toAlignedRect())
-    )
     best = float("inf")
     for i in range(7):
-        shaft = i % doc.draft.num_shafts
+        shaft = i % 2  # shafts 1 and 2, on screen next to the drawdown
         start = time.perf_counter()
         assert doc.execute(SetThreadingShaft(3, shaft)) == []  # edit + incremental drawdown
         canvas.viewport().repaint()  # paint exactly what the edit invalidated
