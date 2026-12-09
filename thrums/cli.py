@@ -29,6 +29,7 @@ from thrums.core.validate import INFORMATIONAL_RULES, Severity, Violation, has_h
 from thrums.io.native import (
     DraftFormatError,
     SaveRefusedError,
+    atomic_write_bytes,
     atomic_write_text,
     load,
     save,
@@ -258,6 +259,32 @@ def cmd_loom_export(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_render(args: argparse.Namespace) -> int:
+    # Qt is imported here so the other commands start quickly and work without it.
+    from thrums.convention import PRESETS, ConventionName
+    from thrums.ui.render import DrawdownMode, RenderOptions, png_bytes, render_image
+    from thrums.ui.theme import THEMES
+
+    if args.output.suffix.lower() != ".png":
+        raise CliError(f"{args.output}: the output must be a .png file")
+    if not 4 <= args.cell <= 64:
+        raise CliError("--cell must be between 4 and 64 pixels")
+    if not 0.5 <= args.scale <= 4:
+        raise CliError("--scale must be between 0.5 and 4")
+    draft = _load_draft(args.file)
+    _write_output(args.output, args.force)
+    options = RenderOptions(
+        convention=PRESETS[ConventionName(args.convention)],
+        cell=float(args.cell),
+        drawdown=DrawdownMode(args.drawdown),
+        header=not args.no_header,
+    )
+    image = render_image(draft, THEMES[args.theme], options, dpr=args.scale)
+    atomic_write_bytes(args.output, png_bytes(image))
+    print(f"Wrote {args.output} ({image.width()} x {image.height()} pixels)")
+    return EXIT_OK
+
+
 # ---------------------------------------------------------------- parser
 
 
@@ -293,6 +320,25 @@ def build_parser() -> argparse.ArgumentParser:
     conv.add_argument("-o", "--output", type=Path, required=True, metavar="OUT")
     conv.add_argument("--force", action="store_true", help="replace OUT if it exists")
     conv.set_defaults(func=cmd_convert)
+
+    ren = sub.add_parser("render", help="draw a draft to a PNG image")
+    ren.add_argument("file", type=Path, metavar="FILE", help="a .thrums draft")
+    ren.add_argument("-o", "--output", type=Path, required=True, metavar="OUT.png")
+    ren.add_argument("--theme", choices=["light", "dark"], default="light")
+    ren.add_argument(
+        "--convention",
+        choices=["american", "european"],
+        default="american",
+        help="drafting convention (default: american)",
+    )
+    ren.add_argument("--drawdown", choices=["ink", "color"], default="ink")
+    ren.add_argument("--cell", type=int, default=16, metavar="PX", help="cell size (default 16)")
+    ren.add_argument(
+        "--scale", type=float, default=1.0, help="pixels per point, e.g. 2 for HiDPI (default 1)"
+    )
+    ren.add_argument("--no-header", action="store_true", help="leave out the title and loom line")
+    ren.add_argument("--force", action="store_true", help="replace OUT if it exists")
+    ren.set_defaults(func=cmd_render)
 
     loom = sub.add_parser("loom", help="loom presets")
     lsub = loom.add_subparsers(dest="loom_command", metavar="COMMAND", required=True)
