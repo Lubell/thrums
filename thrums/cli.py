@@ -101,8 +101,24 @@ def _format_violation(v: Violation) -> str:
 
 def cmd_show(args: argparse.Namespace) -> int:
     draft = _load_draft(args.file)
-    sys.stdout.write(render_draft(draft, TextMode(args.mode)))
+    if args.convention is None:
+        sys.stdout.write(render_draft(draft, TextMode(args.mode)))
+    else:
+        from thrums.convention import PRESETS, ConventionName
+        from thrums.textview import render_draft_in
+
+        convention = PRESETS[ConventionName(args.convention)]
+        sys.stdout.write(render_draft_in(draft, convention, TextMode(args.mode)))
     return EXIT_OK
+
+
+def cmd_gui(args: argparse.Namespace) -> int:
+    for path in args.files:
+        if not path.exists():
+            raise CliError(f"{path}: no such file")
+    from thrums.ui.application import run
+
+    return run(list(args.files))
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
@@ -303,6 +319,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=TextMode.ASCII.value,
         help="ascii: X and . (default); ink: solid blocks and dots",
     )
+    show.add_argument(
+        "--convention",
+        choices=["american", "european"],
+        default=None,
+        help="arrange the quadrants as in that drafting convention "
+        "(default: end 1 on the left, pick 1 at the top)",
+    )
     show.set_defaults(func=cmd_show)
 
     val = sub.add_parser("validate", help="check a draft against its loom")
@@ -339,6 +362,10 @@ def build_parser() -> argparse.ArgumentParser:
     ren.add_argument("--no-header", action="store_true", help="leave out the title and loom line")
     ren.add_argument("--force", action="store_true", help="replace OUT if it exists")
     ren.set_defaults(func=cmd_render)
+
+    gui = sub.add_parser("gui", help="open the Thrums window")
+    gui.add_argument("files", type=Path, nargs="*", metavar="FILE", help="drafts to open")
+    gui.set_defaults(func=cmd_gui)
 
     loom = sub.add_parser("loom", help="loom presets")
     lsub = loom.add_subparsers(dest="loom_command", metavar="COMMAND", required=True)

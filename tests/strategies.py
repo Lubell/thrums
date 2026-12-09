@@ -92,7 +92,11 @@ def commands_for(draft: Draft, draw: Callable[..., Any], stroke: int) -> Command
         )
     if kind == "thread":
         shaft = draw(st.none() | st.integers(0, draft.num_shafts - 1))
-        return c.SetThreadingShaft(draw(st.integers(0, draft.num_ends - 1)), shaft)
+        return c.SetThreadingShaft(
+            draw(st.integers(0, draft.num_ends - 1)),
+            shaft,
+            stroke=draw(st.sampled_from([stroke, None])),
+        )
     if kind in ("warp", "weft"):
         n = draft.num_ends if kind == "warp" else draft.num_picks
         idx = draw(st.lists(st.integers(0, n - 1), min_size=1, max_size=4))

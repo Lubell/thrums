@@ -23,14 +23,13 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPen,
-    QPixmap,
 )
 
 from thrums.convention import DEFAULT, Convention
-from thrums.core.drawdown import color_drawdown, compute_drawdown
+from thrums.core.drawdown import compute_drawdown
 from thrums.core.model import BoolGrid, ControlMode, Draft
 from thrums.textview import describe_loom
-from thrums.ui.assets import ensure_app, font, paper_grain, qcolor
+from thrums.ui.assets import ensure_app, font, paper_grain_pixmap, qcolor
 from thrums.ui.layout import MARGIN, Area, Block, Layout, compute_layout
 from thrums.ui.theme import LIGHT, Theme, mix, relative_luminance
 
@@ -60,6 +59,7 @@ class RenderOptions:
     colors: bool = True
     grain: bool = True
     header: bool = False  # title and loom line above the draft
+    background: bool = True  # paint paper behind the draft (the canvas paints its own)
 
 
 # Proportions from SPEC section 10.
@@ -139,14 +139,17 @@ def paint_draft(
     origin: QPointF | None = None,
     dpr: float = 1.0,
     layout: Layout | None = None,
+    drawdown: BoolGrid | None = None,
 ) -> None:
     """Paint the draft with its top-left corner at ``origin`` (logical pixels).
 
-    Respects the painter's clip, so a canvas can repaint only what changed.
+    Respects the painter's clip: only cells inside it are drawn, so a canvas can
+    repaint a small part of a large draft quickly. ``drawdown`` may pass a cached
+    drawdown (it must match ``draft``).
     """
     layout = layout or layout_for(draft, options)
     p = _Painter(painter, theme, options, layout, origin or QPointF(0, 0), dpr)
-    p.paint(draft)
+    p.paint(draft, drawdown)
 
 
 # ---------------------------------------------------------------- internals
@@ -170,6 +173,7 @@ class _Painter:
         self.origin = origin
         self.dpr = dpr
         self.cell = options.cell
+        self.clip: QRectF | None = painter.clipBoundingRect() if painter.hasClipping() else None
 
     # ------------------------------------------------------------ geometry
 
@@ -193,14 +197,55 @@ class _Painter:
         o = self.block_origin(block)
         return QRectF(o.x() + dc * self.cell, o.y() + dr * self.cell, self.cell, self.cell)
 
+    def display_window(self, block: Block) -> tuple[int, int, int, int] | None:
+        """Displayed rows ``[r0, r1)`` and columns ``[c0, c1)`` of ``block`` inside the clip.
+
+        None when the block is entirely outside it. One extra cell on each side
+        covers marks and rules that reach just past their cell.
+        """
+        if block.rows == 0 or block.cols == 0:
+            return None
+        if self.clip is None:
+            return 0, block.rows, 0, block.cols
+        o = self.block_origin(block)
+        s = self.cell
+        c0 = max(0, math.floor((self.clip.left() - o.x()) / s) - 1)
+        c1 = min(block.cols, math.ceil((self.clip.right() - o.x()) / s) + 1)
+        r0 = max(0, math.floor((self.clip.top() - o.y()) / s) - 1)
+        r1 = min(block.rows, math.ceil((self.clip.bottom() - o.y()) / s) + 1)
+        if r0 >= r1 or c0 >= c1:
+            return None
+        return r0, r1, c0, c1
+
+    @staticmethod
+    def data_window(block: Block, win: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+        """The data rows ``[r0, r1)`` and columns ``[c0, c1)`` shown in a display window."""
+        dr0, dr1, dc0, dc1 = win
+        if block.flip_rows:
+            dr0, dr1 = block.rows - dr1, block.rows - dr0
+        if block.flip_cols:
+            dc0, dc1 = block.cols - dc1, block.cols - dc0
+        if block.transposed:
+            return dc0, dc1, dr0, dr1
+        return dr0, dr1, dc0, dc1
+
+    def band_range(self, block: Block) -> range:
+        """Visible data indices of a one-dimensional band (colors, numbers)."""
+        win = self.display_window(block)
+        if win is None:
+            return range(0)
+        r0, r1, _, _ = self.data_window(block, win)
+        return range(r0, r1)
+
     # ------------------------------------------------------------ painting
 
-    def paint(self, draft: Draft) -> None:
+    def paint(self, draft: Draft, drawdown: BoolGrid | None = None) -> None:
         qp = self.qp
         qp.save()
         qp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         qp.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-        self.paper()
+        if self.opt.background:
+            self.paper()
         blocks = self.layout.blocks
         treadle = draft.control_mode is ControlMode.TREADLE
         shed = draft.loom.shed_type
@@ -214,7 +259,7 @@ class _Painter:
         else:
             liftplan = cv.displayed_selection(draft.liftplan, shed)
             self.grid_cells(blocks[Area.LIFTPLAN], liftplan, self.opt.treadling_style)
-        self.drawdown(draft, blocks[Area.DRAWDOWN])
+        self.drawdown(draft, blocks[Area.DRAWDOWN], drawdown)
         if Area.WARP_COLORS in blocks:
             self.swatches(draft, blocks[Area.WARP_COLORS], vertical=True)
             self.swatches(draft, blocks[Area.WEFT_COLORS], vertical=False)
@@ -235,7 +280,7 @@ class _Painter:
             qp.save()
             qp.setCompositionMode(QPainter.CompositionMode.CompositionMode_SoftLight)
             qp.setOpacity(self.theme.grain_opacity)
-            qp.drawTiledPixmap(rect, QPixmap.fromImage(paper_grain()), self.origin * -1)
+            qp.drawTiledPixmap(rect, paper_grain_pixmap(), self.origin * -1)
             qp.restore()
 
     def rules(
@@ -253,8 +298,10 @@ class _Painter:
         crisp at any zoom: fine rules are one device pixel, strong rules one
         logical pixel.
         """
-        if block.rows == 0 or block.cols == 0:
+        win = self.display_window(block)
+        if win is None:
             return
+        r0, r1, c0, c1 = win
         qp = self.qp
         qp.save()
         qp.setRenderHint(QPainter.RenderHint.Antialiasing, False)
@@ -283,12 +330,12 @@ class _Painter:
 
         # Fine first, so strong rules sit on top where they cross.
         for strong_pass in (False, True):
-            for i in range(block.cols + 1):
+            for i in range(c0, c1 + 1):
                 n = block.data_boundary_col(i)
                 is_strong = k > 0 and n % k == 0 and 0 < n < block.cols
                 if is_strong == strong_pass:
                     line(rect.left() + i * self.cell, True, is_strong)
-            for i in range(block.rows + 1):
+            for i in range(r0, r1 + 1):
                 n = block.data_boundary_row(i)
                 is_strong = k > 0 and n % k == 0 and 0 < n < block.rows
                 if is_strong == strong_pass:
@@ -297,6 +344,10 @@ class _Painter:
 
     def grid_cells(self, block: Block, grid: BoolGrid, style: CellStyle) -> None:
         self.rules(block)
+        win = self.display_window(block)
+        if win is None:
+            return
+        r0, r1, c0, c1 = self.data_window(block, win)
         qp = self.qp
         ink = qcolor(self.c.ink)
         qp.save()
@@ -313,7 +364,8 @@ class _Painter:
         else:
             qp.setPen(Qt.PenStyle.NoPen)
             qp.setBrush(ink)
-        for r, c in np.argwhere(grid):
+        offset = np.array([r0, c0])
+        for r, c in np.argwhere(grid[r0:r1, c0:c1]) + offset:
             rect = self.cell_rect(block, int(r), int(c))
             if clip is not None and not clip.intersects(rect):
                 continue
@@ -334,17 +386,25 @@ class _Painter:
                 qp.drawText(rect, Qt.AlignmentFlag.AlignCenter, str(int(c) + 1))
         qp.restore()
 
-    def drawdown(self, draft: Draft, block: Block) -> None:
-        """The cloth: one image pixel per cell, scaled up without smoothing."""
-        if block.rows == 0 or block.cols == 0:
+    def drawdown(self, draft: Draft, block: Block, dd: BoolGrid | None = None) -> None:
+        """The cloth: one image pixel per cell, scaled up without smoothing.
+
+        Only the part inside the clip is built, so large drafts stay fast.
+        """
+        win = self.display_window(block)
+        if win is None:
             return
-        dd = compute_drawdown(draft)
+        r0, r1, c0, c1 = self.data_window(block, win)
+        if dd is None:
+            dd = compute_drawdown(draft)
+        part = dd[r0:r1, c0:c1]
         if self.opt.drawdown is DrawdownMode.INK:
             self.rules(block)
             ink = _argb(self.c.ink)
-            pixels = np.where(dd, ink, np.uint32(0)).astype(np.uint32)
+            pixels = np.where(part, ink, np.uint32(0)).astype(np.uint32)
         else:
-            idx = color_drawdown(draft, dd)
+            # Same as color_drawdown, for the visible part only.
+            idx = np.where(part, draft.warp_colors[None, c0:c1], draft.weft_colors[r0:r1, None])
             lut = np.array(
                 [_argb(_hex(e.color.r, e.color.g, e.color.b)) for e in draft.palette],
                 dtype=np.uint32,
@@ -355,16 +415,51 @@ class _Painter:
         if block.flip_cols:
             pixels = pixels[:, ::-1]
         image = _image_from_argb(pixels)
+        dr0, dr1, dc0, dc1 = win
+        o = self.block_origin(block)
+        s = self.cell
+        target = QRectF(o.x() + dc0 * s, o.y() + dr0 * s, (dc1 - dc0) * s, (dr1 - dr0) * s)
         qp = self.qp
         qp.save()
         qp.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         qp.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-        qp.drawImage(self.block_rect(block), image)
+        qp.drawImage(target, image)
         qp.restore()
         if self.opt.drawdown is DrawdownMode.INK:
             self.ink_rules(block)
-        if self.opt.drawdown is DrawdownMode.COLOR and self.cell >= MIN_CELL_FOR_CLOTH_RULES:
-            self.rules(block, color_alpha=0.22, base=self.c.paper)
+        else:
+            if self.cell >= MIN_CELL_FOR_CLOTH_RULES:
+                # Paper-colored hairlines show on cloth that contrasts with the paper ...
+                self.rules(block, color_alpha=0.22, base=self.c.paper)
+                # ... and the usual grid rules show on cloth close to the paper color
+                # (a light weft on linen paper), without touching contrasting cells.
+                self.rules(block, mode=self._toward_ink_mode())
+            self.cloth_edge(block)
+
+    def _toward_ink_mode(self) -> QPainter.CompositionMode:
+        """Darken on light paper, Lighten on dark paper: keeps whichever is nearer the ink."""
+        if relative_luminance(self.c.ink) < relative_luminance(self.c.paper):
+            return QPainter.CompositionMode.CompositionMode_Darken
+        return QPainter.CompositionMode.CompositionMode_Lighten
+
+    def cloth_edge(self, block: Block) -> None:
+        """A fine line just outside the cloth, so it never vanishes into the paper
+        (for example a weft the same color as the page)."""
+        win = self.display_window(block)
+        if win is None:
+            return
+        rect = self.block_rect(block)
+        t = 1 / self.dpr
+        qp = self.qp
+        qp.save()
+        qp.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        color = qcolor(self.c.rule_strong)
+        left, top = rect.left() - t, rect.top() - t
+        qp.fillRect(QRectF(left, top, rect.width() + 2 * t, t), color)
+        qp.fillRect(QRectF(left, rect.bottom(), rect.width() + 2 * t, t), color)
+        qp.fillRect(QRectF(left, top, t, rect.height() + 2 * t), color)
+        qp.fillRect(QRectF(rect.right(), top, t, rect.height() + 2 * t), color)
+        qp.restore()
 
     def ink_rules(self, block: Block) -> None:
         """Faint rules across ink cells, so the grid seems to run behind the cloth.
@@ -390,8 +485,8 @@ class _Painter:
         qp.save()
         s = self.cell
         outline = QPen(qcolor(self.c.ink_soft, 0.55), 1 / self.dpr)
-        for i, palette_index in enumerate(colors):
-            entry = draft.palette[int(palette_index)]
+        for i in self.band_range(block):
+            entry = draft.palette[int(colors[i])]
             base = QColor(entry.color.r, entry.color.g, entry.color.b)
             rect = self.cell_rect(block, i, 0)
             across, along = s * SWATCH_ACROSS, s * SWATCH_ALONG
@@ -430,22 +525,22 @@ class _Painter:
         center = Qt.AlignmentFlag.AlignCenter
 
         shaft_block = blocks[Area.SHAFT_NUMBERS]
-        for i in range(draft.num_shafts):
+        for i in self.band_range(shaft_block):
             r = self.cell_rect(shaft_block, i, 0)
             qp.drawText(QRectF(r.left(), r.top(), 1.7 * s, s), align_right, str(i + 1))
 
         right = blocks[Area.RIGHT_NUMBERS]
-        for i in range(right.cols):
+        for i in self.band_range(right):
             qp.drawText(self.cell_rect(right, i, 0), center, str(i + 1))
 
         ends = blocks[Area.END_NUMBERS]
-        for i in range(draft.num_ends):
+        for i in self.band_range(ends):
             if i == 0 or (i + 1) % k == 0:
                 r = self.cell_rect(ends, i, 0)
                 qp.drawText(QRectF(r.center().x() - 2 * s, r.top(), 4 * s, s), center, str(i + 1))
 
         picks = blocks[Area.PICK_NUMBERS]
-        for i in range(draft.num_picks):
+        for i in self.band_range(picks):
             if i == 0 or (i + 1) % k == 0:
                 r = self.cell_rect(picks, i, 0)
                 qp.drawText(

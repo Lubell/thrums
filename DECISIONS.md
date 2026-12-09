@@ -191,3 +191,31 @@ Decision: Thrums will offer, in a separate stage 11 after stage 10, a "draw clot
 - A draft started in draw cloth mode keeps the drawing as the source of truth: edits to the threading, tie-up, or treadling do not override it.
 - The user can switch to the thread editor, which turns drawing mode off; from then on the drawdown is computed from the threading as usual. Undo reverses the switch like any other edit.
 - Image import (turning a picture into a drawing, reduced to what a given loom can weave) is a later idea, not planned for v1.
+
+## 2026-12-09: Stage 6 implementation choices
+
+Decision:
+- Tools: the left rail has Draw (D) and Erase (E). Select, fill, and eyedropper arrive with the stages that give them something to act on (transforms in stage 10, colors in stage 8). Draw toggles the first cell and paints that value along the drag; in the threading it sets the end's shaft (or clears the end when you start on a filled cell). A drag is one undo step, and a fast drag fills in the cells it skipped.
+- In a convention whose notation differs from the loom's shed (European on a rising loom), the canvas edits what is shown: the stored tie-up or liftplan gets the complement, as decided on 2026-12-08.
+- Clicking the drawdown changes nothing yet and says that the drawdown follows from the threading and treadling (draw cloth mode is stage 11).
+- New Draft opens a 24 by 24 draft on the generic 4-shaft jack loom until stage 7 adds the new-draft dialog. One window per draft; opening a file replaces a new, untouched window.
+- Keyboard: arrows move a cell cursor, Tab and Shift+Tab move between grids, Space or Enter applies the tool, Delete erases, ? or F1 shows every shortcut. Close Window is Ctrl+W and Quit is Ctrl+Q on every platform (Qt's standard Quit key is empty on some Linux setups). Space is not used for panning, since SPEC 14.3 gives it to toggling; panning is middle-drag and the scroll wheel.
+- The sidebar shows Draft (editable title, size, control) and Loom (read-only) sections; loom editing comes in stage 7, palette in stage 8, yarns in stage 9, warnings in stage 7.
+- Settings (`settings.json`, version 1): theme, convention, drawdown mode, paper texture, zoom, stronger-rule interval, sidebar, recent files. Each bad value falls back to its default with a log warning.
+- Autosave writes `ID.thrums` plus `ID.json` (original path, process id) to the recovery folder. At startup only copies from processes that are no longer running are offered, so two running copies of Thrums never take each other's work.
+- The crash handler logs the traceback, writes recovery copies of unsaved drafts, and offers Keep Working or Quit. Quitting after a crash keeps the recovery copies.
+- Performance: the document patches its cached drawdown for the ends and picks an edit touches (on a copy, so arrays handed out never change), the renderer draws only cells inside the clip, and the canvas paints paper from a tile with the grain already blended in. An edit plus repaint on the 2000 x 2000, 64-shaft draft measures 4 to 7 ms (budget 16 ms).
+- `thrums show --convention american|european` arranges the text the way the canvas does; without the option the output is unchanged (end 1 on the left, pick 1 at the top), so existing fixtures and tests keep their meaning.
+- Desktop integration: `thrums.desktop`, the `application/x-thrums` MIME type (glob `*.thrums` plus a content match on `"format": "thrums"`), an original icon, and `scripts/install-desktop.sh` (per user, under `$XDG_DATA_HOME`).
+- Real-draft validation (SPEC 14.3) is for after this stage, with drafts from the user.
+
+Affects: SPEC sections 8, 10, 11, 14; stages 7, 8, 10, 11.
+
+## 2026-12-09: Stage 6 review answers
+
+- The window is approved ("feels great").
+- Threading clicks set the end's shaft, and a click on a filled cell clears it: confirmed.
+- Treadling clicks toggle the cell (so looms allowing two treadles per pick work). Left undecided by the review; kept as is and open to change.
+- Draw and erase only, until later stages: confirmed. New Draft stays 24 by 24 until the stage 7 dialog: confirmed.
+- Real-draft validation (SPEC 14.3) will use published drafts found online, each cited with its source, instead of the user's own drafts.
+- Fix from the review: in a color drawdown, cloth the same color as the paper (a new draft's light weft on the light theme) vanished. The cloth now has a fine edge in `rule_strong` at every zoom, and when zoomed in the grid rules also show on cloth close to the paper color (composited so contrasting cells are untouched). The two color reference snapshots were updated for this.

@@ -299,3 +299,55 @@ def test_faint_rules_run_behind_ink_drawdown_cells(qapp: object, t: Theme) -> No
             checked_paper += 1
     assert checked_ink
     assert checked_paper
+
+
+@pytest.mark.parametrize(
+    "convention", CONVENTIONS[::3], ids=lambda c: repr(c)[10:].replace(" ", "")
+)
+@pytest.mark.parametrize("drawdown", list(DrawdownMode))
+def test_clipped_painting_matches_the_full_render(
+    qapp: object, convention: Convention, drawdown: DrawdownMode
+) -> None:
+    """Painting only a clip region gives exactly the pixels of a full render there."""
+    draft = striped(twill_sample(20, 18))
+    options = RenderOptions(cell=14, convention=convention, drawdown=drawdown, grain=False)
+    full = pixels(render_image(draft, LIGHT, options))
+    w, h = image_size(draft, options)
+    for clip in (QRect(37, 41, 90, 70), QRect(w - 80, h - 60, 80, 60), QRect(0, 0, 25, h)):
+        image = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(QColor(LIGHT.colors.paper))
+        painter = QPainter(image)
+        painter.setClipRect(clip)
+        paint_draft(painter, draft, LIGHT, options, drawdown=compute_drawdown(draft))
+        painter.end()
+        part = pixels(image)
+        x0, y0, x1, y1 = clip.left(), clip.top(), clip.right() + 1, clip.bottom() + 1
+        assert np.array_equal(part[y0:y1, x0:x1], full[y0:y1, x0:x1]), clip
+
+
+@pytest.mark.parametrize("t", [LIGHT, EVENING], ids=["light", "dark"])
+@pytest.mark.parametrize("cell", [8, 16])
+def test_color_drawdown_of_paper_colored_cloth_stays_visible(
+    qapp: object, t: Theme, cell: int
+) -> None:
+    """Stage 6 review: a new draft (all weft, weft the color of the paper) must not vanish."""
+    draft = Draft.new(load_fixture("twill_2_2").draft.loom, 6, 6)
+    paper = rgb(t.colors.paper)
+    draft.palette = [
+        PaletteEntry(Color(*rgb(t.colors.ink), "Dark")),
+        PaletteEntry(Color(*paper, "Same as paper")),
+    ]
+    options = RenderOptions(
+        cell=cell, drawdown=DrawdownMode.COLOR, numbers=False, colors=False, grain=False
+    )
+    px = pixels(render_image(draft, t, options))
+    block = layout_for(draft, options)[Area.DRAWDOWN]
+    x0, y0 = round(block.x * cell), round(block.y * cell)
+    x1, y1 = x0 + block.cols * cell, y0 + block.rows * cell
+    # The edge just outside the cloth is drawn.
+    mid = cell // 2  # sample mid-cell, away from crossing grid lines
+    assert _close(_bgr(px[y0 + mid, x0 - 1]), t.colors.rule_strong)
+    assert _close(_bgr(px[y1, x0 + mid]), t.colors.rule_strong)
+    assert _close(_bgr(px[y0 + mid, x1]), t.colors.rule_strong)
+    if cell >= 12:  # zoomed in: the grid shows across the cloth too
+        assert _close(_bgr(px[y0 + cell // 2, x0 + cell]), t.colors.rule_fine, tol=6)
