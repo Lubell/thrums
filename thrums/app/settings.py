@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 
 SETTINGS_VERSION = 1
 THEMES = ("light", "dark")
-DRAWDOWN_MODES = ("ink", "color")
+DRAWDOWN_MODES = ("ink", "color", "thread")
 MIN_CELL, MAX_CELL, DEFAULT_CELL = 4, 64, 16
 MAX_RECENT = 10
 

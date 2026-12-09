@@ -6,7 +6,6 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
-    QLabel,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -15,6 +14,7 @@ from PySide6.QtWidgets import (
 from thrums.core.model import Draft
 from thrums.ui.dialogs.common import tr
 from thrums.ui.dialogs.new_draft import MAX_SIZE
+from thrums.ui.widgets import WrappedLabel
 
 
 class ResizeDialog(QDialog):
@@ -31,13 +31,12 @@ class ResizeDialog(QDialog):
         form.addRow(tr("Ends"), self.ends)
         form.addRow(tr("Picks"), self.picks)
         col.addLayout(form)
-        note = QLabel(
+        note = WrappedLabel(
             tr(
                 "Ends and picks are added or removed at the end. "
                 "To change shafts or treadles, edit the loom."
             )
         )
-        note.setWordWrap(True)
         note.setProperty("role", "caption")
         col.addWidget(note)
         buttons = QDialogButtonBox(

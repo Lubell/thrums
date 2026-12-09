@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from thrums.core.loom import LoomPreset, LoomType, PresetLibrary
 from thrums.ui.dialogs.common import loom_summary, loom_type_name, tr
+from thrums.ui.widgets import WrappedLabel
 
 _ID = Qt.ItemDataRole.UserRole
 
@@ -57,8 +58,7 @@ class LoomBrowser(QWidget):
         self.list.itemActivated.connect(lambda _item: self.activated.emit())
         col.addWidget(self.list, 1)
 
-        self.details = QLabel()
-        self.details.setWordWrap(True)
+        self.details = WrappedLabel()
         self.details.setTextFormat(Qt.TextFormat.RichText)
         self.details.setOpenExternalLinks(True)
         self.details.setMinimumHeight(64)

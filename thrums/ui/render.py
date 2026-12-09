@@ -47,6 +47,7 @@ class CellStyle(Enum):
 class DrawdownMode(Enum):
     INK = "ink"  # interlacement in ink on paper
     COLOR = "color"  # warp and weft colors, cells abutting like cloth
+    THREAD = "thread"  # each cell a short shaded thread segment, over and under
 
 
 @dataclass(frozen=True)
@@ -77,6 +78,56 @@ SWATCH_ALONG = 0.92
 MIN_CELL_FOR_NUMBERS = 9.0  # below this, numbers would be unreadable
 MIN_CELL_FOR_CLOTH_RULES = 12.0  # color drawdowns show hairlines only when zoomed in
 HEADER_HEIGHT = 64.0
+MIN_THREAD_PIXELS = 4  # below this many device pixels per cell, thread mode draws flat cloth
+MAX_THREAD_PIXELS = 96
+THREAD_WIDTH = 0.84  # of a cell; the crossing thread shows in the gap
+THREAD_EDGE_SHADE = 0.42  # darkening at a thread's edges (rounded look)
+THREAD_END_SHADE = 0.14  # darkening toward the ends of each segment
+THREAD_GAP_SHADE = 0.55  # brightness of the thread beneath, seen in the gap
+
+
+def _thread_profiles(k: int) -> tuple[NDArray[np.float32], NDArray[np.float32], NDArray[np.bool_]]:
+    """Per-pixel factors across one cell: (shade across a thread, shade along it, on thread)."""
+    t = (np.arange(k, dtype=np.float32) + 0.5) / k - 0.5  # -0.5 .. 0.5
+    half = THREAD_WIDTH / 2
+    on = np.abs(t) <= half
+    across = 1 - THREAD_EDGE_SHADE * np.clip(np.abs(t) / half, 0, 1) ** 2
+    along = 1 - THREAD_END_SHADE * (2 * np.abs(t)) ** 4
+    return across.astype(np.float32), along.astype(np.float32), on
+
+
+def thread_pixels(
+    part: BoolGrid, warp: NDArray[np.float32], weft: NDArray[np.float32], k: int
+) -> NDArray[np.uint32]:
+    """ARGB pixels (h*k, w*k) for a drawdown window drawn as threads.
+
+    ``part`` is warp-on-top per cell (h, w); ``warp`` (w, 3) and ``weft`` (h, 3)
+    are RGB colors 0-255. A warp-on-top cell shows a vertical segment shaded
+    across its width, with the weft in shadow at its sides; a weft-on-top cell
+    the same, turned.
+    """
+    h, w = part.shape
+    across, along, on = _thread_profiles(k)
+    top_warp = part[:, None, :, None]  # (h, 1, w, 1) broadcast over pixel rows/cols
+    # Pixel (y, x) inside a cell: warp segments vary with x across, y along; weft the reverse.
+    warp_shade = along[:, None] * across[None, :]  # (k, k): rows y, cols x
+    weft_shade = across[:, None] * along[None, :]
+    warp_on = np.broadcast_to(on[None, :], (k, k))
+    weft_on = np.broadcast_to(on[:, None], (k, k))
+    wc = warp[None, None, :, None, :]  # (1, 1, w, 1, 3)
+    fc = weft[:, None, None, None, :]  # (h, 1, 1, 1, 3)
+    shade = np.where(top_warp, warp_shade[None, :, None, :], weft_shade[None, :, None, :])
+    on_top = np.where(top_warp, warp_on[None, :, None, :], weft_on[None, :, None, :])
+    top = np.where(top_warp[..., None], wc, fc)
+    under = np.where(top_warp[..., None], fc, wc)
+    color = np.where(
+        on_top[..., None], top * shade[..., None], under * THREAD_GAP_SHADE
+    )  # (h, k, w, k, 3)
+    c = np.clip(color, 0, 255).astype(np.uint32).reshape(h * k, w * k, 3)
+    out: NDArray[np.uint32] = (
+        np.uint32(0xFF000000) | (c[..., 0] << 16) | (c[..., 1] << 8) | c[..., 2]
+    ).astype(np.uint32)
+    return out
 
 
 def layout_for(draft: Draft, options: RenderOptions) -> Layout:
@@ -401,6 +452,11 @@ class _Painter:
         if dd is None:
             dd = compute_drawdown(draft)
         part = dd[r0:r1, c0:c1]
+        k = round(self.cell * self.dpr)
+        if self.opt.drawdown is DrawdownMode.THREAD and k >= MIN_THREAD_PIXELS:
+            self.thread_drawdown(draft, block, part, win, (r0, c0), min(k, MAX_THREAD_PIXELS))
+            self.cloth_edge(block)
+            return
         if self.opt.drawdown is DrawdownMode.INK:
             self.rules(block)
             ink = _argb(self.c.ink)
@@ -438,6 +494,36 @@ class _Painter:
                 # (a light weft on linen paper), without touching contrasting cells.
                 self.rules(block, mode=self._toward_ink_mode())
             self.cloth_edge(block)
+
+    def thread_drawdown(
+        self,
+        draft: Draft,
+        block: Block,
+        part: BoolGrid,
+        win: tuple[int, int, int, int],
+        start: tuple[int, int],
+        k: int,
+    ) -> None:
+        """The visible cloth drawn as thread segments, ``k`` device pixels per cell."""
+        r0, c0 = start
+        h, w = part.shape
+        rgb = np.array([[e.color.r, e.color.g, e.color.b] for e in draft.palette], np.float32)
+        warp = rgb[draft.warp_colors[c0 : c0 + w]]
+        weft = rgb[draft.weft_colors[r0 : r0 + h]]
+        if block.flip_rows:
+            part, weft = part[::-1], weft[::-1]
+        if block.flip_cols:
+            part, warp = part[:, ::-1], warp[::-1]
+        image = _image_from_argb(thread_pixels(part, warp, weft, k))
+        dr0, dr1, dc0, dc1 = win
+        o = self.block_origin(block)
+        s = self.cell
+        target = QRectF(o.x() + dc0 * s, o.y() + dr0 * s, (dc1 - dc0) * s, (dr1 - dr0) * s)
+        qp = self.qp
+        qp.save()
+        qp.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        qp.drawImage(target, image)
+        qp.restore()
 
     def _toward_ink_mode(self) -> QPainter.CompositionMode:
         """Darken on light paper, Lighten on dark paper: keeps whichever is nearer the ink."""

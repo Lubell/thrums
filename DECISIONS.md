@@ -239,3 +239,20 @@ Affects: SPEC sections 8, 10, 11, 14; stages 7, 8, 10, 11.
 - In the loom editor, control mode and shed follow the loom type (SPEC 6.1); only a Custom loom chooses them freely. Changing anything but the name detaches the loom from its preset (`preset_id` cleared).
 - My Looms files are named from the loom name with accents folded (`my-looms/my-glimakra`); saving over an existing name asks first.
 - Spin boxes have no arrow buttons (typed, or stepped with arrow keys and the wheel); the stylesheet could not draw them cleanly.
+
+## 2026-12-09: Stage 8 design answers
+
+- **Adding colors:** about 12 named starter swatches in a natural-dye spirit, plus a full color picker. The swatch values are design choices (not dye standards) and are tested to stay distinguishable under simulated protanopia, deuteranopia and tritanopia.
+- **Color orders:** paint the warp and weft color bands with the current palette color (one undo step per drag); a Color Sequence dialog ("4 Indigo, 2 Madder", repeated across all ends or picks or a range) with "Weft as Warp"; and an eyedropper tool (I) that picks the color of any band cell or visible thread.
+- **Removing a color in use:** Thrums lists the ends and picks using it and asks which color replaces it; removal and recoloring are one undo step.
+
+## 2026-12-09: Stage 8 implementation choices
+
+- **Color-blind check (SPEC 14.4):** simulation uses the Machado, Oliveira and Fernandes (2009) matrices at severity 1.0 (Table 1, https://www.inf.ufrgs.br/~oliveira/pubs_files/CVD_Simulation/CVD_Simulation.html), applied in linear RGB; differences are CIE76 ΔE in Lab (D65). "Distinct" means ΔE of at least 10. Tests cover the swatches, the default palette, and the warning wash, warning marker, revealed outline and refused-edit flash in both themes. Current smallest swatch difference: 19.6 normal, 10.8 protanopia, 13.7 deuteranopia, 12.7 tritanopia.
+- The current color in the palette panel is shown by a ring and a check mark, not by color alone.
+- Erasing does not apply to the color bands (every thread has a color); the eraser on a band explains this in the status bar.
+- Color sequences accept color names (case and spacing ignored) or 1-based palette numbers, with an optional count ("4 Indigo", "2x 3"); parts are separated by commas or semicolons.
+- "Weft Colors as Warp" (Draft menu) copies the warp's color order to the picks, repeating it if there are more picks than ends.
+- Thread drawdown: each cell is a thread segment shaded across its width, with the crossing thread darkened in the gap. Below 4 device pixels per cell it falls back to flat cloth, where segments would be invisible. View > Thread Drawdown (Ctrl+Shift+K); also `thrums render --drawdown thread`.
+- `tests/app/test_settings.py` used `drawdown="thread"` as its example of an invalid value; "thread" is now valid, so the example became "plaid". The test still checks that an unknown drawdown falls back to "ink".
+- After review: wrapped text uses `WrappedLabel`, which sets its minimum height from its width, because Qt's scroll area and dialogs do not pass height-for-width up their layouts. Color names in sequences are matched exactly (ignoring case and spacing); general color words such as "blue" are not mapped to palette colors, since that would mean guessing. Instead the dialog shows the palette's names and lists them in the error.
