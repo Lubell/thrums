@@ -24,6 +24,7 @@ from thrums.ui.dialogs.common import loom_summary, tr
 from thrums.ui.dialogs.loom_browser import LoomBrowser
 from thrums.ui.dialogs.loom_editor import LoomEditor
 
+DEFAULT_LOOM_ID = "generic/jack-4s-6t"  # until the user has chosen one
 DEFAULT_SIZE = 24
 MAX_SIZE = 4000
 
@@ -50,8 +51,8 @@ class NewDraftDialog(QDialog):
         heading.setProperty("role", "heading")
         col.addWidget(heading)
         self.browser = LoomBrowser(library, self)
-        if last_loom:
-            self.browser.select(last_loom)
+        if not (last_loom and self.browser.select(last_loom)):
+            self.browser.select(DEFAULT_LOOM_ID)
         col.addWidget(self.browser, 1)
 
         custom_row = QHBoxLayout()

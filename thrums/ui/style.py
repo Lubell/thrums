@@ -92,12 +92,21 @@ QStatusBar QLabel {{ color: {c.ink_soft}; padding: 0 10px; }}
 #SectionHeader:hover {{ color: {c.accent}; background: transparent; }}
 #SectionBody QLabel {{ color: {c.ink}; }}
 #SectionBody QLabel[role="caption"] {{ color: {c.ink_soft}; }}
+#WarningRow {{ border-radius: 5px; border: 1px solid transparent; }}
+#WarningRow:hover {{ background: {hover}; }}
+#WarningRow:focus {{ border: 1px solid {c.accent}; }}
 
-QLineEdit, QPlainTextEdit, QSpinBox, QComboBox {{ background: {c.paper};
+QLabel[role="caption"] {{ color: {c.ink_soft}; }}
+QLabel[role="heading"] {{ font-family: "{f.heading}"; font-size: 17px; font-weight: 600; }}
+QLabel[role="error"] {{ color: {c.error}; }}
+
+QLineEdit, QPlainTextEdit, QAbstractSpinBox, QComboBox {{ background: {c.paper};
     border: 1px solid {c.rule_strong}; border-radius: 5px; padding: 4px 6px;
     selection-background-color: {c.accent}; selection-color: {c.paper}; }}
-QLineEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QComboBox:focus {{
+QLineEdit:focus, QPlainTextEdit:focus, QAbstractSpinBox:focus, QComboBox:focus {{
     border: 1px solid {c.accent}; }}
+/* Numbers are typed, or stepped with the arrow keys and wheel; no tiny arrow buttons. */
+QAbstractSpinBox {{ qproperty-buttonSymbols: NoButtons; }}
 QComboBox QAbstractItemView {{ background: {c.paper}; border: 1px solid {c.rule_fine};
     selection-background-color: {menu_sel}; selection-color: {c.ink}; }}
 

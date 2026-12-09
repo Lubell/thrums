@@ -28,7 +28,7 @@ from thrums.paths import user_looms_dir
 from thrums.resources import DESKTOP_DIR, LOOM_PRESETS_DIR
 from thrums.ui.assets import load_fonts
 from thrums.ui.crash import CrashHandler
-from thrums.ui.dialogs.new_draft import NewDraftDialog
+from thrums.ui.dialogs.new_draft import DEFAULT_LOOM_ID, NewDraftDialog
 from thrums.ui.main_window import MainWindow
 from thrums.ui.render import DrawdownMode, RenderOptions
 from thrums.ui.style import apply_theme
@@ -36,7 +36,6 @@ from thrums.ui.theme import THEMES, Theme
 
 log = logging.getLogger(__name__)
 
-DEFAULT_LOOM_ID = "generic/jack-4s-6t"
 DEFAULT_ENDS = 24
 DEFAULT_PICKS = 24
 APP_ID = "thrums"

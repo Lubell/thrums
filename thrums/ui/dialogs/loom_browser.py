@@ -110,7 +110,8 @@ class LoomBrowser(QWidget):
         self.list.blockSignals(True)
         self.list.clear()
         for p in self.visible_presets():
-            item = QListWidgetItem(f"{p.display_name}\n{loom_summary(p.profile)}")
+            item = QListWidgetItem(p.display_name)
+            item.setToolTip(loom_summary(p.profile))
             item.setData(_ID, p.id)
             self.list.addItem(item)
         self.list.blockSignals(False)
@@ -145,8 +146,8 @@ class LoomBrowser(QWidget):
     def _details(self, p: LoomPreset | None) -> str:
         if p is None:
             return tr("No loom matches these filters.")
-        lines = [f"<b>{_esc(p.display_name)}</b>"]
         prof = p.profile
+        lines = [f"<b>{_esc(p.display_name)}</b>", _esc(loom_summary(prof))]
         extra = []
         if prof.max_treadles_per_pick > 1:
             extra.append(tr("up to {0} treadles per pick").format(prof.max_treadles_per_pick))

@@ -291,7 +291,7 @@ def test_warnings_panel_lists_and_canvas_marks(thrums_app: ThrumsApp, qtbot: QtB
     assert w.sidebar.warnings_section.header.text() == "Warnings (1)"
     assert [h.cols for h in w.canvas.highlights] == [(3,)]
     # Clicking the warning outlines the cells on the canvas.
-    panel.list.itemClicked.emit(panel.list.item(0))
+    panel.rows[0].clicked.emit()
     assert w.canvas._pulse is not None
 
 

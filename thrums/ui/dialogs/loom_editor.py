@@ -46,6 +46,7 @@ class LoomEditor(QDialog):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(title or tr("Edit Loom"))
+        self.setMinimumWidth(460)
         self.original = profile
         self.looms_dir = looms_dir
         self._saved_id: str | None = None
