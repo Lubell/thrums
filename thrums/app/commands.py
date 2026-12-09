@@ -302,31 +302,69 @@ class SetThreadingShaft:
 
 @dataclass
 class _SetColors:
-    indices: Sequence[int]
-    color: int
-    label: str
-    _attr: str = field(default="", init=False, repr=False)
-    _old: IndexArray | None = field(default=None, init=False, repr=False)
-    _idx: IndexArray | None = field(default=None, init=False, repr=False)
+    """Set the palette color of some ends (warp) or picks (weft).
 
-    def merge(self, other: Command) -> bool:
-        return False
+    ``color`` is one palette index for every thread in ``indices``, or one index
+    per thread (a color sequence). Commands with the same ``stroke`` id (one
+    drag along a color band) merge into a single undo step.
+    """
+
+    indices: Sequence[int]
+    color: int | Sequence[int]
+    label: str
+    stroke: int | None = None
+    _attr: str = field(default="", init=False, repr=False)
+    _steps: list[tuple[IndexArray, IndexArray]] = field(
+        default_factory=list, init=False, repr=False
+    )
+    _old: dict[int, int] = field(default_factory=dict, init=False, repr=False)
+
+    def _values(self) -> tuple[IndexArray, IndexArray]:
+        idx = np.asarray(list(self.indices), dtype=np.intp)
+        if isinstance(self.color, int | np.integer):
+            values = np.full(idx.shape, int(self.color), dtype=np.intp)
+        else:
+            values = np.asarray(list(self.color), dtype=np.intp)
+            if values.shape != idx.shape:
+                raise CommandRejectedError("give one color per thread")
+        return idx, values
 
     def apply(self, draft: Draft) -> None:
         colors: IndexArray = getattr(draft, self._attr)
-        idx = np.asarray(list(self.indices), dtype=np.intp)
-        if idx.size and (idx.min() < 0 or idx.max() >= len(colors)):
-            raise CommandRejectedError("a color was set on a thread that does not exist")
-        if not 0 <= self.color < len(draft.palette):
-            raise CommandRejectedError(f"palette color {self.color} does not exist")
-        self._idx = idx
-        self._old = colors[idx].copy()
-        colors[idx] = self.color
+        steps = self._steps or [self._values()]
+        for idx, values in steps:
+            if idx.size and (idx.min() < 0 or idx.max() >= len(colors)):
+                raise CommandRejectedError("a color was set on a thread that does not exist")
+            if values.size and (values.min() < 0 or values.max() >= len(draft.palette)):
+                bad = int(values.max() if values.max() >= len(draft.palette) else values.min())
+                raise CommandRejectedError(f"palette color {bad} does not exist")
+        self._steps = steps
+        self._old = {}
+        for idx, values in steps:
+            for i in idx:
+                self._old.setdefault(int(i), int(colors[i]))
+            colors[idx] = values
 
     def revert(self, draft: Draft) -> None:
-        assert self._idx is not None, "revert before apply"
-        assert self._old is not None, "revert before apply"
-        getattr(draft, self._attr)[self._idx] = self._old
+        assert self._steps, "revert before apply"
+        colors: IndexArray = getattr(draft, self._attr)
+        for i, old in self._old.items():
+            colors[i] = old
+
+    def merge(self, other: Command) -> bool:
+        if not (
+            isinstance(other, type(self))
+            and self.stroke is not None
+            and other.stroke == self.stroke
+        ):
+            return False
+        for i, old in other._old.items():
+            self._old.setdefault(i, old)  # keep the color from before the stroke
+        self._steps.extend(other._steps)
+        return True
+
+    def threads(self) -> frozenset[int]:
+        return frozenset(int(i) for idx, _ in self._steps for i in idx)
 
 
 @dataclass
@@ -340,6 +378,9 @@ class SetWarpColor(_SetColors):
     def regions(self) -> frozenset[Region]:
         return frozenset({Region.WARP_COLORS, Region.DRAWDOWN})
 
+    def touched(self, draft: Draft) -> Touched:
+        return Touched(ends=self.threads())
+
 
 @dataclass
 class SetWeftColor(_SetColors):
@@ -351,6 +392,62 @@ class SetWeftColor(_SetColors):
     @property
     def regions(self) -> frozenset[Region]:
         return frozenset({Region.WEFT_COLORS, Region.DRAWDOWN})
+
+    def touched(self, draft: Draft) -> Touched:
+        return Touched(picks=self.threads())
+
+
+@dataclass
+class RemovePaletteColor:
+    """Remove palette color ``index``; threads using it take ``replacement`` first.
+
+    ``replacement`` is an index in the palette before removal. Later colors move
+    down by one, so every thread keeps its color.
+    """
+
+    index: int
+    replacement: int | None = None
+    label: str = "Remove color"
+    _old: tuple[list[PaletteEntry], IndexArray, IndexArray] | None = field(
+        default=None, init=False, repr=False
+    )
+
+    @property
+    def regions(self) -> frozenset[Region]:
+        return frozenset({Region.PALETTE, Region.DRAWDOWN, Region.WARP_COLORS, Region.WEFT_COLORS})
+
+    def apply(self, draft: Draft) -> None:
+        n = len(draft.palette)
+        if not 0 <= self.index < n:
+            raise CommandRejectedError(f"palette color {self.index + 1} does not exist")
+        if n == 1:
+            raise CommandRejectedError("the palette needs at least one color")
+        used = bool(
+            (draft.warp_colors == self.index).any() or (draft.weft_colors == self.index).any()
+        )
+        if used:
+            r = self.replacement
+            if r is None or r == self.index or not 0 <= r < n:
+                raise CommandRejectedError(
+                    f"palette color {self.index + 1} is in use; choose a color to replace it"
+                )
+        self._old = (list(draft.palette), draft.warp_colors.copy(), draft.weft_colors.copy())
+        for attr in ("warp_colors", "weft_colors"):
+            colors: IndexArray = getattr(draft, attr)
+            if used and self.replacement is not None:
+                colors[colors == self.index] = self.replacement
+            colors[colors > self.index] -= 1
+        draft.palette = [e for i, e in enumerate(draft.palette) if i != self.index]
+
+    def revert(self, draft: Draft) -> None:
+        assert self._old is not None, "revert before apply"
+        palette, warp, weft = self._old
+        draft.palette = list(palette)
+        draft.warp_colors[:] = warp
+        draft.weft_colors[:] = weft
+
+    def merge(self, other: Command) -> bool:
+        return False
 
 
 @dataclass

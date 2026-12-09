@@ -38,7 +38,13 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QAbstractScrollArea, QWidget
 
-from thrums.app.commands import PaintCells, Region, SetThreadingShaft
+from thrums.app.commands import (
+    PaintCells,
+    Region,
+    SetThreadingShaft,
+    SetWarpColor,
+    SetWeftColor,
+)
 from thrums.app.document import Document
 from thrums.app.highlights import Highlight
 from thrums.app.settings import MAX_CELL, MIN_CELL
@@ -75,9 +81,13 @@ _REGION_AREAS: dict[Region, Area] = {
 }
 
 
+COLOR_BANDS = (Area.WARP_COLORS, Area.WEFT_COLORS)  # painted with the current color
+
+
 class Tool(Enum):
     DRAW = "draw"
     ERASE = "erase"
+    PICK = "pick"  # eyedropper: make a thread's color the current color
 
 
 Cell = tuple[Area, int, int]  # area and data (row, col)
@@ -87,6 +97,7 @@ class DraftCanvas(QAbstractScrollArea):
     hover_changed = Signal(str)  # "End 12, Pick 30", or "" off the grid
     message = Signal(str)  # a short notice for the status bar (for example a refused edit)
     zoom_changed = Signal(int)
+    color_picked = Signal(int)  # the eyedropper chose this palette index
 
     def __init__(
         self,
@@ -101,6 +112,7 @@ class DraftCanvas(QAbstractScrollArea):
         self._options = dataclasses.replace(base, background=False, header=False)
         self._layout: Layout = layout_for(document.draft, self._options)
         self.tool = Tool.DRAW
+        self.current_color = 0  # palette index painted on the color bands
         self.animate_zoom = True
         self.cursor_cell: Cell | None = None
         self.hover_cell: Cell | None = None
@@ -383,7 +395,9 @@ class DraftCanvas(QAbstractScrollArea):
             for r in rects:
                 painter.drawRoundedRect(r.adjusted(-1, -1, 1, 1), 3, 3)
             painter.setPen(Qt.PenStyle.NoPen)
-        if self.hover_cell is not None and self.hover_cell[0] in EDITABLE_AREAS:
+        if self.hover_cell is not None and (
+            self.hover_cell[0] in EDITABLE_AREAS or self.hover_cell[0] in COLOR_BANDS
+        ):
             pen = QPen(qcolor(c.accent_warm), 1.5)
             painter.setPen(pen)
             r = self.cell_rect(self.hover_cell).adjusted(0.75, 0.75, -0.75, -0.75)
@@ -441,6 +455,20 @@ class DraftCanvas(QAbstractScrollArea):
     def begin_stroke(self, cell: Cell, tool: Tool | None = None) -> None:
         """Start a stroke at ``cell`` (a click, or Space on the cell cursor)."""
         area = cell[0]
+        tool = tool or self.tool
+        if tool is Tool.PICK:
+            self.pick_color(cell)
+            return
+        if area in COLOR_BANDS:
+            if tool is Tool.ERASE:
+                self.message.emit(
+                    self.tr("Thread colors are painted over: choose a color, then draw.")
+                )
+                return
+            self._stroke_id += 1
+            self._stroke = _Stroke(self._stroke_id, area, True, cell)
+            self._apply(cell)
+            return
         if area not in EDITABLE_AREAS:
             if area is Area.DRAWDOWN:
                 self.message.emit(
@@ -451,7 +479,6 @@ class DraftCanvas(QAbstractScrollArea):
                 )
             return
         quadrant = EDITABLE_AREAS[area]
-        tool = tool or self.tool
         shown = self._displayed(quadrant, self._stored_value(cell))
         target_shown = (not shown) if tool is Tool.DRAW else False
         self._stroke_id += 1
@@ -478,8 +505,11 @@ class DraftCanvas(QAbstractScrollArea):
         stroke = self._stroke
         assert stroke is not None
         area, r, c = cell
-        quadrant = EDITABLE_AREAS[area]
         draft = self._document.draft
+        if area in COLOR_BANDS:
+            self._paint_color(area, r, stroke.id)
+            return
+        quadrant = EDITABLE_AREAS[area]
         if quadrant is Quadrant.THREADING:
             on_shaft = bool(draft.threading[r, c])
             if stroke.target_shown:
@@ -561,6 +591,53 @@ class DraftCanvas(QAbstractScrollArea):
         self._pulse = (rects, value) if value > 0 else None
         self._update_rects(rects)
 
+    # ------------------------------------------------------------ colors
+
+    def color_at(self, cell: Cell) -> int | None:
+        """Palette index shown at ``cell``: a band cell, or the visible thread in the drawdown."""
+        area, r, c = cell
+        d = self._document.draft
+        if area is Area.WARP_COLORS and 0 <= r < d.num_ends:
+            return int(d.warp_colors[r])
+        if area is Area.WEFT_COLORS and 0 <= r < d.num_picks:
+            return int(d.weft_colors[r])
+        if area is Area.DRAWDOWN and 0 <= r < d.num_picks and 0 <= c < d.num_ends:
+            warp_on_top = bool(self._document.drawdown()[r, c])
+            return int(d.warp_colors[c] if warp_on_top else d.weft_colors[r])
+        return None
+
+    def pick_color(self, cell: Cell) -> bool:
+        index = self.color_at(cell)
+        if index is None:
+            self.message.emit(self.tr("Pick a color from a thread or a color band."))
+            return False
+        self.current_color = index
+        self.color_picked.emit(index)
+        self.message.emit(self.tr("Current color: {0}").format(self._color_name(index)))
+        return True
+
+    def _color_name(self, index: int) -> str:
+        palette = self._document.draft.palette
+        if not 0 <= index < len(palette):
+            return ""
+        return palette[index].color.name or self.tr("Color {0}").format(index + 1)
+
+    def _paint_color(self, area: Area, i: int, stroke: int) -> None:
+        d = self._document.draft
+        warp = area is Area.WARP_COLORS
+        colors = d.warp_colors if warp else d.weft_colors
+        if not 0 <= i < len(colors) or int(colors[i]) == self.current_color:
+            return
+        cmd: SetWarpColor | SetWeftColor
+        if warp:
+            cmd = SetWarpColor([i], self.current_color, stroke=stroke, label="Color warp")
+        else:
+            cmd = SetWeftColor([i], self.current_color, stroke=stroke, label="Color weft")
+        problems = self._document.execute(cmd)
+        if problems:
+            self.flash((area, i, 0))
+            self.message.emit(problems[0].message)
+
     def flash(self, cell: Cell) -> None:
         """Briefly mark a refused edit in the error color."""
         self._flash = (cell, 1.0)
@@ -640,9 +717,12 @@ class DraftCanvas(QAbstractScrollArea):
             return self.tr("Pick {0}, Shaft {1}").format(a, b)
         if area is Area.DRAWDOWN:
             return self.tr("End {0}, Pick {1}").format(b, a)
-        if area in (Area.WARP_COLORS, Area.END_NUMBERS):
+        if area in COLOR_BANDS:
+            word = self.tr("End {0}, {1}") if area is Area.WARP_COLORS else self.tr("Pick {0}, {1}")
+            return word.format(a, self._color_name(self.color_at(cell) or 0))
+        if area is Area.END_NUMBERS:
             return self.tr("End {0}").format(a)
-        if area in (Area.WEFT_COLORS, Area.PICK_NUMBERS):
+        if area is Area.PICK_NUMBERS:
             return self.tr("Pick {0}").format(a)
         if area is Area.SHAFT_NUMBERS:
             return self.tr("Shaft {0}").format(a)

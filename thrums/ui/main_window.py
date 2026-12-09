@@ -36,13 +36,23 @@ from PySide6.QtWidgets import (
 )
 
 from thrums.app import recovery
-from thrums.app.commands import ChangeLoom, EditMeta, Region, ResizeDraft
+from thrums.app.commands import (
+    ChangeLoom,
+    EditMeta,
+    EditPalette,
+    Region,
+    RemovePaletteColor,
+    ResizeDraft,
+    SetWarpColor,
+    SetWeftColor,
+)
 from thrums.app.document import Document
 from thrums.app.highlights import Highlight, highlights
 from thrums.convention import AMERICAN, EUROPEAN, Convention, ConventionName
+from thrums.core.colors import repeat_to
 from thrums.core.convert import plan_loom_change, plan_resize
 from thrums.core.loom import LoomProfile
-from thrums.core.model import ControlMode, ShedType
+from thrums.core.model import Color, ControlMode, PaletteEntry, ShedType
 from thrums.core.validate import Violation
 from thrums.io import format_for_path
 from thrums.io.base import DraftFormatError, SaveRefusedError
@@ -51,10 +61,12 @@ from thrums.textview import describe_loom
 from thrums.ui.assets import icon_image
 from thrums.ui.canvas import DraftCanvas, Tool
 from thrums.ui.dialogs import common as dialogs
+from thrums.ui.dialogs.colors import ColorDialog, ReplaceColorDialog, SequenceDialog
 from thrums.ui.dialogs.loom_browser import ChooseLoomDialog
 from thrums.ui.dialogs.loom_editor import LoomEditor
 from thrums.ui.dialogs.resize import ResizeDialog
 from thrums.ui.overlay import ShortcutsOverlay, canvas_keys, key_text
+from thrums.ui.panels.palette import PalettePanel
 from thrums.ui.panels.warnings import WarningsPanel
 from thrums.ui.render import DrawdownMode
 from thrums.ui.theme import Theme
@@ -89,6 +101,7 @@ class MainWindow(QMainWindow):
         self.canvas.hover_changed.connect(self._on_hover)
         self.canvas.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
         self.canvas.zoom_changed.connect(self._on_zoom)
+        self.canvas.color_picked.connect(self._on_color_picked)
 
         self.actions_by_name: dict[str, QAction] = {}
         self._build_menus()
@@ -210,12 +223,28 @@ class MainWindow(QMainWindow):
         self._action(
             "resize", self.tr("&Resize Draft..."), self.ask_resize, "Ctrl+R", menu=draft_menu
         )
+        draft_menu.addSeparator()
+        self._action(
+            "color_sequence",
+            self.tr("Color &Sequence..."),
+            self.ask_color_sequence,
+            "Ctrl+Shift+E",
+            menu=draft_menu,
+        )
+        self._action(
+            "weft_as_warp",
+            self.tr("&Weft Colors as Warp"),
+            self.weft_colors_as_warp,
+            "Ctrl+Shift+Y",
+            menu=draft_menu,
+        )
 
         tools = bar.addMenu(self.tr("&Tools"))
         group = QActionGroup(self)
         for name, text, key, tool in (
             ("tool_draw", self.tr("&Draw"), "D", Tool.DRAW),
             ("tool_erase", self.tr("&Erase"), "E", Tool.ERASE),
+            ("tool_pick", self.tr("&Pick Color"), "I", Tool.PICK),
         ):
             action = self._action(
                 name, text, partial(self.set_tool, tool), key, menu=tools, checkable=True
@@ -290,6 +319,7 @@ class MainWindow(QMainWindow):
         for name, text, mode in (
             ("drawdown_ink", self.tr("&Ink Drawdown"), DrawdownMode.INK),
             ("drawdown_color", self.tr("&Color Drawdown"), DrawdownMode.COLOR),
+            ("drawdown_thread", self.tr("&Thread Drawdown"), DrawdownMode.THREAD),
         ):
             action = self._action(
                 name,
@@ -300,6 +330,7 @@ class MainWindow(QMainWindow):
             )
             modes.addAction(action)
         self.actions_by_name["drawdown_color"].setShortcut(QKeySequence("Ctrl+K"))
+        self.actions_by_name["drawdown_thread"].setShortcut(QKeySequence("Ctrl+Shift+K"))
 
         theme_menu = view.addMenu(self.tr("&Theme"))
         themes = QActionGroup(self)
@@ -355,6 +386,7 @@ class MainWindow(QMainWindow):
         for tool, icon, tip in (
             (Tool.DRAW, "pencil-simple", self.tr("Draw (D)")),
             (Tool.ERASE, "eraser", self.tr("Erase (E)")),
+            (Tool.PICK, "eyedropper", self.tr("Pick color (I)")),
         ):
             button = QToolButton(rail)
             button.setCheckable(True)
@@ -412,6 +444,7 @@ class MainWindow(QMainWindow):
             button.setIcon(icon)
         self.sidebar.refresh()
         self.sidebar.warnings.set_theme(theme)
+        self.sidebar.palette_panel.set_theme(theme)
         self._sync_view_actions()
 
     def _sync_view_actions(self) -> None:
@@ -427,6 +460,7 @@ class MainWindow(QMainWindow):
         a["filled_sinks"].setChecked(conv.filled_means is ShedType.SINKING)
         a["drawdown_ink"].setChecked(s.drawdown == DrawdownMode.INK.value)
         a["drawdown_color"].setChecked(s.drawdown == DrawdownMode.COLOR.value)
+        a["drawdown_thread"].setChecked(s.drawdown == DrawdownMode.THREAD.value)
         a["theme_light"].setChecked(s.theme == "light")
         a["theme_dark"].setChecked(s.theme == "dark")
         a["grain"].setChecked(s.grain)
@@ -483,6 +517,83 @@ class MainWindow(QMainWindow):
             return
         if not self.canvas.reveal(Highlight(loc.quadrant, loc.rows, loc.cols, v.rule)):
             self.statusBar().showMessage(v.message, 6000)
+
+    # ------------------------------------------------------------ colors
+
+    def _on_color_picked(self, index: int) -> None:
+        self.sidebar.palette_panel.set_current(index)
+
+    def set_current_color(self, index: int) -> None:
+        self.canvas.current_color = index
+        self.sidebar.palette_panel.set_current(index)
+
+    def add_color(self, color: Color | None) -> bool:
+        """Add a swatch (or, for None, a color chosen in the color dialog)."""
+        if color is None:
+            dialog = ColorDialog(
+                Color(181, 101, 58), self.app.theme, self, title=self.tr("Add Color")
+            )
+            if not self.run_dialog(dialog):
+                return False
+            color = dialog.color()
+        doc = self.document
+        if doc.execute(EditPalette.add(doc.draft, PaletteEntry(color))):
+            return False
+        self.set_current_color(len(doc.draft.palette) - 1)
+        return True
+
+    def edit_color(self, index: int) -> bool:
+        doc = self.document
+        entry = doc.draft.palette[index]
+        dialog = ColorDialog(entry.color, self.app.theme, self, title=self.tr("Edit Color"))
+        if not self.run_dialog(dialog):
+            return False
+        new = PaletteEntry(dialog.color(), entry.yarn_id)
+        return doc.execute(EditPalette.replace(doc.draft, index, new)) == []
+
+    def remove_color(self, index: int) -> bool:
+        """Remove a palette color, asking which color replaces it if threads use it."""
+        doc = self.document
+        d = doc.draft
+        used = bool((d.warp_colors == index).any() or (d.weft_colors == index).any())
+        replacement = None
+        if used:
+            dialog = ReplaceColorDialog(d, index, self.app.theme, self)
+            if not self.run_dialog(dialog):
+                return False
+            replacement = dialog.chosen()
+        problems = doc.execute(RemovePaletteColor(index, replacement))
+        if problems:
+            self.statusBar().showMessage(problems[0].message, 6000)
+            return False
+        self.set_current_color(min(self.canvas.current_color, len(doc.draft.palette) - 1))
+        return True
+
+    def ask_color_sequence(self) -> None:
+        dialog = SequenceDialog(self.document.draft, self.app.theme, self)
+        if self.run_dialog(dialog):
+            warp, indices, colors = dialog.result_colors()
+            self.apply_colors(warp, indices, colors)
+
+    def apply_colors(self, warp: bool, indices: list[int], colors: list[int]) -> bool:
+        cmd: SetWarpColor | SetWeftColor
+        if warp:
+            cmd = SetWarpColor(indices, colors, label="Warp color sequence")
+        else:
+            cmd = SetWeftColor(indices, colors, label="Weft color sequence")
+        problems = self.document.execute(cmd)
+        if problems:
+            self.statusBar().showMessage(problems[0].message, 6000)
+        return not problems
+
+    def weft_colors_as_warp(self) -> bool:
+        """Give the picks the warp's color order (repeated if there are more picks)."""
+        d = self.document.draft
+        if not d.num_picks or not d.num_ends:
+            return False
+        colors = repeat_to([int(c) for c in d.warp_colors], d.num_picks)
+        cmd = SetWeftColor(list(range(d.num_picks)), colors, label="Weft colors as warp")
+        return self.document.execute(cmd) == []
 
     # ------------------------------------------------------------ loom and size
 
@@ -868,6 +979,14 @@ class Sidebar(QScrollArea):
         buttons.addWidget(self.edit_loom_button)
         g.addRow(buttons)
 
+        self.palette_section = Section(self.tr("Palette"), inner)
+        self.palette_panel = PalettePanel(window.app.theme)
+        self.palette_panel.current_changed.connect(window.set_current_color)
+        self.palette_panel.add_requested.connect(window.add_color)
+        self.palette_panel.edit_requested.connect(window.edit_color)
+        self.palette_panel.remove_requested.connect(window.remove_color)
+        self.palette_section.form.addRow(self.palette_panel)
+
         self.warnings_section = Section(self.tr("Warnings"), inner)
         self.warnings = WarningsPanel(window.app.theme)
         self.warnings.chosen.connect(window.reveal_violation)
@@ -875,6 +994,7 @@ class Sidebar(QScrollArea):
 
         col.addWidget(self.draft_section)
         col.addWidget(self.loom_section)
+        col.addWidget(self.palette_section)
         col.addWidget(self.warnings_section)
         col.addStretch(1)
         self.setWidget(inner)
@@ -887,6 +1007,7 @@ class Sidebar(QScrollArea):
         self.mode_value.setText(
             self.tr("Treadling") if d.control_mode is ControlMode.TREADLE else self.tr("Liftplan")
         )
+        self.palette_panel.set_draft(d)
         loom = d.loom
         self.loom_name.setText(loom.name or describe_loom(d))
         self.loom_shafts.setText(str(loom.num_shafts))

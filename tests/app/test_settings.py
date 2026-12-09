@@ -44,7 +44,7 @@ def test_damaged_file_gives_defaults(text: str, caplog: pytest.LogCaptureFixture
 
 def test_bad_values_fall_back_one_by_one(caplog: pytest.LogCaptureFixture) -> None:
     data = s.to_dict(s.Settings(theme="dark", convention=EUROPEAN))
-    data.update(cell=500, grain="yes", drawdown="thread", recent=["a", 3], strong_every=True)
+    data.update(cell=500, grain="yes", drawdown="plaid", recent=["a", 3], strong_every=True)
     data["future_setting"] = 1  # unknown keys are ignored
     with caplog.at_level(logging.WARNING):
         loaded, warnings = s.from_dict(data)

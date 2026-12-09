@@ -249,6 +249,13 @@ SNAPSHOTS: dict[str, tuple[str, Theme, RenderOptions, float]] = {
         1.0,
     ),
     "color-dark-2x": ("striped", EVENING, RenderOptions(drawdown=DrawdownMode.COLOR), 2.0),
+    "thread-light-1x": (
+        "striped",
+        LIGHT,
+        RenderOptions(header=True, drawdown=DrawdownMode.THREAD),
+        1.0,
+    ),
+    "thread-dark-2x": ("striped", EVENING, RenderOptions(drawdown=DrawdownMode.THREAD), 2.0),
 }
 
 

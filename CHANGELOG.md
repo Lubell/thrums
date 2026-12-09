@@ -2,6 +2,16 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 8: Color
+
+- Palette panel in the sidebar: the draft's colors as small skeins; the current color has a ring and a check mark. Add a named swatch (12 natural-dye starters) or any color through the color picker, edit a color's name and value, remove a color (if threads use it, Thrums lists the ends and picks and asks which color replaces it; one undo step).
+- Paint the warp and weft color bands with the current color (one undo step per drag); hovering a band shows the thread and its color name.
+- Eyedropper tool (I, tool rail): picks the color of a band cell or of the thread visible in the drawdown.
+- Draft > Color Sequence (Ctrl+Shift+E): type an order such as "4 Indigo, 2 Madder" and repeat it across the warp or weft or a range, with a preview and clear messages for mistakes. Draft > Weft Colors as Warp (Ctrl+Shift+Y).
+- Thread drawdown mode: View > Thread Drawdown (Ctrl+Shift+K) draws each cell as a shaded thread segment; `thrums render --drawdown ink|color|thread`.
+- Core: `core/colors.py` with the swatches, color-blindness simulation (Machado et al. 2009), CIE76 color difference, and color sequence parsing. Commands: per-thread colors and drag merging for `SetWarpColor` and `SetWeftColor`, `RemovePaletteColor`.
+- Tests: swatches, default palette and highlight colors stay distinct under protanopia, deuteranopia and tritanopia; sequence parsing; color commands with undo and merging; thread pixels; pytest-qt tests for the palette panel, painting bands, eyedropper, color dialogs and the sequence dialog. New snapshots `thread-light-1x` and `thread-dark-2x` (via `--update-snapshots`); no existing snapshots changed.
+
 ## Stage 7: Loom setup and live constraints
 
 - New Draft (Ctrl+N): pick a loom in the preset browser (filter by maker, type, and shafts; details with source, upgrade options, and notes) or set up a custom loom; ends, picks, and title. The last chosen loom is remembered.
