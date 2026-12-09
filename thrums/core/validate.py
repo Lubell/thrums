@@ -312,7 +312,7 @@ def soft_violations(
                     Location(Quadrant.DRAWDOWN, cols=_tuple(ends)),
                     f"{_cap(_phrase('end', ends))} never "
                     f"{_verb('interlaces', 'interlace', ends.size)}: the weft passes on the same "
-                    "side of it on every pick.",
+                    f"side of {'it' if ends.size == 1 else 'them'} on every pick.",
                 )
             )
 

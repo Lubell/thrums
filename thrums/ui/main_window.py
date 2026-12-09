@@ -17,6 +17,7 @@ from PySide6.QtCore import QCoreApplication, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QIcon, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QDialog,
     QFileDialog,
     QFormLayout,
     QFrame,
@@ -35,17 +36,26 @@ from PySide6.QtWidgets import (
 )
 
 from thrums.app import recovery
-from thrums.app.commands import EditMeta, Region
+from thrums.app.commands import ChangeLoom, EditMeta, Region, ResizeDraft
 from thrums.app.document import Document
+from thrums.app.highlights import Highlight, highlights
 from thrums.convention import AMERICAN, EUROPEAN, Convention, ConventionName
+from thrums.core.convert import plan_loom_change, plan_resize
+from thrums.core.loom import LoomProfile
 from thrums.core.model import ControlMode, ShedType
+from thrums.core.validate import Violation
 from thrums.io import format_for_path
 from thrums.io.base import DraftFormatError, SaveRefusedError
 from thrums.io.native import EXTENSION
 from thrums.textview import describe_loom
 from thrums.ui.assets import icon_image
 from thrums.ui.canvas import DraftCanvas, Tool
+from thrums.ui.dialogs import common as dialogs
+from thrums.ui.dialogs.loom_browser import ChooseLoomDialog
+from thrums.ui.dialogs.loom_editor import LoomEditor
+from thrums.ui.dialogs.resize import ResizeDialog
 from thrums.ui.overlay import ShortcutsOverlay, canvas_keys, key_text
+from thrums.ui.panels.warnings import WarningsPanel
 from thrums.ui.render import DrawdownMode
 from thrums.ui.theme import Theme
 
@@ -53,6 +63,9 @@ if TYPE_CHECKING:
     from thrums.ui.application import ThrumsApp
 
 log = logging.getLogger(__name__)
+
+
+WARNINGS_DELAY_MS = 150
 
 
 def command_label(label: str) -> str:
@@ -108,9 +121,15 @@ class MainWindow(QMainWindow):
         self.autosave_timer.setInterval(recovery.AUTOSAVE_INTERVAL_S * 1000)
         self.autosave_timer.timeout.connect(self.autosave)
         self.autosave_timer.start()
+        # Warnings are recomputed shortly after edits stop, keeping each edit fast.
+        self.warnings_timer = QTimer(self)
+        self.warnings_timer.setSingleShot(True)
+        self.warnings_timer.setInterval(WARNINGS_DELAY_MS)
+        self.warnings_timer.timeout.connect(self.refresh_warnings)
 
         self.apply_theme(app.theme)
         self._refresh_all()
+        self.refresh_warnings()
         self.canvas.setFocus()
 
     # ------------------------------------------------------------ building
@@ -144,7 +163,7 @@ class MainWindow(QMainWindow):
         self._action(
             "new",
             self.tr("&New Draft"),
-            self.app.new_draft,
+            lambda: self.app.ask_new_draft(self),
             QKeySequence.StandardKey.New,
             menu=file,
         )
@@ -171,6 +190,25 @@ class MainWindow(QMainWindow):
             "Ctrl+Shift+Z",
             menu=edit,
             extra=["Ctrl+Y"],
+        )
+
+        draft_menu = bar.addMenu(self.tr("&Draft"))
+        self._action(
+            "change_loom",
+            self.tr("Change &Loom..."),
+            self.ask_change_loom,
+            "Ctrl+L",
+            menu=draft_menu,
+        )
+        self._action(
+            "edit_loom",
+            self.tr("&Edit Loom..."),
+            self.ask_edit_loom,
+            "Ctrl+Shift+L",
+            menu=draft_menu,
+        )
+        self._action(
+            "resize", self.tr("&Resize Draft..."), self.ask_resize, "Ctrl+R", menu=draft_menu
         )
 
         tools = bar.addMenu(self.tr("&Tools"))
@@ -277,6 +315,14 @@ class MainWindow(QMainWindow):
             "grain", self.tr("Paper &Texture"), self.app.toggle_grain, menu=view, checkable=True
         )
         self._action(
+            "show_warnings",
+            self.tr("Show &Warnings"),
+            self.app.toggle_warnings,
+            "Ctrl+Shift+W",
+            menu=view,
+            checkable=True,
+        )
+        self._action(
             "sidebar",
             self.tr("&Sidebar"),
             self.app.toggle_sidebar,
@@ -365,6 +411,7 @@ class MainWindow(QMainWindow):
             )
             button.setIcon(icon)
         self.sidebar.refresh()
+        self.sidebar.warnings.set_theme(theme)
         self._sync_view_actions()
 
     def _sync_view_actions(self) -> None:
@@ -383,6 +430,7 @@ class MainWindow(QMainWindow):
         a["theme_light"].setChecked(s.theme == "light")
         a["theme_dark"].setChecked(s.theme == "dark")
         a["grain"].setChecked(s.grain)
+        a["show_warnings"].setChecked(s.show_warnings)
         a["sidebar"].setChecked(s.sidebar)
 
     def _toggle_layout(self, name: str) -> None:
@@ -417,6 +465,90 @@ class MainWindow(QMainWindow):
     def _on_document_changed(self, regions: frozenset[Region]) -> None:
         self._changes_since_autosave = True
         self._refresh_all()
+        self.warnings_timer.start()
+
+    def refresh_warnings(self) -> None:
+        """Recompute soft warnings: the panel and the canvas highlights."""
+        self.warnings_timer.stop()
+        doc = self.document
+        violations = doc.violations()
+        self.sidebar.set_warnings(violations)
+        shown = self.app.settings.show_warnings
+        self.canvas.set_highlights(highlights(doc.draft, violations) if shown else [])
+
+    def reveal_violation(self, v: Violation) -> None:
+        loc = v.location
+        if loc.quadrant is None:
+            self.statusBar().showMessage(v.message, 6000)
+            return
+        if not self.canvas.reveal(Highlight(loc.quadrant, loc.rows, loc.cols, v.rule)):
+            self.statusBar().showMessage(v.message, 6000)
+
+    # ------------------------------------------------------------ loom and size
+
+    def run_dialog(self, dialog: QDialog) -> bool:
+        """Show a dialog modally. Replaceable in tests."""
+        return dialog.exec() == QDialog.DialogCode.Accepted
+
+    def confirm_removal(self, title: str, items: list[str]) -> bool:
+        """Replaceable in tests."""
+        return dialogs.confirm_removal(self, title, items)
+
+    def show_blocked(self, title: str, problems: list[Violation]) -> None:
+        """Replaceable in tests."""
+        dialogs.show_blocked(self, title, problems)
+
+    def ask_change_loom(self) -> None:
+        dialog = ChooseLoomDialog(self.app.library, self.document.draft.loom.preset_id, self)
+        if self.run_dialog(dialog):
+            preset = dialog.preset()
+            if preset is not None:
+                self.use_loom(preset.to_profile())
+
+    def ask_edit_loom(self) -> None:
+        editor = LoomEditor(self.document.draft.loom, self, looms_dir=self.app.looms_dir)
+        editor.saved.connect(lambda _path: self.app.reload_library())
+        if self.run_dialog(editor):
+            self.use_loom(editor.profile())
+
+    def use_loom(self, loom: LoomProfile) -> bool:
+        """Move the draft to ``loom``: confirm removals, explain blockers (SPEC 14.2)."""
+        title = self.tr("Change Loom")
+        doc = self.document
+        if loom == doc.draft.loom:
+            return True
+        plan = plan_loom_change(doc.draft, loom)
+        if not plan.possible:
+            self.show_blocked(title, list(plan.blockers))
+            return False
+        if plan.removals and not self.confirm_removal(title, list(plan.removals)):
+            return False
+        problems = doc.execute(ChangeLoom(loom=loom, remove_misfits=bool(plan.removals)))
+        if problems:
+            self.show_blocked(title, problems)
+            return False
+        self.refresh_warnings()
+        return True
+
+    def ask_resize(self) -> None:
+        dialog = ResizeDialog(self.document.draft, self)
+        if self.run_dialog(dialog):
+            self.resize_draft(*dialog.values())
+
+    def resize_draft(self, ends: int, picks: int) -> bool:
+        doc = self.document
+        d = doc.draft
+        if (ends, picks) == (d.num_ends, d.num_picks):
+            return True
+        plan = plan_resize(d, num_ends=ends, num_picks=picks)
+        if plan.removals and not self.confirm_removal(self.tr("Resize Draft"), list(plan.removals)):
+            return False
+        problems = doc.execute(ResizeDraft(num_ends=ends, num_picks=picks))
+        if problems:
+            self.statusBar().showMessage(problems[0].message, 6000)
+            return False
+        self.refresh_warnings()
+        return True
 
     def _refresh_all(self) -> None:
         doc = self.document
@@ -686,6 +818,9 @@ class Section(QFrame):
         col.addWidget(self.body)
         self.header.toggled.connect(self.body.setVisible)
 
+    def set_title(self, title: str) -> None:
+        self.header.setText(title)
+
 
 class Sidebar(QScrollArea):
     """Right-hand panels. Stage 6 shows the draft and its loom; later stages add more."""
@@ -724,9 +859,23 @@ class Sidebar(QScrollArea):
         g.addRow(_caption(self.tr("Shafts")), self.loom_shafts)
         g.addRow(_caption(self.tr("Treadles")), self.loom_treadles)
         g.addRow(_caption(self.tr("Shed")), self.loom_shed)
+        buttons = QHBoxLayout()
+        self.change_loom_button = QPushButton(self.tr("Change..."))
+        self.edit_loom_button = QPushButton(self.tr("Edit..."))
+        self.change_loom_button.clicked.connect(window.ask_change_loom)
+        self.edit_loom_button.clicked.connect(window.ask_edit_loom)
+        buttons.addWidget(self.change_loom_button)
+        buttons.addWidget(self.edit_loom_button)
+        g.addRow(buttons)
+
+        self.warnings_section = Section(self.tr("Warnings"), inner)
+        self.warnings = WarningsPanel(window.app.theme)
+        self.warnings.chosen.connect(window.reveal_violation)
+        self.warnings_section.form.addRow(self.warnings)
 
         col.addWidget(self.draft_section)
         col.addWidget(self.loom_section)
+        col.addWidget(self.warnings_section)
         col.addStretch(1)
         self.setWidget(inner)
 
@@ -745,6 +894,16 @@ class Sidebar(QScrollArea):
         self.loom_shed.setText(
             self.tr("Rising") if loom.shed_type is ShedType.RISING else self.tr("Sinking")
         )
+
+    def set_warnings(self, violations: list[Violation]) -> None:
+        self.warnings.set_violations(violations)
+        warnings, notes = self.warnings.counts()
+        title = self.tr("Warnings")
+        if warnings:
+            title = self.tr("Warnings ({0})").format(warnings)
+        elif notes:
+            title = self.tr("Notes ({0})").format(notes)
+        self.warnings_section.set_title(title)
 
     def _title_edited(self) -> None:
         doc = self.window_.document

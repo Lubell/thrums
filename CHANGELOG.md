@@ -2,6 +2,18 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 7: Loom setup and live constraints
+
+- New Draft (Ctrl+N): pick a loom in the preset browser (filter by maker, type, and shafts; details with source, upgrade options, and notes) or set up a custom loom; ends, picks, and title. The last chosen loom is remembered.
+- Loom editor (Draft > Edit Loom, Ctrl+Shift+L): type, control, shed, shafts, treadles, treadles per pick, dobby bars, weaving width. "Save to My Looms" stores the loom as a user preset (`$XDG_CONFIG_HOME/thrums/looms/`), so it appears in the browser.
+- Change Loom (Ctrl+L) and Resize Draft (Ctrl+R): before anything is removed, a summary lists exactly what goes (ends, picks, shaft and treadle marks) and asks to go ahead; removal and change are one undo step. Drafts that cannot fit the new loom (too many distinct lifts for its treadles, too many treadles per pick) are refused with the picks involved, and nothing changes.
+- Warnings panel in the sidebar: warnings first, then notes, with a triangle or circle icon; clicking one scrolls to it on the canvas and outlines it.
+- Canvas highlights for soft warnings: a faint ochre wash with fine hatching plus a marker by the row or column number. View > Show Warnings (Ctrl+Shift+W) turns them off. Unthreaded ends and undrafted picks are not marked, so new drafts stay clean. Warnings refresh shortly after editing stops, so edits stay fast.
+- Refused edits keep the stage 6 flash and status-bar reason.
+- Core: `convert.plan_loom_change`, `plan_resize`, `trim_to_loom`, `change_loom_removing`; `ChangeLoom(remove_misfits=True)`. The "too many tie-ups" message now names the picks; "never interlace" agrees in number.
+- Spin boxes are typed or stepped with the keyboard and wheel (the clipped arrow buttons are gone).
+- Tests: plans and their exact wording, one-step undo of loom changes, highlights on new and partly drafted drafts, My Looms saving (schema-valid, accent-folded file names), highlight hatching and markers in rendered pixels, and pytest-qt tests for New Draft, the browser filters, the loom editor, Change Loom, Resize, warnings, and the three stage 7 acceptance checks. No snapshot images changed.
+
 ## Stage 6: GUI shell and canvas
 
 - `thrums gui [FILE...]`: one window per draft with the editing canvas, a tool rail (draw, erase), a sidebar (draft and loom), menus, and a status bar ("End 12, Pick 30", loom, size, zoom).

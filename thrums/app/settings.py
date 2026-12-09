@@ -39,6 +39,8 @@ class Settings:
     strong_every: int = 4
     sidebar: bool = True
     recent: list[str] = field(default_factory=list)
+    show_warnings: bool = True  # soft-warning highlights on the canvas
+    last_loom: str | None = None  # preset id last chosen in the New Draft dialog
 
     def add_recent(self, path: Path) -> None:
         text = str(path)
@@ -66,6 +68,8 @@ def to_dict(s: Settings) -> dict[str, Any]:
         "strong_every": s.strong_every,
         "sidebar": s.sidebar,
         "recent": list(s.recent),
+        "show_warnings": s.show_warnings,
+        "last_loom": s.last_loom,
     }
 
 
@@ -101,6 +105,8 @@ def from_dict(data: object) -> tuple[Settings, list[str]]:
         "recent", lambda v: isinstance(v, list) and all(isinstance(p, str) for p in v), []
     )
     s.recent = list(recent)[:MAX_RECENT]
+    s.show_warnings = take("show_warnings", is_bool, s.show_warnings)
+    s.last_loom = take("last_loom", lambda v: v is None or isinstance(v, str), s.last_loom)
     s.convention = _convention(data.get("convention"), warnings)
     return s, warnings
 

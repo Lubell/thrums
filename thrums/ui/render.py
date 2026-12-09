@@ -6,6 +6,7 @@ images come from ``render_image``. Geometry comes from ``ui/layout.py``.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from dataclasses import dataclass
 from enum import Enum
@@ -23,14 +24,16 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPen,
+    QPolygonF,
 )
 
+from thrums.app.highlights import Highlight
 from thrums.convention import DEFAULT, Convention
 from thrums.core.drawdown import compute_drawdown
-from thrums.core.model import BoolGrid, ControlMode, Draft
+from thrums.core.model import BoolGrid, ControlMode, Draft, Quadrant
 from thrums.textview import describe_loom
 from thrums.ui.assets import ensure_app, font, paper_grain_pixmap, qcolor
-from thrums.ui.layout import MARGIN, Area, Block, Layout, compute_layout
+from thrums.ui.layout import MARGIN, QUADRANT_AREAS, Area, Block, Layout, compute_layout
 from thrums.ui.theme import LIGHT, Theme, mix, relative_luminance
 
 
@@ -590,3 +593,163 @@ def _image_from_argb(pixels: NDArray[np.uint32]) -> QImage:
     h, w = data.shape
     image = QImage(data.data, w, h, w * 4, QImage.Format.Format_ARGB32_Premultiplied)
     return image.copy()  # detach from the NumPy buffer
+
+
+# ---------------------------------------------------------------- soft-warning highlights
+
+# The number band beside each quadrant axis: (quadrant, data axis) -> band.
+# Axis 0 is the data grid's rows, axis 1 its columns (see ``validate.Location``).
+_NUMBER_BAND: dict[tuple[Quadrant, int], Area] = {
+    (Quadrant.DRAWDOWN, 0): Area.PICK_NUMBERS,
+    (Quadrant.DRAWDOWN, 1): Area.END_NUMBERS,
+    (Quadrant.TREADLING, 0): Area.PICK_NUMBERS,
+    (Quadrant.TREADLING, 1): Area.RIGHT_NUMBERS,
+    (Quadrant.LIFTPLAN, 0): Area.PICK_NUMBERS,
+    (Quadrant.LIFTPLAN, 1): Area.RIGHT_NUMBERS,
+    (Quadrant.THREADING, 0): Area.END_NUMBERS,
+    (Quadrant.THREADING, 1): Area.SHAFT_NUMBERS,
+    (Quadrant.TIEUP, 0): Area.RIGHT_NUMBERS,
+    (Quadrant.TIEUP, 1): Area.SHAFT_NUMBERS,
+}
+MARKER_DEPTH = 0.3  # warning marker size, as a fraction of a cell
+MARKER_WIDTH = 0.56
+
+
+def _runs(indices: tuple[int, ...]) -> list[tuple[int, int]]:
+    """Sorted indices as inclusive (first, last) runs."""
+    out: list[tuple[int, int]] = []
+    for i in sorted(set(indices)):
+        if out and i == out[-1][1] + 1:
+            out[-1] = (out[-1][0], i)
+        else:
+            out.append((i, i))
+    return out
+
+
+@dataclass(frozen=True)
+class HighlightShapes:
+    """Where highlights go, in logical pixels: washed rectangles and number markers."""
+
+    rects: tuple[QRectF, ...]
+    markers: tuple[QPolygonF, ...]
+
+    def bounds(self) -> list[QRectF]:
+        """Rectangles covering everything (for repainting)."""
+        return [*self.rects, *(m.boundingRect() for m in self.markers)]
+
+
+def highlight_shapes(
+    highlights: list[Highlight],
+    options: RenderOptions,
+    layout: Layout,
+    *,
+    origin: QPointF | None = None,
+    dpr: float = 1.0,
+) -> HighlightShapes:
+    painter = _Geometry(options, layout, origin or QPointF(0, 0), dpr)
+    rects: list[QRectF] = []
+    markers: list[QPolygonF] = []
+    for h in highlights:
+        area = QUADRANT_AREAS[h.quadrant]
+        if area not in layout:
+            continue
+        block = layout[area]
+        nrows, ncols = (block.cols, block.rows) if block.transposed else (block.rows, block.cols)
+        # Drop indices the layout no longer has (highlights may lag behind a resize).
+        h = dataclasses.replace(
+            h,
+            rows=tuple(r for r in h.rows if 0 <= r < nrows),
+            cols=tuple(c for c in h.cols if 0 <= c < ncols),
+        )
+        if not h.rows and not h.cols:
+            continue
+        if h.rows and h.cols:
+            rects += [painter.cell_rect(block, r, c) for r in h.rows for c in h.cols]
+            continue
+        axis = 0 if h.rows else 1
+        for first, last in _runs(h.rows or h.cols):
+            if axis == 0:
+                a = painter.cell_rect(block, first, 0)
+                b = painter.cell_rect(block, last, ncols - 1)
+            else:
+                a = painter.cell_rect(block, 0, first)
+                b = painter.cell_rect(block, nrows - 1, last)
+            rects.append(a.united(b))
+        band = _NUMBER_BAND.get((h.quadrant, axis))
+        if band is not None and band in layout:
+            for i in h.rows or h.cols:
+                markers.append(painter.marker(layout[band], i, painter.block_rect(block)))
+    return HighlightShapes(tuple(rects), tuple(markers))
+
+
+def paint_highlights(
+    painter: QPainter,
+    highlights: list[Highlight],
+    theme: Theme,
+    options: RenderOptions,
+    *,
+    origin: QPointF | None = None,
+    dpr: float = 1.0,
+    layout: Layout,
+) -> None:
+    """Soft warnings: a faint ``warn`` wash with fine hatching over the affected cells,
+    and a small marker by their numbers, so color is never the only signal."""
+    if not highlights:
+        return
+    c = theme.colors
+    shapes = highlight_shapes(highlights, options, layout, origin=origin, dpr=dpr)
+    clip = painter.clipBoundingRect() if painter.hasClipping() else None
+    painter.save()
+    wash = qcolor(c.warn, theme.warn_alpha)
+    hatch = QBrush(qcolor(c.warn, min(1.0, theme.warn_alpha * 2.2)), Qt.BrushStyle.BDiagPattern)
+    for r in shapes.rects:
+        if clip is not None and not clip.intersects(r):
+            continue
+        painter.fillRect(r, wash)
+        painter.fillRect(r, hatch)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setPen(QPen(qcolor(c.ink_soft), 1.0))
+    painter.setBrush(qcolor(c.warn))
+    for m in shapes.markers:
+        if clip is None or clip.intersects(m.boundingRect()):
+            painter.drawPolygon(m)
+    painter.restore()
+
+
+class _Geometry(_Painter):
+    """Cell geometry without a QPainter (for highlights and hit areas)."""
+
+    def __init__(self, options: RenderOptions, layout: Layout, origin: QPointF, dpr: float):
+        self.opt = options
+        self.layout = layout
+        self.origin = origin
+        self.dpr = dpr
+        self.cell = options.cell
+        self.clip = None
+
+    def marker(self, band: Block, i: int, target: QRectF) -> QPolygonF:
+        """A small triangle in number cell ``i`` of ``band``, on the side facing ``target``
+        and pointing at it."""
+        r = self.cell_rect(band, i, 0)
+        s = self.cell
+        depth, half = MARKER_DEPTH * s, MARKER_WIDTH * s / 2
+        cx, cy = r.center().x(), r.center().y()
+        if target.left() >= r.right():  # grid to the right
+            x = r.right()
+            return QPolygonF(
+                [QPointF(x, cy), QPointF(x - depth, cy - half), QPointF(x - depth, cy + half)]
+            )
+        if target.right() <= r.left():  # grid to the left
+            x = r.left()
+            return QPolygonF(
+                [QPointF(x, cy), QPointF(x + depth, cy - half), QPointF(x + depth, cy + half)]
+            )
+        if target.top() >= r.bottom():  # grid below
+            y = r.bottom()
+            return QPolygonF(
+                [QPointF(cx, y), QPointF(cx - half, y - depth), QPointF(cx + half, y - depth)]
+            )
+        y = r.top()  # grid above
+        return QPolygonF(
+            [QPointF(cx, y), QPointF(cx - half, y + depth), QPointF(cx + half, y + depth)]
+        )

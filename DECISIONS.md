@@ -223,3 +223,19 @@ Affects: SPEC sections 8, 10, 11, 14; stages 7, 8, 10, 11.
 ## 2026-12-09: Real-draft validation done
 
 - Five published drawdowns (Estes, 1958, copyright expired; University of Arizona archive) were recreated and compared cell by cell. All match; no bugs found, so no fixtures were added (SPEC 14.3). Method, sources and transcriptions are in `docs/REAL-DRAFTS.md`.
+
+## 2026-12-09: Stage 7 design answers
+
+- **Changing to a smaller loom:** marks on shafts and treadles the new loom lacks are listed exactly, then removed once the user confirms; the removal and the loom change are one undo step. Structural misfits (more distinct lifts than the new loom has treadles, or more treadles per pick than it allows) block the change and list the picks involved; Thrums does not guess how to fix them.
+- **Loom editor:** edits change the current draft's loom. "Save to My Looms" also stores the loom as a user preset in `$XDG_CONFIG_HOME/thrums/looms/`, so it appears in the preset browser and the New Draft dialog.
+- **New Draft dialog:** loom (preset browser filtered by maker, type and shafts, or a custom loom through the editor), ends and picks (default 24 by 24), optional title. The last chosen preset is remembered in settings.
+- **Soft warning highlights:** affected rows and columns get a faint `warn` wash plus fine diagonal hatching, and a small marker by the row or column number, so color is never the only signal. Clicking a warning in the panel scrolls to it and flashes the cells. View > Show Warnings turns the highlights off.
+
+## 2026-12-09: Stage 7 implementation choices
+
+- Highlights skip informational notes (unused shaft or treadle, custom loom type), whole-draft issues, unthreaded ends, and picks that select nothing; ends are only marked once some pick is drafted. The panel still lists everything. Without this, every new draft would be fully hatched.
+- Warnings are recomputed 150 ms after edits stop rather than on every cell, keeping the edit-and-repaint budget.
+- Resize Draft changes ends and picks only. Shafts and treadles are changed through the loom (editor or Change Loom), so the loom profile always describes the loom.
+- In the loom editor, control mode and shed follow the loom type (SPEC 6.1); only a Custom loom chooses them freely. Changing anything but the name detaches the loom from its preset (`preset_id` cleared).
+- My Looms files are named from the loom name with accents folded (`my-looms/my-glimakra`); saving over an existing name asks first.
+- Spin boxes have no arrow buttons (typed, or stepped with arrow keys and the wheel); the stylesheet could not draw them cleanly.
