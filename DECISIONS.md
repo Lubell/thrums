@@ -184,3 +184,10 @@ Affects: Stages 6 to 8.
 - Ink drawdown: faint rules run across the ink cells as well, so the grid reads as lying behind the cloth. They are the ink color moved 16% (fine) and 26% (strong) toward the paper (`Theme.ink_rule_mix`), composited so paper cells keep their own rules unchanged.
 - The filled-cell notation applies to the liftplan as well as the tie-up.
 - In the European layout, shaft 1 is the threading row next to the drawdown.
+
+## 2026-12-09: Draw cloth mode (planned; stage not yet chosen)
+
+Decision: Thrums will offer a "draw cloth" mode in which the user draws the drawdown and Thrums derives the threading, tie-up, and treadling (or liftplan). The fewest shafts is the number of distinct warp columns and the treadle count is the number of distinct lifts (one treadle per pick at first). Shafts and treadles are numbered in order of first appearance so the result stays stable while drawing. If the drawing needs more shafts or treadles than the loom has, Thrums says how many it needs.
+- A draft started in draw cloth mode keeps the drawing as the source of truth: edits to the threading, tie-up, or treadling do not override it.
+- The user can switch to the thread editor, which turns drawing mode off; from then on the drawdown is computed from the threading as usual. Undo reverses the switch like any other edit.
+- Image import (turning a picture into a drawing, reduced to what a given loom can weave) is a later idea, not planned for v1.
