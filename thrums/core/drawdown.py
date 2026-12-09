@@ -47,6 +47,26 @@ def compute_drawdown(draft: Draft) -> BoolGrid:
     return _bool_matmul(lifted_shafts(draft), draft.threading.T)
 
 
+def drawdown_columns(draft: Draft, ends: IndexArray) -> BoolGrid:
+    """Columns ``ends`` of the drawdown: (num_picks, len(ends)).
+
+    Equal to ``compute_drawdown(draft)[:, ends]``, but only those ends are computed,
+    so a view can refresh after a threading edit without redoing the whole cloth.
+    """
+    return _bool_matmul(lifted_shafts(draft), draft.threading[ends].T)
+
+
+def drawdown_rows(draft: Draft, picks: IndexArray) -> BoolGrid:
+    """Rows ``picks`` of the drawdown: (len(picks), num_ends)."""
+    if draft.control_mode is ControlMode.LIFTPLAN:
+        selected = draft.liftplan[picks]
+    else:
+        selected = _bool_matmul(draft.treadling[picks], draft.tieup)
+    if draft.loom.shed_type is ShedType.SINKING:
+        selected = ~selected
+    return _bool_matmul(selected, draft.threading.T)
+
+
 def color_drawdown(draft: Draft, dd: BoolGrid) -> IndexArray:
     """Palette index of the visible thread in each cell: (num_picks, num_ends)."""
     result: IndexArray = np.where(dd, draft.warp_colors[None, :], draft.weft_colors[:, None])

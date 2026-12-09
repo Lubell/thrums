@@ -1,0 +1,293 @@
+"""The running GUI: windows, settings, theme, recovery, and error handling.
+
+``run(paths)`` is what ``thrums gui`` calls.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import logging
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import QObject
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
+
+from thrums.app import recovery
+from thrums.app import settings as settings_mod
+from thrums.app.document import Document
+from thrums.app.logs import setup_logging
+from thrums.app.settings import Settings
+from thrums.convention import Convention
+from thrums.core.loom import LoomProfile, LoomType, load_presets
+from thrums.core.model import ControlMode, Draft, ShedType
+from thrums.io import format_for_path
+from thrums.io.base import DraftFormatError
+from thrums.paths import user_looms_dir
+from thrums.resources import DESKTOP_DIR, LOOM_PRESETS_DIR
+from thrums.ui.assets import load_fonts
+from thrums.ui.crash import CrashHandler
+from thrums.ui.main_window import MainWindow
+from thrums.ui.render import DrawdownMode, RenderOptions
+from thrums.ui.style import apply_theme
+from thrums.ui.theme import THEMES, Theme
+
+log = logging.getLogger(__name__)
+
+DEFAULT_LOOM_ID = "generic/jack-4s-6t"
+DEFAULT_ENDS = 24
+DEFAULT_PICKS = 24
+APP_ID = "thrums"
+
+
+def default_draft() -> Draft:
+    """An empty 24 by 24 draft on the generic 4-shaft jack loom.
+
+    Stage 7 replaces this with the new-draft dialog and loom choice.
+    """
+    library = load_presets(LOOM_PRESETS_DIR, user_looms_dir())
+    preset = library.get(DEFAULT_LOOM_ID)
+    if preset is not None:
+        loom = preset.profile
+    else:
+        loom = LoomProfile(
+            "Jack loom, 4 shafts, 6 treadles",
+            LoomType.FLOOR_JACK,
+            4,
+            6,
+            ControlMode.TREADLE,
+            ShedType.RISING,
+        )
+    return Draft.new(loom, DEFAULT_ENDS, DEFAULT_PICKS)
+
+
+class ThrumsApp(QObject):
+    def __init__(self, qapp: QApplication, settings: Settings | None = None) -> None:
+        super().__init__()
+        self.qapp = qapp
+        self.settings = settings if settings is not None else settings_mod.load()
+        self.windows: list[MainWindow] = []
+        self.crash = CrashHandler(self.write_all_recovery, self.quit_after_crash, self._active)
+        load_fonts()
+        apply_theme(qapp, self.theme)
+        icon_path = DESKTOP_DIR / "thrums.svg"
+        if icon_path.is_file():
+            qapp.setWindowIcon(QIcon(str(icon_path)))
+
+    # ------------------------------------------------------------ settings
+
+    @property
+    def theme(self) -> Theme:
+        return THEMES.get(self.settings.theme, THEMES["light"])
+
+    def render_options(self) -> RenderOptions:
+        s = self.settings
+        return RenderOptions(
+            convention=s.convention,
+            cell=float(s.cell),
+            strong_every=s.strong_every,
+            drawdown=DrawdownMode(s.drawdown),
+            grain=s.grain,
+        )
+
+    def save_settings(self) -> None:
+        try:
+            settings_mod.save(self.settings)
+        except OSError as exc:
+            log.warning("could not save settings: %s", exc)
+
+    def _update_views(self) -> None:
+        options = self.render_options()
+        for w in self.windows:
+            w.canvas.set_options(options)
+            w._sync_view_actions()
+        self.save_settings()
+
+    def set_theme(self, name: str) -> None:
+        self.settings.theme = name if name in THEMES else "light"
+        apply_theme(self.qapp, self.theme)
+        for w in self.windows:
+            w.apply_theme(self.theme)
+        self.save_settings()
+
+    def set_convention(self, convention: Convention) -> None:
+        self.settings.convention = convention
+        self._update_views()
+
+    def set_drawdown(self, mode: DrawdownMode) -> None:
+        self.settings.drawdown = mode.value
+        self._update_views()
+
+    def toggle_grain(self) -> None:
+        self.settings.grain = not self.settings.grain
+        self._update_views()
+
+    def toggle_sidebar(self) -> None:
+        self.settings.sidebar = not self.settings.sidebar
+        for w in self.windows:
+            w.sidebar.setVisible(self.settings.sidebar)
+        self._update_views()
+
+    def add_recent(self, path: Path) -> None:
+        self.settings.add_recent(path.resolve())
+        self.save_settings()
+
+    def clear_recent(self) -> None:
+        self.settings = dataclasses.replace(self.settings, recent=[])
+        self.save_settings()
+
+    # ------------------------------------------------------------ windows
+
+    def _active(self) -> QWidget | None:
+        active = self.qapp.activeWindow()
+        return active if active is not None else (self.windows[-1] if self.windows else None)
+
+    def new_window(self, document: Document, recovery_id: str | None = None) -> MainWindow:
+        window = MainWindow(self, document, recovery_id)
+        self.windows.append(window)
+        window.show()
+        return window
+
+    def new_draft(self) -> MainWindow:
+        return self.new_window(Document(default_draft()))
+
+    def window_closed(self, window: MainWindow) -> None:
+        if window in self.windows:
+            self.windows.remove(window)
+
+    def open_path(self, path: Path, from_window: MainWindow | None = None) -> MainWindow | None:
+        """Open a draft file; a clear message (never a traceback) if it cannot be read."""
+        path = Path(path)
+        for w in self.windows:
+            if w.document.path is not None and _same_file(w.document.path, path):
+                w.raise_()
+                w.activateWindow()
+                return w
+        try:
+            draft = format_for_path(path).load(path)
+        except (DraftFormatError, OSError) as exc:
+            log.warning("could not open %s: %s", path, exc)
+            parent = from_window or self._active()
+            QMessageBox.warning(
+                parent,
+                self.tr("Could Not Open"),
+                str(exc)
+                if isinstance(exc, DraftFormatError)
+                else self.tr("Thrums could not open {0}: {1}").format(path, exc.strerror or exc),
+            )
+            return None
+        document = Document(draft, path)
+        if from_window is not None and from_window.is_pristine:
+            window = from_window
+            window.close_without_prompt()
+            window = self.new_window(document)
+        else:
+            window = self.new_window(document)
+        self.add_recent(path)
+        return window
+
+    def quit(self) -> None:
+        for w in list(self.windows):
+            if not w.close():
+                return  # the user chose Cancel
+        self.qapp.quit()
+
+    # ------------------------------------------------------------ recovery and errors
+
+    def write_all_recovery(self) -> list[str]:
+        saved = []
+        for w in self.windows:
+            if w.document.dirty:
+                w._changes_since_autosave = True
+                path = w.autosave()
+                if path is not None:
+                    saved.append(str(path))
+        return saved
+
+    def quit_after_crash(self) -> None:
+        for w in list(self.windows):
+            w.close_without_prompt()
+        self.qapp.exit(1)
+
+    def offer_recovery(self) -> list[MainWindow]:
+        """At startup: offer drafts left by a session that ended without saving."""
+        entries = recovery.pending()
+        if not entries:
+            return []
+        choice = self.ask_recovery(entries)
+        if choice == "discard":
+            for e in entries:
+                recovery.remove(e.id)
+            return []
+        if choice != "restore":
+            return []
+        opened = []
+        for e in entries:
+            try:
+                draft = recovery.load(e)
+            except (DraftFormatError, OSError) as exc:
+                log.warning("could not restore %s: %s", e.draft_path, exc)
+                QMessageBox.warning(
+                    None,
+                    self.tr("Could Not Restore"),
+                    self.tr("The recovered copy of {0} could not be read: {1}").format(
+                        e.display_name, exc
+                    ),
+                )
+                continue
+            recovery.claim(e)
+            document = Document(draft, e.original)
+            document.mark_unsaved()
+            opened.append(self.new_window(document, recovery_id=e.id))
+        return opened
+
+    def ask_recovery(self, entries: list[recovery.RecoveryEntry]) -> str:
+        """'restore', 'discard', or 'keep'. Replaced in tests."""
+        box = QMessageBox()
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(self.tr("Recover Unsaved Work"))
+        names = "\n".join(f"  {e.display_name}" for e in entries)
+        box.setText(self.tr("Thrums closed without saving these drafts:\n{0}").format(names))
+        box.setInformativeText(self.tr("Restore them now, discard them, or keep them for later?"))
+        restore = box.addButton(self.tr("Restore"), QMessageBox.ButtonRole.AcceptRole)
+        discard = box.addButton(self.tr("Discard"), QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(self.tr("Keep for Later"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(restore)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is restore:
+            return "restore"
+        if clicked is discard:
+            return "discard"
+        return "keep"
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    try:
+        return a.resolve() == b.resolve()
+    except OSError:
+        return False
+
+
+def run(paths: list[Path]) -> int:
+    """Start the GUI with ``paths`` open. Returns the exit status."""
+    log_file = setup_logging()
+    log.info("starting Thrums; log at %s", log_file)
+    qapp = QApplication.instance()
+    if not isinstance(qapp, QApplication):
+        qapp = QApplication(sys.argv[:1])
+    qapp.setApplicationName("Thrums")
+    qapp.setOrganizationName("Thrums")
+    qapp.setDesktopFileName(APP_ID)
+    app = ThrumsApp(qapp)
+    app.crash.install()
+    try:
+        app.offer_recovery()
+        for path in paths:
+            app.open_path(path)
+        if not app.windows:
+            app.new_draft()
+        return qapp.exec()
+    finally:
+        app.crash.uninstall()

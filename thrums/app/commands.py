@@ -60,6 +60,44 @@ EDITABLE = {
 }
 
 
+@dataclass(frozen=True)
+class Touched:
+    """Which ends and picks of the drawdown a grid edit can change (0-based).
+
+    Lets the document refresh only those parts of its cached drawdown, and the
+    canvas repaint only those parts of the screen.
+    """
+
+    ends: frozenset[int] = frozenset()
+    picks: frozenset[int] = frozenset()
+
+    def __or__(self, other: Touched) -> Touched:
+        return Touched(self.ends | other.ends, self.picks | other.picks)
+
+
+def touched_by(cmd: Command, draft: Draft) -> Touched | None:
+    """What ``cmd`` touched, or None if it does not say (treat as everything in its regions)."""
+    method = getattr(cmd, "touched", None)
+    if method is None:
+        return None
+    result: Touched | None = method(draft)
+    return result
+
+
+def _touched_cells(draft: Draft, quadrant: Quadrant, cells: Sequence[tuple[int, int]]) -> Touched:
+    rows = frozenset(int(r) for r, _ in cells)
+    if quadrant is Quadrant.THREADING:
+        return Touched(ends=rows)
+    if quadrant in (Quadrant.TREADLING, Quadrant.LIFTPLAN):
+        return Touched(picks=rows)
+    # Tie-up (treadle, shaft): every pick that uses one of those treadles.
+    treadles = sorted(rows)
+    if not treadles or draft.num_picks == 0:
+        return Touched()
+    used = draft.treadling[:, treadles].any(axis=1)
+    return Touched(picks=frozenset(int(p) for p in np.flatnonzero(used)))
+
+
 class CommandRejectedError(Exception):
     """Raised by ``apply`` when a command cannot run. The draft is unchanged."""
 
@@ -144,6 +182,9 @@ class SetCell:
         assert self._old is not None, "revert before apply"
         grid_of(draft, self.quadrant)[self.row, self.col] = self._old
 
+    def touched(self, draft: Draft) -> Touched:
+        return _touched_cells(draft, self.quadrant, [(self.row, self.col)])
+
     def merge(self, other: Command) -> bool:
         return False
 
@@ -180,6 +221,9 @@ class PaintCells:
         for (r, c), old in self._old.items():
             grid[r, c] = old
 
+    def touched(self, draft: Draft) -> Touched:
+        return _touched_cells(draft, self.quadrant, list(self._old) or list(self.cells))
+
     def merge(self, other: Command) -> bool:
         if not (
             isinstance(other, PaintCells)
@@ -197,35 +241,60 @@ class PaintCells:
 
 @dataclass
 class SetThreadingShaft:
-    """Thread ``end`` on ``shaft`` only (None: leave the end empty)."""
+    """Thread ``end`` on ``shaft`` only (None: leave the end empty).
+
+    Commands with the same ``stroke`` id (one mouse drag across the threading)
+    merge into a single undo step.
+    """
 
     end: int
     shaft: int | None
+    stroke: int | None = None
     label: str = "Set threading"
-    _old: BoolGrid | None = field(default=None, init=False, repr=False)
+    _steps: list[tuple[int, int | None]] = field(default_factory=list, init=False, repr=False)
+    _old: dict[int, BoolGrid] = field(default_factory=dict, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self._steps = [(self.end, self.shaft)]
 
     @property
     def regions(self) -> frozenset[Region]:
         return _cell_regions(Quadrant.THREADING)
 
     def apply(self, draft: Draft) -> None:
-        if not 0 <= self.end < draft.num_ends:
-            raise CommandRejectedError(f"end {self.end + 1} does not exist")
-        if self.shaft is not None and not 0 <= self.shaft < draft.num_shafts:
-            raise CommandRejectedError(
-                f"shaft {self.shaft + 1} does not exist; the loom has {draft.num_shafts} shafts"
-            )
-        self._old = draft.threading[self.end].copy()
-        draft.threading[self.end] = False
-        if self.shaft is not None:
-            draft.threading[self.end, self.shaft] = True
+        for end, shaft in self._steps:
+            if not 0 <= end < draft.num_ends:
+                raise CommandRejectedError(f"end {end + 1} does not exist")
+            if shaft is not None and not 0 <= shaft < draft.num_shafts:
+                raise CommandRejectedError(
+                    f"shaft {shaft + 1} does not exist; the loom has {draft.num_shafts} shafts"
+                )
+        self._old = {}
+        for end, shaft in self._steps:
+            self._old.setdefault(end, draft.threading[end].copy())
+            draft.threading[end] = False
+            if shaft is not None:
+                draft.threading[end, shaft] = True
 
     def revert(self, draft: Draft) -> None:
-        assert self._old is not None, "revert before apply"
-        draft.threading[self.end] = self._old
+        assert self._old, "revert before apply"
+        for end, row in self._old.items():
+            draft.threading[end] = row
+
+    def touched(self, draft: Draft) -> Touched:
+        return Touched(ends=frozenset(end for end, _ in self._steps))
 
     def merge(self, other: Command) -> bool:
-        return False
+        if not (
+            isinstance(other, SetThreadingShaft)
+            and self.stroke is not None
+            and other.stroke == self.stroke
+        ):
+            return False
+        for end, row in other._old.items():
+            self._old.setdefault(end, row)  # keep the row from before the stroke
+        self._steps.extend(other._steps)
+        return True
 
 
 # ---------------------------------------------------------------- colors and palette

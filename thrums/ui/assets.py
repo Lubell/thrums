@@ -5,8 +5,17 @@ from __future__ import annotations
 from functools import cache
 
 from PySide6.QtCore import QByteArray, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QImage, QPainter
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontDatabase,
+    QGuiApplication,
+    QImage,
+    QPainter,
+    QPixmap,
+)
 from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import QApplication
 
 from thrums.resources import FONTS_DIR, ICONS_DIR, TEXTURES_DIR
 from thrums.ui.theme import Fonts
@@ -15,12 +24,15 @@ _app: QGuiApplication | None = None
 
 
 def ensure_app() -> QGuiApplication:
-    """The running Qt application, or a headless one for offscreen rendering."""
+    """The running Qt application, or a headless one for offscreen rendering.
+
+    A full QApplication, so widgets can be created later in the same process.
+    """
     global _app
     existing = QGuiApplication.instance()
     if isinstance(existing, QGuiApplication):
         return existing
-    _app = QGuiApplication(["thrums", "-platform", "offscreen"])
+    _app = QApplication(["thrums", "-platform", "offscreen"])
     return _app
 
 
@@ -91,6 +103,27 @@ def paper_grain() -> QImage:
     if image.isNull():
         raise RuntimeError("could not load the paper texture")
     return image
+
+
+@cache
+def paper_grain_pixmap() -> QPixmap:
+    """The paper texture as a pixmap, converted once (the canvas paints it often)."""
+    return QPixmap.fromImage(paper_grain())
+
+
+@cache
+def paper_tile(paper: str, opacity: float) -> QPixmap:
+    """Paper with the grain already blended in (SoftLight at ``opacity``), as an
+    opaque tile. Copying it is much cheaper than blending on every repaint."""
+    grain = paper_grain()
+    tile = QImage(grain.size(), QImage.Format.Format_ARGB32_Premultiplied)
+    tile.fill(qcolor(paper))
+    painter = QPainter(tile)
+    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SoftLight)
+    painter.setOpacity(opacity)
+    painter.drawImage(0, 0, grain)
+    painter.end()
+    return QPixmap.fromImage(tile)
 
 
 def qcolor(hex_value: str, alpha: float = 1.0) -> QColor:

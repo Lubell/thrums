@@ -1,0 +1,132 @@
+"""The application look: Fusion as a neutral base, a palette and one QSS
+stylesheet generated from the theme tokens (SPEC section 10).
+
+No colors are written here; every value comes from ``theme.py``.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtGui import QFont, QPalette
+from PySide6.QtWidgets import QApplication
+
+from thrums.ui.assets import font, load_fonts, qcolor
+from thrums.ui.theme import Theme, mix
+
+UI_FONT_PX = 14
+RADIUS = 7  # panels and buttons (SPEC: 6 to 8 px)
+
+
+def palette(theme: Theme) -> QPalette:
+    c = theme.colors
+    pal = QPalette()
+    roles = {
+        QPalette.ColorRole.Window: c.paper_shade,
+        QPalette.ColorRole.WindowText: c.ink,
+        QPalette.ColorRole.Base: c.paper,
+        QPalette.ColorRole.AlternateBase: c.paper_shade,
+        QPalette.ColorRole.Text: c.ink,
+        QPalette.ColorRole.PlaceholderText: c.ink_soft,
+        QPalette.ColorRole.Button: c.paper_shade,
+        QPalette.ColorRole.ButtonText: c.ink,
+        QPalette.ColorRole.BrightText: c.paper,
+        QPalette.ColorRole.Highlight: c.accent,
+        QPalette.ColorRole.HighlightedText: c.paper,
+        QPalette.ColorRole.ToolTipBase: c.paper,
+        QPalette.ColorRole.ToolTipText: c.ink,
+        QPalette.ColorRole.Link: c.accent,
+        QPalette.ColorRole.Mid: c.rule_strong,
+        QPalette.ColorRole.Midlight: c.rule_fine,
+        QPalette.ColorRole.Dark: c.rule_strong,
+        QPalette.ColorRole.Light: c.paper,
+        QPalette.ColorRole.Shadow: c.rule_strong,
+    }
+    for role, value in roles.items():
+        pal.setColor(role, qcolor(value))
+    for role in (
+        QPalette.ColorRole.WindowText,
+        QPalette.ColorRole.Text,
+        QPalette.ColorRole.ButtonText,
+    ):
+        pal.setColor(QPalette.ColorGroup.Disabled, role, qcolor(c.ink_soft))
+    return pal
+
+
+def stylesheet(theme: Theme) -> str:
+    c = theme.colors
+    hover = mix(c.paper_shade, c.accent_warm, 0.14)
+    pressed = mix(c.paper_shade, c.accent, 0.18)
+    checked = mix(c.paper_shade, c.accent, 0.16)
+    menu_sel = mix(c.paper, c.accent, 0.16)
+    f = theme.fonts
+    return f"""
+QWidget {{ font-family: "{f.ui}"; font-size: {UI_FONT_PX}px; color: {c.ink}; }}
+QMainWindow, QDialog {{ background: {c.paper_shade}; }}
+QToolTip {{ background: {c.paper}; color: {c.ink}; border: 1px solid {c.rule_strong};
+    border-radius: 5px; padding: 4px 8px; }}
+
+QMenuBar {{ background: {c.paper_shade}; padding: 2px 6px; }}
+QMenuBar::item {{ padding: 5px 10px; border-radius: 5px; background: transparent; }}
+QMenuBar::item:selected {{ background: {hover}; }}
+QMenu {{ background: {c.paper}; border: 1px solid {c.rule_fine}; border-radius: 8px;
+    padding: 6px; }}
+QMenu::item {{ padding: 6px 28px 6px 22px; border-radius: 5px; }}
+QMenu::item:selected {{ background: {menu_sel}; color: {c.ink}; }}
+QMenu::item:disabled {{ color: {c.ink_soft}; }}
+QMenu::separator {{ height: 1px; background: {c.rule_fine}; margin: 5px 8px; }}
+
+QStatusBar {{ background: {c.paper_shade}; color: {c.ink_soft}; }}
+QStatusBar QLabel {{ color: {c.ink_soft}; padding: 0 10px; }}
+
+#ToolRail {{ background: {c.paper_shade}; }}
+#ToolRail QToolButton {{ border: none; border-radius: {RADIUS + 3}px; margin: 3px 6px;
+    padding: 8px; background: transparent; }}
+#ToolRail QToolButton:hover {{ background: {hover}; }}
+#ToolRail QToolButton:pressed {{ background: {pressed}; }}
+#ToolRail QToolButton:checked {{ background: {checked}; }}
+
+#Sidebar, #Sidebar > QWidget > QWidget {{ background: {c.paper_shade}; }}
+#Section {{ background: {c.paper}; border-radius: {RADIUS + 1}px; }}
+#SectionHeader, #SectionHeader:checked, #SectionHeader:pressed {{ border: none;
+    background: transparent; text-align: left;
+    font-family: "{f.heading}"; font-size: 17px; font-weight: 600; padding: 10px 14px 6px; }}
+#SectionHeader:hover {{ color: {c.accent}; background: transparent; }}
+#SectionBody QLabel {{ color: {c.ink}; }}
+#SectionBody QLabel[role="caption"] {{ color: {c.ink_soft}; }}
+
+QLineEdit, QPlainTextEdit, QSpinBox, QComboBox {{ background: {c.paper};
+    border: 1px solid {c.rule_strong}; border-radius: 5px; padding: 4px 6px;
+    selection-background-color: {c.accent}; selection-color: {c.paper}; }}
+QLineEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QComboBox:focus {{
+    border: 1px solid {c.accent}; }}
+QComboBox QAbstractItemView {{ background: {c.paper}; border: 1px solid {c.rule_fine};
+    selection-background-color: {menu_sel}; selection-color: {c.ink}; }}
+
+QPushButton {{ background: {c.paper}; border: 1px solid {c.rule_strong};
+    border-radius: {RADIUS}px; padding: 6px 16px; }}
+QPushButton:hover {{ background: {hover}; }}
+QPushButton:pressed {{ background: {pressed}; }}
+QPushButton:default {{ border: 1px solid {c.accent}; }}
+QPushButton:focus {{ border: 1px solid {c.accent}; }}
+
+QScrollBar:vertical {{ background: transparent; width: 12px; margin: 2px; }}
+QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 2px; }}
+QScrollBar::handle {{ background: {c.rule_strong}; border-radius: 4px; min-height: 28px;
+    min-width: 28px; }}
+QScrollBar::handle:hover {{ background: {c.ink_soft}; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+QAbstractScrollArea {{ border: none; }}
+
+QMessageBox QLabel {{ color: {c.ink}; }}
+"""
+
+
+def apply_theme(app: QApplication, theme: Theme) -> None:
+    """Fusion style, palette, font, and stylesheet for the whole application."""
+    load_fonts()
+    app.setStyle("Fusion")
+    app.setPalette(palette(theme))
+    base = font(theme.fonts.ui, UI_FONT_PX)
+    base.setHintingPreference(QFont.HintingPreference.PreferDefaultHinting)
+    app.setFont(base)
+    app.setStyleSheet(stylesheet(theme))

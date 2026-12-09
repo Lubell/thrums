@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Thrums
+GenericName=Weaving Draft Editor
+Comment=Design handweaving drafts for your loom
+Exec=thrums gui %F
+TryExec=thrums
+Icon=thrums
+Terminal=false
+Categories=Graphics;Art;
+Keywords=weaving;loom;draft;threading;treadling;drawdown;
+MimeType=application/x-thrums;
+StartupNotify=true
+StartupWMClass=thrums

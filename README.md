@@ -11,6 +11,14 @@ uv sync
 scripts/check.sh
 uv run thrums --help
 uv run thrums render DRAFT.thrums -o draft.png --theme dark
+uv run thrums gui [DRAFT.thrums]
+```
+
+To open `.thrums` files from your file manager, install Thrums as a tool and add the launcher:
+
+```
+uv tool install .
+scripts/install-desktop.sh
 ```
 
 License: GPL-3.0-or-later (see `LICENSE`).

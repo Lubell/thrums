@@ -1,0 +1,762 @@
+"""The main window: canvas, tool rail, sidebar, menus, status bar (SPEC section 10).
+
+One window per draft. Saving, closing, and autosave follow SPEC 14.2: atomic
+saves with a backup, a prompt before losing changes, and a recovery copy of
+unsaved work every 60 seconds.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from functools import partial
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import QCoreApplication, QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QIcon, QKeySequence, QPixmap
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QFileDialog,
+    QFormLayout,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from thrums.app import recovery
+from thrums.app.commands import EditMeta, Region
+from thrums.app.document import Document
+from thrums.convention import AMERICAN, EUROPEAN, Convention, ConventionName
+from thrums.core.model import ControlMode, ShedType
+from thrums.io import format_for_path
+from thrums.io.base import DraftFormatError, SaveRefusedError
+from thrums.io.native import EXTENSION
+from thrums.textview import describe_loom
+from thrums.ui.assets import icon_image
+from thrums.ui.canvas import DraftCanvas, Tool
+from thrums.ui.overlay import ShortcutsOverlay, canvas_keys, key_text
+from thrums.ui.render import DrawdownMode
+from thrums.ui.theme import Theme
+
+if TYPE_CHECKING:
+    from thrums.ui.application import ThrumsApp
+
+log = logging.getLogger(__name__)
+
+
+def command_label(label: str) -> str:
+    """A command's label as shown in the Edit menu (translatable)."""
+    return QCoreApplication.translate("Command", label)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, app: ThrumsApp, document: Document, recovery_id: str | None = None) -> None:
+        super().__init__()
+        self.app = app
+        self.document = document
+        self.recovery_id = recovery_id or recovery.new_id()
+        self._changes_since_autosave = recovery_id is not None
+        self._closing_without_prompt = False
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.resize(1280, 820)
+
+        self.canvas = DraftCanvas(document, app.theme, app.render_options(), self)
+        self.canvas.set_zoom(app.settings.cell)
+        self.canvas.hover_changed.connect(self._on_hover)
+        self.canvas.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
+        self.canvas.zoom_changed.connect(self._on_zoom)
+
+        self.actions_by_name: dict[str, QAction] = {}
+        self._build_menus()
+        self.rail = self._build_rail()
+        self.sidebar = Sidebar(self)
+        central = QWidget(self)
+        row = QHBoxLayout(central)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        row.addWidget(self.rail)
+        row.addWidget(self.canvas, 1)
+        row.addWidget(self.sidebar)
+        self.setCentralWidget(central)
+        self.sidebar.setVisible(app.settings.sidebar)
+
+        self.position_label = QLabel()
+        self.loom_label = QLabel()
+        self.size_label = QLabel()
+        self.zoom_label = QLabel()
+        self.statusBar().addWidget(self.position_label, 1)
+        for label in (self.loom_label, self.size_label, self.zoom_label):
+            self.statusBar().addPermanentWidget(label)
+        self.statusBar().setSizeGripEnabled(False)
+
+        self.overlay = ShortcutsOverlay(self, app.theme)
+        self._on_zoom(int(self.canvas.cell))
+
+        self._unsubscribe = document.on_changed(self._on_document_changed)
+        self.autosave_timer = QTimer(self)
+        self.autosave_timer.setInterval(recovery.AUTOSAVE_INTERVAL_S * 1000)
+        self.autosave_timer.timeout.connect(self.autosave)
+        self.autosave_timer.start()
+
+        self.apply_theme(app.theme)
+        self._refresh_all()
+        self.canvas.setFocus()
+
+    # ------------------------------------------------------------ building
+
+    def _action(
+        self,
+        name: str,
+        text: str,
+        slot: Callable[[], object],
+        shortcut: QKeySequence | QKeySequence.StandardKey | str | None = None,
+        *,
+        menu: QMenu | None = None,
+        checkable: bool = False,
+        extra: list[QKeySequence | str] | None = None,
+    ) -> QAction:
+        action = QAction(text, self)
+        if shortcut is not None:
+            keys = [QKeySequence(shortcut)] + [QKeySequence(k) for k in extra or []]
+            action.setShortcuts(keys)
+        action.setCheckable(checkable)
+        action.triggered.connect(lambda _checked=False: slot())
+        if menu is not None:
+            menu.addAction(action)
+        self.addAction(action)  # shortcuts work even when the menu bar is hidden
+        self.actions_by_name[name] = action
+        return action
+
+    def _build_menus(self) -> None:
+        bar = self.menuBar()
+        file = bar.addMenu(self.tr("&File"))
+        self._action(
+            "new",
+            self.tr("&New Draft"),
+            self.app.new_draft,
+            QKeySequence.StandardKey.New,
+            menu=file,
+        )
+        self._action(
+            "open", self.tr("&Open..."), self.open_dialog, QKeySequence.StandardKey.Open, menu=file
+        )
+        self.recent_menu = file.addMenu(self.tr("Open &Recent"))
+        self.recent_menu.aboutToShow.connect(self._fill_recent)
+        file.addSeparator()
+        self._action("save", self.tr("&Save"), self.save, QKeySequence.StandardKey.Save, menu=file)
+        self._action("save_as", self.tr("Save &As..."), self.save_as, "Ctrl+Shift+S", menu=file)
+        file.addSeparator()
+        self._action(
+            "close", self.tr("&Close Window"), self.close, QKeySequence.StandardKey.Close, menu=file
+        )
+        self._action(
+            "quit", self.tr("&Quit"), self.app.quit, QKeySequence.StandardKey.Quit, menu=file
+        )
+
+        edit = bar.addMenu(self.tr("&Edit"))
+        self._action(
+            "undo", self.tr("&Undo"), self.document.undo, QKeySequence.StandardKey.Undo, menu=edit
+        )
+        self._action(
+            "redo",
+            self.tr("&Redo"),
+            self.document.redo,
+            "Ctrl+Shift+Z",
+            menu=edit,
+            extra=["Ctrl+Y"],
+        )
+
+        tools = bar.addMenu(self.tr("&Tools"))
+        group = QActionGroup(self)
+        for name, text, key, tool in (
+            ("tool_draw", self.tr("&Draw"), "D", Tool.DRAW),
+            ("tool_erase", self.tr("&Erase"), "E", Tool.ERASE),
+        ):
+            action = self._action(
+                name, text, partial(self.set_tool, tool), key, menu=tools, checkable=True
+            )
+            group.addAction(action)
+        self.actions_by_name["tool_draw"].setChecked(True)
+
+        view = bar.addMenu(self.tr("&View"))
+        self._action(
+            "zoom_in",
+            self.tr("Zoom &In"),
+            self.canvas.zoom_in,
+            QKeySequence.StandardKey.ZoomIn,
+            menu=view,
+            extra=["Ctrl+="],
+        )
+        self._action(
+            "zoom_out",
+            self.tr("Zoom &Out"),
+            self.canvas.zoom_out,
+            QKeySequence.StandardKey.ZoomOut,
+            menu=view,
+        )
+        self._action(
+            "zoom_reset",
+            self.tr("&Actual Size"),
+            lambda: self.canvas.set_zoom(16, animate=True),
+            "Ctrl+0",
+            menu=view,
+        )
+        self._action(
+            "zoom_fit",
+            self.tr("&Fit Draft in Window"),
+            self.canvas.zoom_to_fit,
+            "Ctrl+9",
+            menu=view,
+        )
+        view.addSeparator()
+
+        layout_menu = view.addMenu(self.tr("Drafting &Layout"))
+        presets = QActionGroup(self)
+        for name, text, conv in (
+            ("layout_american", self.tr("&American"), AMERICAN),
+            ("layout_european", self.tr("&European"), EUROPEAN),
+        ):
+            action = self._action(
+                name,
+                text,
+                partial(self.app.set_convention, conv),
+                menu=layout_menu,
+                checkable=True,
+            )
+            presets.addAction(action)
+        custom = self._action(
+            "layout_custom", self.tr("Custom"), lambda: None, menu=layout_menu, checkable=True
+        )
+        custom.setEnabled(False)
+        presets.addAction(custom)
+        layout_menu.addSeparator()
+        for name, text in (
+            ("threading_below", self.tr("Threading &Below the Drawdown")),
+            ("end1_left", self.tr("End 1 on the &Left")),
+            ("picks_bottom_up", self.tr("Treadling Read &Bottom Up")),
+            ("filled_sinks", self.tr("Filled Cell Means the Shaft &Sinks")),
+        ):
+            self._action(
+                name, text, partial(self._toggle_layout, name), menu=layout_menu, checkable=True
+            )
+
+        drawdown_menu = view.addMenu(self.tr("&Drawdown"))
+        modes = QActionGroup(self)
+        for name, text, mode in (
+            ("drawdown_ink", self.tr("&Ink"), DrawdownMode.INK),
+            ("drawdown_color", self.tr("&Color"), DrawdownMode.COLOR),
+        ):
+            action = self._action(
+                name,
+                text,
+                partial(self.app.set_drawdown, mode),
+                menu=drawdown_menu,
+                checkable=True,
+            )
+            modes.addAction(action)
+        self.actions_by_name["drawdown_color"].setShortcut(QKeySequence("Ctrl+K"))
+
+        theme_menu = view.addMenu(self.tr("&Theme"))
+        themes = QActionGroup(self)
+        for name, text, key in (
+            ("theme_light", self.tr("&Light"), "light"),
+            ("theme_dark", self.tr("&Evening"), "dark"),
+        ):
+            action = self._action(
+                name, text, partial(self.app.set_theme, key), menu=theme_menu, checkable=True
+            )
+            themes.addAction(action)
+        self._action(
+            "grain", self.tr("Paper &Texture"), self.app.toggle_grain, menu=view, checkable=True
+        )
+        self._action(
+            "sidebar",
+            self.tr("&Sidebar"),
+            self.app.toggle_sidebar,
+            "Ctrl+B",
+            menu=view,
+            checkable=True,
+        )
+
+        help_menu = bar.addMenu(self.tr("&Help"))
+        self._action(
+            "shortcuts",
+            self.tr("&Keyboard Shortcuts"),
+            self.show_shortcuts,
+            "?",
+            menu=help_menu,
+            extra=["F1"],
+        )
+        self._action("about", self.tr("&About Thrums"), self.show_about, menu=help_menu)
+
+    def _build_rail(self) -> QWidget:
+        rail = QWidget(self)
+        rail.setObjectName("ToolRail")
+        rail.setFixedWidth(64)
+        col = QVBoxLayout(rail)
+        col.setContentsMargins(0, 12, 0, 12)
+        col.setSpacing(2)
+        self.tool_buttons: dict[Tool, QToolButton] = {}
+        group = QButtonGroup(rail)
+        group.setExclusive(True)
+        for tool, icon, tip in (
+            (Tool.DRAW, "pencil-simple", self.tr("Draw (D)")),
+            (Tool.ERASE, "eraser", self.tr("Erase (E)")),
+        ):
+            button = QToolButton(rail)
+            button.setCheckable(True)
+            button.setToolTip(tip)
+            button.setAccessibleName(tip)
+            button.setIconSize(QSize(26, 26))
+            button.setProperty("icon_name", icon)
+            button.clicked.connect(partial(_call, partial(self.set_tool, tool)))
+            group.addButton(button)
+            col.addWidget(button, 0, Qt.AlignmentFlag.AlignHCenter)
+            self.tool_buttons[tool] = button
+        self.tool_buttons[Tool.DRAW].setChecked(True)
+        col.addStretch(1)
+        for icon, tip, slot in (
+            ("arrow-counter-clockwise", self.tr("Undo"), self.document.undo),
+            ("arrow-clockwise", self.tr("Redo"), self.document.redo),
+            ("question", self.tr("Keyboard shortcuts (?)"), self.show_shortcuts),
+        ):
+            button = QToolButton(rail)
+            button.setToolTip(tip)
+            button.setAccessibleName(tip)
+            button.setIconSize(QSize(22, 22))
+            button.setProperty("icon_name", icon)
+            button.clicked.connect(partial(_call, slot))
+            col.addWidget(button, 0, Qt.AlignmentFlag.AlignHCenter)
+            if icon.startswith("arrow"):
+                self.tool_buttons_undo = [*getattr(self, "tool_buttons_undo", []), button]
+        return rail
+
+    # ------------------------------------------------------------ appearance
+
+    def apply_theme(self, theme: Theme) -> None:
+        self.canvas.set_theme(theme)
+        self.overlay.theme = theme
+        dpr = self.devicePixelRatioF()
+        for button in self.rail.findChildren(QToolButton):
+            name = button.property("icon_name")
+            size = button.iconSize().width()
+            icon = QIcon()
+            icon.addPixmap(
+                QPixmap.fromImage(icon_image(name, theme.colors.ink_soft, size, dpr)),
+                QIcon.Mode.Normal,
+                QIcon.State.Off,
+            )
+            icon.addPixmap(
+                QPixmap.fromImage(icon_image(name, theme.colors.accent, size, dpr)),
+                QIcon.Mode.Normal,
+                QIcon.State.On,
+            )
+            icon.addPixmap(
+                QPixmap.fromImage(icon_image(name, theme.colors.rule_strong, size, dpr)),
+                QIcon.Mode.Disabled,
+                QIcon.State.Off,
+            )
+            button.setIcon(icon)
+        self.sidebar.refresh()
+        self._sync_view_actions()
+
+    def _sync_view_actions(self) -> None:
+        s = self.app.settings
+        a = self.actions_by_name
+        conv = s.convention
+        a["layout_american"].setChecked(conv.name is ConventionName.AMERICAN)
+        a["layout_european"].setChecked(conv.name is ConventionName.EUROPEAN)
+        a["layout_custom"].setChecked(conv.name is ConventionName.CUSTOM)
+        a["threading_below"].setChecked(not conv.threading_above)
+        a["end1_left"].setChecked(not conv.end1_right)
+        a["picks_bottom_up"].setChecked(not conv.picks_top_down)
+        a["filled_sinks"].setChecked(conv.filled_means is ShedType.SINKING)
+        a["drawdown_ink"].setChecked(s.drawdown == DrawdownMode.INK.value)
+        a["drawdown_color"].setChecked(s.drawdown == DrawdownMode.COLOR.value)
+        a["theme_light"].setChecked(s.theme == "light")
+        a["theme_dark"].setChecked(s.theme == "dark")
+        a["grain"].setChecked(s.grain)
+        a["sidebar"].setChecked(s.sidebar)
+
+    def _toggle_layout(self, name: str) -> None:
+        c = self.app.settings.convention
+        checked = self.actions_by_name[name].isChecked()
+        changes: dict[str, Convention] = {
+            "threading_below": Convention(
+                not checked, c.end1_right, c.picks_top_down, c.filled_means
+            ),
+            "end1_left": Convention(
+                c.threading_above, not checked, c.picks_top_down, c.filled_means
+            ),
+            "picks_bottom_up": Convention(
+                c.threading_above, c.end1_right, not checked, c.filled_means
+            ),
+            "filled_sinks": Convention(
+                c.threading_above,
+                c.end1_right,
+                c.picks_top_down,
+                ShedType.SINKING if checked else ShedType.RISING,
+            ),
+        }
+        self.app.set_convention(changes[name])
+
+    def set_tool(self, tool: Tool) -> None:
+        self.canvas.tool = tool
+        self.tool_buttons[tool].setChecked(True)
+        self.actions_by_name[f"tool_{tool.value}"].setChecked(True)
+
+    # ------------------------------------------------------------ document state
+
+    def _on_document_changed(self, regions: frozenset[Region]) -> None:
+        self._changes_since_autosave = True
+        self._refresh_all()
+
+    def _refresh_all(self) -> None:
+        doc = self.document
+        name = doc.path.name if doc.path else (doc.draft.meta.title or self.tr("Untitled draft"))
+        self.setWindowTitle(self.tr("{0}[*] · Thrums").format(name))
+        self.setWindowModified(doc.dirty)
+        a = self.actions_by_name
+        a["undo"].setEnabled(doc.can_undo)
+        a["redo"].setEnabled(doc.can_redo)
+        a["undo"].setText(
+            self.tr("&Undo {0}").format(command_label(doc.undo_label))
+            if doc.undo_label
+            else self.tr("&Undo")
+        )
+        a["redo"].setText(
+            self.tr("&Redo {0}").format(command_label(doc.redo_label))
+            if doc.redo_label
+            else self.tr("&Redo")
+        )
+        for button in getattr(self, "tool_buttons_undo", []):
+            is_undo = button.property("icon_name") == "arrow-counter-clockwise"
+            button.setEnabled(doc.can_undo if is_undo else doc.can_redo)
+        d = doc.draft
+        self.loom_label.setText(describe_loom(d))
+        self.size_label.setText(self.tr("{0} ends, {1} picks").format(d.num_ends, d.num_picks))
+        if hasattr(self, "sidebar"):
+            self.sidebar.refresh()
+        if not doc.dirty:
+            recovery.remove(self.recovery_id)
+            self._changes_since_autosave = False
+
+    def _on_hover(self, text: str) -> None:
+        self.position_label.setText(text)
+
+    def _on_zoom(self, cell: int) -> None:
+        self.zoom_label.setText(self.tr("Zoom {0}%").format(round(cell * 100 / 16)))
+        if self.app.settings.cell != cell:
+            self.app.settings.cell = cell
+            self.app.save_settings()
+
+    @property
+    def is_pristine(self) -> bool:
+        """A new, untouched draft that opening a file may replace."""
+        doc = self.document
+        return doc.path is None and not doc.dirty and not doc.can_undo and not doc.can_redo
+
+    # ------------------------------------------------------------ files
+
+    def ask_open_path(self) -> Path | None:
+        start = str(Path(self.document.path).parent) if self.document.path else ""
+        path, _ = QFileDialog.getOpenFileName(
+            self, self.tr("Open Draft"), start, self.tr("Thrums drafts (*.thrums)")
+        )
+        return Path(path) if path else None
+
+    def ask_save_path(self) -> Path | None:
+        doc = self.document
+        if doc.path is not None:
+            suggestion = str(doc.path)
+        else:
+            stem = (doc.draft.meta.title or self.tr("Untitled draft")).strip() or "draft"
+            suggestion = stem + EXTENSION
+        path, _ = QFileDialog.getSaveFileName(
+            self, self.tr("Save Draft"), suggestion, self.tr("Thrums drafts (*.thrums)")
+        )
+        if not path:
+            return None
+        result = Path(path)
+        if result.suffix.lower() != EXTENSION:
+            result = result.with_name(result.name + EXTENSION)
+        return result
+
+    def open_dialog(self) -> None:
+        path = self.ask_open_path()
+        if path is not None:
+            self.app.open_path(path, self)
+
+    def save(self) -> bool:
+        if self.document.path is None:
+            return self.save_as()
+        return self._save_to(self.document.path)
+
+    def save_as(self) -> bool:
+        path = self.ask_save_path()
+        if path is None:
+            return False
+        return self._save_to(path)
+
+    def _save_to(self, path: Path) -> bool:
+        try:
+            fmt = format_for_path(path)
+            fmt.save(self.document.draft, path)
+        except SaveRefusedError as exc:
+            answer = QMessageBox.warning(
+                self,
+                self.tr("Save to a New File"),
+                str(exc),
+                QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel,
+            )
+            if answer == QMessageBox.StandardButton.Save:
+                return self.save_as()
+            return False
+        except (DraftFormatError, OSError) as exc:
+            log.warning("could not save %s: %s", path, exc)
+            self.show_error(
+                self.tr("Could Not Save"),
+                self.tr("Thrums could not save {0}: {1}").format(path, _reason(exc)),
+            )
+            return False
+        self.document.mark_saved(path)
+        self.app.add_recent(path)
+        self.statusBar().showMessage(self.tr("Saved {0}").format(path.name), 4000)
+        return True
+
+    def _fill_recent(self) -> None:
+        menu = self.recent_menu
+        menu.clear()
+        recent = self.app.settings.recent
+        if not recent:
+            empty = menu.addAction(self.tr("No Recent Drafts"))
+            empty.setEnabled(False)
+            return
+        for text in recent:
+            path = Path(text)
+            action = menu.addAction(path.name)
+            action.setToolTip(text)
+            action.triggered.connect(partial(_call, partial(self.app.open_path, path, self)))
+        menu.addSeparator()
+        menu.addAction(self.tr("Clear Recent Drafts")).triggered.connect(self.app.clear_recent)
+
+    def show_error(self, title: str, text: str) -> None:
+        QMessageBox.warning(self, title, text)
+
+    # ------------------------------------------------------------ autosave and closing
+
+    def autosave(self) -> Path | None:
+        """Write a recovery copy if there are changes since the last one."""
+        if not self.document.dirty:
+            recovery.remove(self.recovery_id)
+            return None
+        if not self._changes_since_autosave:
+            return None
+        try:
+            path = recovery.write(self.recovery_id, self.document.draft, self.document.path)
+        except OSError as exc:
+            log.warning("autosave failed: %s", exc)
+            return None
+        self._changes_since_autosave = False
+        return path
+
+    def ask_unsaved(self) -> QMessageBox.StandardButton:
+        name = self.document.path.name if self.document.path else self.tr("this draft")
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(self.tr("Unsaved Changes"))
+        box.setText(self.tr("Save the changes to {0} before closing?").format(name))
+        box.setInformativeText(self.tr("If you don't save, your changes will be lost."))
+        box.setStandardButtons(
+            QMessageBox.StandardButton.Save
+            | QMessageBox.StandardButton.Discard
+            | QMessageBox.StandardButton.Cancel
+        )
+        box.setDefaultButton(QMessageBox.StandardButton.Save)
+        return QMessageBox.StandardButton(box.exec())
+
+    def close_without_prompt(self) -> None:
+        """Close after a crash: no questions, and the recovery copy stays."""
+        self._closing_without_prompt = True
+        self.close()
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 (Qt API)
+        if not self._closing_without_prompt and self.document.dirty:
+            answer = self.ask_unsaved()
+            if answer == QMessageBox.StandardButton.Cancel or (
+                answer == QMessageBox.StandardButton.Save and not self.save()
+            ):
+                event.ignore()
+                return
+        if not self._closing_without_prompt:
+            recovery.remove(self.recovery_id)
+        self.autosave_timer.stop()
+        self._unsubscribe()
+        self.canvas.detach()
+        self.app.window_closed(self)
+        event.accept()
+
+    # ------------------------------------------------------------ help
+
+    def shortcut_entries(self) -> list[tuple[str, list[tuple[str, str]]]]:
+        """Every action with a shortcut, grouped by menu, then the canvas keys."""
+        sections: list[tuple[str, list[tuple[str, str]]]] = []
+        for menu_action in self.menuBar().actions():
+            menu = menu_action.menu()
+            if not isinstance(menu, QMenu):
+                continue
+            rows = []
+            for action in _menu_actions(menu):
+                if action.shortcuts():
+                    keys = " or ".join(key_text(k) for k in action.shortcuts())
+                    rows.append((keys, action.text().replace("&", "").rstrip(".")))
+            if rows:
+                sections.append((menu.title().replace("&", ""), rows))
+        sections.append((self.tr("Canvas"), canvas_keys()))
+        return sections
+
+    def show_shortcuts(self) -> None:
+        self.overlay.open(self.shortcut_entries())
+
+    def show_about(self) -> None:
+        from thrums import __version__
+
+        QMessageBox.about(
+            self,
+            self.tr("About Thrums"),
+            self.tr(
+                "Thrums {0}\n\nA desktop editor for handweaving drafts.\n"
+                "Licensed under the GNU GPL, version 3 or later.\n"
+                "Fonts: IBM Plex and Fraunces (SIL Open Font License). Icons: Phosphor (MIT)."
+            ).format(__version__),
+        )
+
+
+def _call(slot: Callable[[], object], *_args: object) -> None:
+    slot()
+
+
+def _menu_actions(menu: QMenu) -> list[QAction]:
+    out: list[QAction] = []
+    for action in menu.actions():
+        sub = action.menu()
+        if isinstance(sub, QMenu):
+            out.extend(_menu_actions(sub))
+        elif not action.isSeparator():
+            out.append(action)
+    return out
+
+
+def _reason(exc: BaseException) -> str:
+    if isinstance(exc, OSError) and exc.strerror:
+        return exc.strerror.lower() if exc.strerror[:1].isupper() else exc.strerror
+    return str(exc)
+
+
+class Section(QFrame):
+    """A collapsible sidebar section with a serif heading."""
+
+    def __init__(self, title: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("Section")
+        col = QVBoxLayout(self)
+        col.setContentsMargins(0, 0, 0, 10)
+        col.setSpacing(0)
+        self.header = QPushButton(title, self)
+        self.header.setObjectName("SectionHeader")
+        self.header.setCheckable(True)
+        self.header.setChecked(True)
+        self.header.setFlat(True)
+        self.header.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.body = QWidget(self)
+        self.body.setObjectName("SectionBody")
+        self.form = QFormLayout(self.body)
+        self.form.setContentsMargins(14, 2, 14, 2)
+        self.form.setHorizontalSpacing(12)
+        self.form.setVerticalSpacing(8)
+        col.addWidget(self.header)
+        col.addWidget(self.body)
+        self.header.toggled.connect(self.body.setVisible)
+
+
+class Sidebar(QScrollArea):
+    """Right-hand panels. Stage 6 shows the draft and its loom; later stages add more."""
+
+    def __init__(self, window: MainWindow) -> None:
+        super().__init__(window)
+        self.window_ = window
+        self.setObjectName("Sidebar")
+        self.setWidgetResizable(True)
+        self.setFixedWidth(290)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        inner = QWidget()
+        col = QVBoxLayout(inner)
+        col.setContentsMargins(10, 12, 14, 12)
+        col.setSpacing(12)
+
+        self.draft_section = Section(self.tr("Draft"), inner)
+        self.title_edit = QLineEdit()
+        self.title_edit.setPlaceholderText(self.tr("Untitled draft"))
+        self.title_edit.editingFinished.connect(self._title_edited)
+        self.size_value = QLabel()
+        self.mode_value = QLabel()
+        f = self.draft_section.form
+        f.addRow(_caption(self.tr("Title")), self.title_edit)
+        f.addRow(_caption(self.tr("Size")), self.size_value)
+        f.addRow(_caption(self.tr("Control")), self.mode_value)
+
+        self.loom_section = Section(self.tr("Loom"), inner)
+        self.loom_name = QLabel()
+        self.loom_name.setWordWrap(True)
+        self.loom_shafts = QLabel()
+        self.loom_treadles = QLabel()
+        self.loom_shed = QLabel()
+        g = self.loom_section.form
+        g.addRow(_caption(self.tr("Loom")), self.loom_name)
+        g.addRow(_caption(self.tr("Shafts")), self.loom_shafts)
+        g.addRow(_caption(self.tr("Treadles")), self.loom_treadles)
+        g.addRow(_caption(self.tr("Shed")), self.loom_shed)
+
+        col.addWidget(self.draft_section)
+        col.addWidget(self.loom_section)
+        col.addStretch(1)
+        self.setWidget(inner)
+
+    def refresh(self) -> None:
+        d = self.window_.document.draft
+        if not self.title_edit.hasFocus():
+            self.title_edit.setText(d.meta.title)
+        self.size_value.setText(self.tr("{0} ends, {1} picks").format(d.num_ends, d.num_picks))
+        self.mode_value.setText(
+            self.tr("Treadling") if d.control_mode is ControlMode.TREADLE else self.tr("Liftplan")
+        )
+        loom = d.loom
+        self.loom_name.setText(loom.name or describe_loom(d))
+        self.loom_shafts.setText(str(loom.num_shafts))
+        self.loom_treadles.setText(str(loom.num_treadles) if loom.num_treadles else self.tr("None"))
+        self.loom_shed.setText(
+            self.tr("Rising") if loom.shed_type is ShedType.RISING else self.tr("Sinking")
+        )
+
+    def _title_edited(self) -> None:
+        doc = self.window_.document
+        text = self.title_edit.text().strip()
+        if text != doc.draft.meta.title:
+            doc.execute(EditMeta(title=text, label="Rename draft"))
+
+
+def _caption(text: str) -> QLabel:
+    label = QLabel(text)
+    label.setProperty("role", "caption")
+    return label

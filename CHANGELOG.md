@@ -2,6 +2,18 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 6: GUI shell and canvas
+
+- `thrums gui [FILE...]`: one window per draft with the editing canvas, a tool rail (draw, erase), a sidebar (draft and loom), menus, and a status bar ("End 12, Pick 30", loom, size, zoom).
+- `ui/canvas.py`: click and drag editing through commands (one undo step per drag), drafting conventions including the sinking-notation complement, refused edits flashed with the reason, smooth zoom around the pointer, panning, keyboard cell cursor (arrows, Tab, Space, Delete), incremental repaints.
+- `ui/style.py`: Fusion base, palette, and one stylesheet generated from the theme; light and evening themes switch live.
+- Files: open, save, save as, recent drafts; clear messages for damaged files and for files from a newer Thrums (Save As instead).
+- Safeguards: autosave every 60 s with recovery at startup, unsaved-changes prompt, crash handler with rotating logs in `$XDG_STATE_HOME/thrums/logs/`, settings file with per-value defaults, translatable UI strings, shortcuts overlay (? or F1).
+- Faster editing: incremental drawdown updates in `Document`, clip-limited rendering, pre-blended paper texture.
+- `thrums show --convention american|european`.
+- Desktop launcher, `.thrums` MIME type, app icon, `scripts/install-desktop.sh`.
+- Tests: pytest-qt tests for clicking, dragging, undo, save and open, closing, autosave and recovery, crash handling, shortcuts, settings; incremental repaint equals a full repaint; clipped rendering equals a full render; budgets for edit-and-repaint and open-to-first-paint on a 2000 x 2000 draft. No snapshot images changed.
+
 ## Stage 5: Theme and offscreen rendering
 
 - `ui/theme.py`: light and evening (dark) themes as data, with font families and WCAG contrast helpers.

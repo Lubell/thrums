@@ -299,3 +299,27 @@ def test_faint_rules_run_behind_ink_drawdown_cells(qapp: object, t: Theme) -> No
             checked_paper += 1
     assert checked_ink
     assert checked_paper
+
+
+@pytest.mark.parametrize(
+    "convention", CONVENTIONS[::3], ids=lambda c: repr(c)[10:].replace(" ", "")
+)
+@pytest.mark.parametrize("drawdown", list(DrawdownMode))
+def test_clipped_painting_matches_the_full_render(
+    qapp: object, convention: Convention, drawdown: DrawdownMode
+) -> None:
+    """Painting only a clip region gives exactly the pixels of a full render there."""
+    draft = striped(twill_sample(20, 18))
+    options = RenderOptions(cell=14, convention=convention, drawdown=drawdown, grain=False)
+    full = pixels(render_image(draft, LIGHT, options))
+    w, h = image_size(draft, options)
+    for clip in (QRect(37, 41, 90, 70), QRect(w - 80, h - 60, 80, 60), QRect(0, 0, 25, h)):
+        image = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(QColor(LIGHT.colors.paper))
+        painter = QPainter(image)
+        painter.setClipRect(clip)
+        paint_draft(painter, draft, LIGHT, options, drawdown=compute_drawdown(draft))
+        painter.end()
+        part = pixels(image)
+        x0, y0, x1, y1 = clip.left(), clip.top(), clip.right() + 1, clip.bottom() + 1
+        assert np.array_equal(part[y0:y1, x0:x1], full[y0:y1, x0:x1]), clip

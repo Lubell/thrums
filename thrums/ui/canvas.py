@@ -1,0 +1,688 @@
+"""DraftCanvas: the editable four-part grid (SPEC sections 3, 10, 14.3).
+
+Painting goes through ``render.paint_draft`` with the same layout the tests
+check, limited to the exposed region. Every edit is a command executed by the
+document, so undo, redo, and HARD-rule refusals work the same everywhere.
+
+Mouse: click or drag in the threading, tie-up, treadling, or liftplan to draw
+with the current tool; middle-drag or scroll to move around; Ctrl+wheel zooms
+around the pointer. Keyboard: arrows move a cell cursor, Tab moves to the next
+grid, Space applies the tool, Delete erases.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import math
+from enum import Enum
+
+from PySide6.QtCore import (
+    QEasingCurve,
+    QPoint,
+    QPointF,
+    QRect,
+    QRectF,
+    Qt,
+    QVariantAnimation,
+    Signal,
+)
+from PySide6.QtGui import (
+    QKeyEvent,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPen,
+    QRegion,
+    QResizeEvent,
+    QWheelEvent,
+)
+from PySide6.QtWidgets import QAbstractScrollArea, QWidget
+
+from thrums.app.commands import PaintCells, Region, SetThreadingShaft
+from thrums.app.document import Document
+from thrums.app.settings import MAX_CELL, MIN_CELL
+from thrums.core.model import Quadrant
+from thrums.ui.assets import paper_tile, qcolor
+from thrums.ui.layout import Area, Block, Layout
+from thrums.ui.render import RenderOptions, layout_for, paint_draft
+from thrums.ui.theme import LIGHT, Theme
+
+ZOOM_STEPS = (4, 5, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64)
+ZOOM_MS = 140
+FLASH_MS = 450
+
+EDITABLE_AREAS: dict[Area, Quadrant] = {
+    Area.THREADING: Quadrant.THREADING,
+    Area.TIEUP: Quadrant.TIEUP,
+    Area.TREADLING: Quadrant.TREADLING,
+    Area.LIFTPLAN: Quadrant.LIFTPLAN,
+}
+_REGION_AREAS: dict[Region, Area] = {
+    Region.THREADING: Area.THREADING,
+    Region.TIEUP: Area.TIEUP,
+    Region.TREADLING: Area.TREADLING,
+    Region.LIFTPLAN: Area.LIFTPLAN,
+    Region.WARP_COLORS: Area.WARP_COLORS,
+    Region.WEFT_COLORS: Area.WEFT_COLORS,
+}
+
+
+class Tool(Enum):
+    DRAW = "draw"
+    ERASE = "erase"
+
+
+Cell = tuple[Area, int, int]  # area and data (row, col)
+
+
+class DraftCanvas(QAbstractScrollArea):
+    hover_changed = Signal(str)  # "End 12, Pick 30", or "" off the grid
+    message = Signal(str)  # a short notice for the status bar (for example a refused edit)
+    zoom_changed = Signal(int)
+
+    def __init__(
+        self,
+        document: Document,
+        theme: Theme = LIGHT,
+        options: RenderOptions | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._theme = theme
+        base = options or RenderOptions()
+        self._options = dataclasses.replace(base, background=False, header=False)
+        self._layout: Layout = layout_for(document.draft, self._options)
+        self.tool = Tool.DRAW
+        self.animate_zoom = True
+        self.cursor_cell: Cell | None = None
+        self.hover_cell: Cell | None = None
+        self._stroke_id = 0
+        self._stroke: _Stroke | None = None
+        self._pan_from: QPoint | None = None
+        self._flash: tuple[Cell, float] | None = None  # cell and opacity
+        self._target_cell = float(self._options.cell)
+        self._zoom_anim = QVariantAnimation(self)
+        self._zoom_anim.setDuration(ZOOM_MS)
+        self._zoom_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._zoom_anim.valueChanged.connect(self._on_zoom_step)
+        self._zoom_anchor = QPointF()
+        self._flash_anim = QVariantAnimation(self)
+        self._flash_anim.setDuration(FLASH_MS)
+        self._flash_anim.setStartValue(1.0)
+        self._flash_anim.setEndValue(0.0)
+        self._flash_anim.valueChanged.connect(self._on_flash_step)
+
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.viewport().setMouseTracking(True)
+        self.viewport().setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+        self.horizontalScrollBar().setSingleStep(16)
+        self.verticalScrollBar().setSingleStep(16)
+        self.horizontalScrollBar().valueChanged.connect(lambda _: self.viewport().update())
+        self.verticalScrollBar().valueChanged.connect(lambda _: self.viewport().update())
+
+        self._document = document
+        self._unsubscribe = document.on_changed(self._on_document_changed)
+        self._update_scrollbars()
+
+    # ------------------------------------------------------------ public state
+
+    @property
+    def document(self) -> Document:
+        return self._document
+
+    def set_document(self, document: Document) -> None:
+        self._unsubscribe()
+        self._document = document
+        self._unsubscribe = document.on_changed(self._on_document_changed)
+        self.cursor_cell = self.hover_cell = None
+        self._relayout()
+
+    def detach(self) -> None:
+        """Stop listening to the document (before the canvas is thrown away)."""
+        self._unsubscribe()
+        self._unsubscribe = lambda: None
+
+    @property
+    def theme(self) -> Theme:
+        return self._theme
+
+    def set_theme(self, theme: Theme) -> None:
+        self._theme = theme
+        self.viewport().update()
+
+    @property
+    def options(self) -> RenderOptions:
+        return self._options
+
+    def set_options(self, options: RenderOptions) -> None:
+        """New display options (convention, drawdown mode, ...). The zoom is kept."""
+        self._options = dataclasses.replace(
+            options, cell=self._options.cell, background=False, header=False
+        )
+        self._relayout()
+
+    @property
+    def layout_cells(self) -> Layout:
+        return self._layout
+
+    @property
+    def cell(self) -> float:
+        return self._options.cell
+
+    # ------------------------------------------------------------ geometry
+
+    def origin(self) -> QPointF:
+        """Where the draft's top-left corner is, in viewport pixels (centered when it fits)."""
+        vw, vh = self.viewport().width(), self.viewport().height()
+        w, h = self._content_size()
+        x = (vw - w) // 2 if w < vw else -self.horizontalScrollBar().value()
+        y = (vh - h) // 2 if h < vh else -self.verticalScrollBar().value()
+        return QPointF(x, y)
+
+    def _content_size(self) -> tuple[int, int]:
+        return (
+            math.ceil(self._layout.width * self.cell),
+            math.ceil(self._layout.height * self.cell),
+        )
+
+    def cell_at(self, pos: QPointF | QPoint) -> Cell | None:
+        """The block and data cell under a viewport position."""
+        o = self.origin()
+        x = (pos.x() - o.x()) / self.cell
+        y = (pos.y() - o.y()) / self.cell
+        return self._layout.hit(x, y)
+
+    def cell_rect(self, cell: Cell) -> QRectF:
+        """A data cell's rectangle in viewport pixels."""
+        area, r, c = cell
+        block = self._layout[area]
+        dr, dc = block.to_display(r, c)
+        return self._display_rect(block, dr, dc)
+
+    def cell_center(self, cell: Cell) -> QPoint:
+        return self.cell_rect(cell).center().toPoint()
+
+    def _display_rect(self, block: Block, dr: int, dc: int, rows: int = 1, cols: int = 1) -> QRectF:
+        o, s = self.origin(), self.cell
+        return QRectF(
+            o.x() + round(block.x * s) + dc * s,
+            o.y() + round(block.y * s) + dr * s,
+            cols * s,
+            rows * s,
+        )
+
+    def block_rect(self, area: Area) -> QRectF:
+        block = self._layout[area]
+        return self._display_rect(block, 0, 0, block.rows, block.cols)
+
+    def _relayout(self) -> None:
+        self._layout = layout_for(self._document.draft, self._options)
+        for attr in ("cursor_cell", "hover_cell"):
+            cell = getattr(self, attr)
+            if cell is not None and not self._valid(cell):
+                setattr(self, attr, None)
+        self._update_scrollbars()
+        self.viewport().update()
+
+    def _valid(self, cell: Cell) -> bool:
+        area, r, c = cell
+        if area not in self._layout:
+            return False
+        block = self._layout[area]
+        rows, cols = (block.cols, block.rows) if block.transposed else (block.rows, block.cols)
+        return 0 <= r < rows and 0 <= c < cols
+
+    def _update_scrollbars(self) -> None:
+        w, h = self._content_size()
+        vw, vh = self.viewport().width(), self.viewport().height()
+        for bar, content, view in (
+            (self.horizontalScrollBar(), w, vw),
+            (self.verticalScrollBar(), h, vh),
+        ):
+            bar.setRange(0, max(0, content - view))
+            bar.setPageStep(max(1, view))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt API)
+        super().resizeEvent(event)
+        self._update_scrollbars()
+
+    # ------------------------------------------------------------ zoom
+
+    def set_zoom(
+        self, cell: float, anchor: QPointF | None = None, *, animate: bool = False
+    ) -> None:
+        """Set the cell size in logical pixels, keeping the point under ``anchor`` still."""
+        target = float(min(MAX_CELL, max(MIN_CELL, round(cell))))
+        anchor = anchor if anchor is not None else QPointF(self.viewport().rect().center())
+        self._zoom_anchor = anchor
+        self._target_cell = target
+        if animate and self.animate_zoom and target != self.cell:
+            self._zoom_anim.stop()
+            self._zoom_anim.setStartValue(float(self.cell))
+            self._zoom_anim.setEndValue(target)
+            self._zoom_anim.start()
+        else:
+            self._zoom_anim.stop()
+            self._apply_zoom(target, anchor)
+
+    def _on_zoom_step(self, value: object) -> None:
+        if isinstance(value, float):
+            self._apply_zoom(value, self._zoom_anchor)
+
+    def _apply_zoom(self, cell: float, anchor: QPointF) -> None:
+        old_o, old_cell = self.origin(), self.cell
+        # The draft point (in cells) under the anchor stays under it.
+        px = (anchor.x() - old_o.x()) / old_cell
+        py = (anchor.y() - old_o.y()) / old_cell
+        self._options = dataclasses.replace(self._options, cell=cell)
+        self._update_scrollbars()
+        self.horizontalScrollBar().setValue(round(px * cell - anchor.x()))
+        self.verticalScrollBar().setValue(round(py * cell - anchor.y()))
+        self.viewport().update()
+        if cell == self._target_cell:
+            self.zoom_changed.emit(int(cell))
+
+    def zoom_in(self, anchor: QPointF | None = None) -> None:
+        bigger = [z for z in ZOOM_STEPS if z > self._target_cell]
+        if bigger:
+            self.set_zoom(bigger[0], anchor, animate=True)
+
+    def zoom_out(self, anchor: QPointF | None = None) -> None:
+        smaller = [z for z in ZOOM_STEPS if z < self._target_cell]
+        if smaller:
+            self.set_zoom(smaller[-1], anchor, animate=True)
+
+    def zoom_to_fit(self) -> None:
+        vw, vh = self.viewport().width(), self.viewport().height()
+        fit = min(vw / max(self._layout.width, 1), vh / max(self._layout.height, 1))
+        self.set_zoom(math.floor(fit), animate=True)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            steps = event.angleDelta().y()
+            if steps > 0:
+                self.zoom_in(event.position())
+            elif steps < 0:
+                self.zoom_out(event.position())
+            event.accept()
+            return
+        super().wheelEvent(event)
+
+    # ------------------------------------------------------------ painting
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        painter = QPainter(self.viewport())
+        try:
+            region = event.region()
+            rects = [region.boundingRect()] if region.rectCount() > 8 else _rects(region)
+            for rect in rects:
+                painter.save()
+                painter.setClipRect(rect)
+                self._paint_rect(painter, rect)
+                painter.restore()
+        finally:
+            painter.end()
+
+    def _paint_rect(self, painter: QPainter, rect: QRect) -> None:
+        c = self._theme.colors
+        o = self.origin()
+        if self._options.grain and self._theme.grain_opacity > 0:
+            tile = paper_tile(c.paper, self._theme.grain_opacity)
+            painter.drawTiledPixmap(QRectF(rect), tile, QPointF(rect.topLeft()) - o)
+        else:
+            painter.fillRect(rect, qcolor(c.paper))
+        paint_draft(
+            painter,
+            self._document.draft,
+            self._theme,
+            self._options,
+            origin=o,
+            dpr=self.devicePixelRatioF(),
+            layout=self._layout,
+            drawdown=self._document.drawdown(),
+        )
+        self._paint_overlay(painter)
+
+    def _paint_overlay(self, painter: QPainter) -> None:
+        c = self._theme.colors
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        if self._flash is not None:
+            cell, opacity = self._flash
+            if self._valid(cell):
+                painter.fillRect(self.cell_rect(cell), qcolor(c.error, 0.55 * opacity))
+        if self.hover_cell is not None and self.hover_cell[0] in EDITABLE_AREAS:
+            pen = QPen(qcolor(c.accent_warm), 1.5)
+            painter.setPen(pen)
+            r = self.cell_rect(self.hover_cell).adjusted(0.75, 0.75, -0.75, -0.75)
+            painter.drawRoundedRect(r, 2.5, 2.5)
+        if self.cursor_cell is not None and self._valid(self.cursor_cell) and self.hasFocus():
+            pen = QPen(qcolor(c.accent), 2.0)
+            painter.setPen(pen)
+            r = self.cell_rect(self.cursor_cell).adjusted(1, 1, -1, -1)
+            painter.drawRoundedRect(r, 3, 3)
+        painter.restore()
+
+    def _update_cell(self, cell: Cell | None) -> None:
+        if cell is not None and self._valid(cell):
+            self.viewport().update(self.cell_rect(cell).adjusted(-3, -3, 3, 3).toAlignedRect())
+
+    # ------------------------------------------------------------ document changes
+
+    def _on_document_changed(self, regions: frozenset[Region]) -> None:
+        if Region.STRUCTURE in regions:
+            self._relayout()
+            return
+        touched = self._document.last_touched
+        if touched is None:
+            self.viewport().update()
+            return
+        region = QRegion()
+        for reg, area in _REGION_AREAS.items():
+            if reg in regions and area in self._layout:
+                region += self.block_rect(area).toAlignedRect()
+        if Area.DRAWDOWN in self._layout:
+            dd = self._layout[Area.DRAWDOWN]
+            for end in touched.ends:
+                _, dc = dd.to_display(0, end)
+                region += self._display_rect(dd, 0, dc, rows=dd.rows).toAlignedRect()
+            for pick in touched.picks:
+                dr, _ = dd.to_display(pick, 0)
+                region += self._display_rect(dd, dr, 0, cols=dd.cols).toAlignedRect()
+        self.viewport().update(region.intersected(self.viewport().rect()))
+
+    # ------------------------------------------------------------ editing
+
+    def _displayed(self, quadrant: Quadrant, stored: bool) -> bool:
+        """What a stored cell looks like in the current notation (tie-up and liftplan)."""
+        if quadrant in (Quadrant.TIEUP, Quadrant.LIFTPLAN):
+            notation = self._options.convention.filled_means
+            if notation is not self._document.draft.loom.shed_type:
+                return not stored
+        return stored
+
+    def _stored_value(self, cell: Cell) -> bool:
+        area, r, c = cell
+        grid = getattr(self._document.draft, EDITABLE_AREAS[area].value.lower())
+        return bool(grid[r, c])
+
+    def begin_stroke(self, cell: Cell, tool: Tool | None = None) -> None:
+        """Start a stroke at ``cell`` (a click, or Space on the cell cursor)."""
+        area = cell[0]
+        if area not in EDITABLE_AREAS:
+            if area is Area.DRAWDOWN:
+                self.message.emit(
+                    self.tr(
+                        "The drawdown follows from the threading and the treadling; "
+                        "edit those to change it."
+                    )
+                )
+            return
+        quadrant = EDITABLE_AREAS[area]
+        tool = tool or self.tool
+        shown = self._displayed(quadrant, self._stored_value(cell))
+        target_shown = (not shown) if tool is Tool.DRAW else False
+        self._stroke_id += 1
+        self._stroke = _Stroke(self._stroke_id, area, target_shown, cell)
+        self._apply(cell)
+
+    def continue_stroke(self, cell: Cell) -> None:
+        stroke = self._stroke
+        if stroke is None or cell[0] is not stroke.area:
+            return
+        block = self._layout[stroke.area]
+        start = block.to_display(stroke.last[1], stroke.last[2])
+        end = block.to_display(cell[1], cell[2])
+        for dr, dc in _line(start, end)[1:]:
+            r, c = block.to_data(dr, dc)
+            self._apply((stroke.area, r, c))
+        stroke.last = cell
+
+    def end_stroke(self) -> None:
+        self._stroke = None
+        self._document.end_merge()
+
+    def _apply(self, cell: Cell) -> None:
+        stroke = self._stroke
+        assert stroke is not None
+        area, r, c = cell
+        quadrant = EDITABLE_AREAS[area]
+        draft = self._document.draft
+        if quadrant is Quadrant.THREADING:
+            on_shaft = bool(draft.threading[r, c])
+            if stroke.target_shown:
+                if on_shaft and draft.threading[r].sum() == 1:
+                    return
+                cmd: SetThreadingShaft | PaintCells = SetThreadingShaft(
+                    r, c, stroke=stroke.id, label="Thread"
+                )
+            else:
+                if not on_shaft:
+                    return
+                cmd = SetThreadingShaft(r, None, stroke=stroke.id, label="Unthread")
+        else:
+            inverted = not self._displayed(quadrant, True)  # sinking notation on a rising loom
+            stored = stroke.target_shown != inverted
+            if bool(getattr(draft, quadrant.value.lower())[r, c]) == stored:
+                return
+            label = "Draw" if stroke.target_shown else "Erase"
+            cmd = PaintCells(quadrant, [(r, c)], stored, stroke=stroke.id, label=label)
+        problems = self._document.execute(cmd)
+        if problems:
+            self.flash(cell)
+            self.message.emit(problems[0].message)
+
+    def flash(self, cell: Cell) -> None:
+        """Briefly mark a refused edit in the error color."""
+        self._flash = (cell, 1.0)
+        self._flash_anim.stop()
+        self._flash_anim.start()
+        self._update_cell(cell)
+
+    def _on_flash_step(self, value: object) -> None:
+        if self._flash is None or not isinstance(value, float):
+            return
+        cell = self._flash[0]
+        self._flash = (cell, value) if value > 0 else None
+        self._update_cell(cell)
+
+    # ------------------------------------------------------------ mouse
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.MiddleButton:
+            self._pan_from = event.position().toPoint()
+            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+            return
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        cell = self.cell_at(event.position())
+        if cell is None:
+            return
+        if cell[0] in EDITABLE_AREAS:
+            self._move_cursor_to(cell)
+        self.begin_stroke(cell)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        pos = event.position()
+        if self._pan_from is not None:
+            delta = pos.toPoint() - self._pan_from
+            self._pan_from = pos.toPoint()
+            h, v = self.horizontalScrollBar(), self.verticalScrollBar()
+            h.setValue(h.value() - delta.x())
+            v.setValue(v.value() - delta.y())
+            return
+        cell = self.cell_at(pos)
+        self._set_hover(cell)
+        if self._stroke is not None and cell is not None:
+            self.continue_stroke(cell)
+            if cell[0] is self._stroke.area:
+                self._move_cursor_to(cell, scroll=False)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.MiddleButton and self._pan_from is not None:
+            self._pan_from = None
+            self.viewport().unsetCursor()
+            return
+        if event.button() == Qt.MouseButton.LeftButton and self._stroke is not None:
+            self.end_stroke()
+
+    def leaveEvent(self, event: object) -> None:  # noqa: N802
+        self._set_hover(None)
+
+    def _set_hover(self, cell: Cell | None) -> None:
+        if cell == self.hover_cell:
+            return
+        old, self.hover_cell = self.hover_cell, cell
+        self._update_cell(old)
+        self._update_cell(cell)
+        self.hover_changed.emit(self.describe(cell) if cell else "")
+
+    def describe(self, cell: Cell) -> str:
+        """Status bar text for a cell, 1-based: "End 12, Pick 30"."""
+        area, r, c = cell
+        a, b = r + 1, c + 1
+        if area is Area.THREADING:
+            return self.tr("End {0}, Shaft {1}").format(a, b)
+        if area is Area.TIEUP:
+            return self.tr("Treadle {0}, Shaft {1}").format(a, b)
+        if area is Area.TREADLING:
+            return self.tr("Pick {0}, Treadle {1}").format(a, b)
+        if area is Area.LIFTPLAN:
+            return self.tr("Pick {0}, Shaft {1}").format(a, b)
+        if area is Area.DRAWDOWN:
+            return self.tr("End {0}, Pick {1}").format(b, a)
+        if area in (Area.WARP_COLORS, Area.END_NUMBERS):
+            return self.tr("End {0}").format(a)
+        if area in (Area.WEFT_COLORS, Area.PICK_NUMBERS):
+            return self.tr("Pick {0}").format(a)
+        if area is Area.SHAFT_NUMBERS:
+            return self.tr("Shaft {0}").format(a)
+        return ""
+
+    # ------------------------------------------------------------ keyboard
+
+    def editable_areas(self) -> list[Area]:
+        return [a for a in EDITABLE_AREAS if a in self._layout and self._block_size(a) > 0]
+
+    def _block_size(self, area: Area) -> int:
+        block = self._layout[area]
+        return block.rows * block.cols
+
+    def _move_cursor_to(self, cell: Cell | None, *, scroll: bool = True) -> None:
+        old, self.cursor_cell = self.cursor_cell, cell
+        self._update_cell(old)
+        self._update_cell(cell)
+        if cell is not None:
+            if scroll:
+                self.ensure_visible(cell)
+            self.hover_changed.emit(self.describe(cell))
+
+    def ensure_visible(self, cell: Cell) -> None:
+        rect = self.cell_rect(cell)
+        view = QRectF(self.viewport().rect()).adjusted(8, 8, -8, -8)
+        h, v = self.horizontalScrollBar(), self.verticalScrollBar()
+        if rect.left() < view.left():
+            h.setValue(h.value() - math.ceil(view.left() - rect.left()))
+        elif rect.right() > view.right():
+            h.setValue(h.value() + math.ceil(rect.right() - view.right()))
+        if rect.top() < view.top():
+            v.setValue(v.value() - math.ceil(view.top() - rect.top()))
+        elif rect.bottom() > view.bottom():
+            v.setValue(v.value() + math.ceil(rect.bottom() - view.bottom()))
+
+    def _first_cell(self, area: Area) -> Cell:
+        r, c = self._layout[area].to_data(0, 0)
+        return area, r, c
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
+        key = event.key()
+        areas = self.editable_areas()
+        if not areas:
+            super().keyPressEvent(event)
+            return
+        moves = {
+            Qt.Key.Key_Left: (0, -1),
+            Qt.Key.Key_Right: (0, 1),
+            Qt.Key.Key_Up: (-1, 0),
+            Qt.Key.Key_Down: (1, 0),
+        }
+        cell = self.cursor_cell if self.cursor_cell and self._valid(self.cursor_cell) else None
+        if key in moves:
+            if cell is None:
+                self._move_cursor_to(self._first_cell(areas[0]))
+            else:
+                block = self._layout[cell[0]]
+                dr, dc = block.to_display(cell[1], cell[2])
+                mr, mc = moves[Qt.Key(key)]
+                dr = min(block.rows - 1, max(0, dr + mr))
+                dc = min(block.cols - 1, max(0, dc + mc))
+                r, c = block.to_data(dr, dc)
+                self._move_cursor_to((cell[0], r, c))
+            return
+        if key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
+            step = -1 if key == Qt.Key.Key_Backtab else 1
+            if cell is None or cell[0] not in areas:
+                nxt = areas[0]
+            else:
+                nxt = areas[(areas.index(cell[0]) + step) % len(areas)]
+            self._move_cursor_to(self._first_cell(nxt))
+            return
+        if key in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter) and cell is not None:
+            self.begin_stroke(cell)
+            self.end_stroke()
+            return
+        if key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace) and cell is not None:
+            self.begin_stroke(cell, Tool.ERASE)
+            self.end_stroke()
+            return
+        if key == Qt.Key.Key_Escape and cell is not None:
+            self._move_cursor_to(None)
+            return
+        super().keyPressEvent(event)
+
+    def focusNextPrevChild(self, next: bool) -> bool:  # noqa: N802 (Qt API)
+        return False  # Tab moves between grids inside the canvas
+
+    def focusInEvent(self, event: object) -> None:  # noqa: N802
+        super().focusInEvent(event)  # type: ignore[arg-type]
+        self._update_cell(self.cursor_cell)
+
+    def focusOutEvent(self, event: object) -> None:  # noqa: N802
+        super().focusOutEvent(event)  # type: ignore[arg-type]
+        self._update_cell(self.cursor_cell)
+
+
+@dataclasses.dataclass
+class _Stroke:
+    id: int
+    area: Area
+    target_shown: bool  # the value the cells should show when the stroke is done
+    last: Cell
+
+
+def _line(a: tuple[int, int], b: tuple[int, int]) -> list[tuple[int, int]]:
+    """Cells on a straight line from ``a`` to ``b`` inclusive (Bresenham), so fast
+    drags leave no gaps."""
+    (r0, c0), (r1, c1) = a, b
+    cells = []
+    dr, dc = abs(r1 - r0), abs(c1 - c0)
+    sr, sc = (1 if r1 > r0 else -1), (1 if c1 > c0 else -1)
+    err = dc - dr
+    r, c = r0, c0
+    while True:
+        cells.append((r, c))
+        if (r, c) == (r1, c1):
+            break
+        e2 = 2 * err
+        if e2 > -dr:
+            err -= dr
+            c += sc
+        if e2 < dc:
+            err += dc
+            r += sr
+    return cells
+
+
+def _rects(region: QRegion) -> list[QRect]:
+    return [QRect(r) for r in region]  # type: ignore[attr-defined]

@@ -1,0 +1,155 @@
+"""User settings in ``$XDG_CONFIG_HOME/thrums/settings.json`` (SPEC 14.3).
+
+Versioned and validated field by field: a missing, damaged, or wrongly typed
+value falls back to its default (with a warning) instead of stopping the app.
+Settings are preferences only; nothing here changes a draft file.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import logging
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from thrums.convention import DEFAULT as DEFAULT_CONVENTION
+from thrums.convention import Convention
+from thrums.core.model import ShedType
+from thrums.io.native import atomic_write_text
+from thrums.paths import config_dir
+
+log = logging.getLogger(__name__)
+
+SETTINGS_VERSION = 1
+THEMES = ("light", "dark")
+DRAWDOWN_MODES = ("ink", "color")
+MIN_CELL, MAX_CELL, DEFAULT_CELL = 4, 64, 16
+MAX_RECENT = 10
+
+
+@dataclass
+class Settings:
+    theme: str = "light"
+    convention: Convention = DEFAULT_CONVENTION
+    drawdown: str = "ink"
+    grain: bool = True
+    cell: int = DEFAULT_CELL  # zoom: logical pixels per cell
+    strong_every: int = 4
+    sidebar: bool = True
+    recent: list[str] = field(default_factory=list)
+
+    def add_recent(self, path: Path) -> None:
+        text = str(path)
+        self.recent = [text, *(p for p in self.recent if p != text)][:MAX_RECENT]
+
+
+def settings_path() -> Path:
+    return config_dir() / "settings.json"
+
+
+def to_dict(s: Settings) -> dict[str, Any]:
+    c = s.convention
+    return {
+        "version": SETTINGS_VERSION,
+        "theme": s.theme,
+        "convention": {
+            "threading_above": c.threading_above,
+            "end1_right": c.end1_right,
+            "picks_top_down": c.picks_top_down,
+            "filled_means": c.filled_means.value,
+        },
+        "drawdown": s.drawdown,
+        "grain": s.grain,
+        "cell": s.cell,
+        "strong_every": s.strong_every,
+        "sidebar": s.sidebar,
+        "recent": list(s.recent),
+    }
+
+
+def from_dict(data: object) -> tuple[Settings, list[str]]:
+    """Settings from parsed JSON, and a warning for every value that was not usable."""
+    s = Settings()
+    warnings: list[str] = []
+    if not isinstance(data, dict):
+        return s, ["the settings file does not hold a JSON object; using defaults"]
+
+    def take(key: str, ok: Any, default: Any) -> Any:
+        if key not in data:
+            return default
+        value = data[key]
+        if ok(value):
+            return value
+        warnings.append(f"setting {key!r} has an unusable value {value!r}; using {default!r}")
+        return default
+
+    def is_bool(v: object) -> bool:
+        return isinstance(v, bool)
+
+    def int_in(lo: int, hi: int) -> Any:
+        return lambda v: isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
+
+    s.theme = take("theme", lambda v: v in THEMES, s.theme)
+    s.drawdown = take("drawdown", lambda v: v in DRAWDOWN_MODES, s.drawdown)
+    s.grain = take("grain", is_bool, s.grain)
+    s.cell = take("cell", int_in(MIN_CELL, MAX_CELL), s.cell)
+    s.strong_every = take("strong_every", int_in(2, 16), s.strong_every)
+    s.sidebar = take("sidebar", is_bool, s.sidebar)
+    recent = take(
+        "recent", lambda v: isinstance(v, list) and all(isinstance(p, str) for p in v), []
+    )
+    s.recent = list(recent)[:MAX_RECENT]
+    s.convention = _convention(data.get("convention"), warnings)
+    return s, warnings
+
+
+def _convention(value: object, warnings: list[str]) -> Convention:
+    if value is None:
+        return DEFAULT_CONVENTION
+    flags = ("threading_above", "end1_right", "picks_top_down")
+    if (
+        isinstance(value, dict)
+        and all(isinstance(value.get(k), bool) for k in flags)
+        and value.get("filled_means") in {t.value for t in ShedType}
+    ):
+        return Convention(
+            threading_above=value["threading_above"],
+            end1_right=value["end1_right"],
+            picks_top_down=value["picks_top_down"],
+            filled_means=ShedType(value["filled_means"]),
+        )
+    warnings.append("setting 'convention' is not usable; using the American layout")
+    return DEFAULT_CONVENTION
+
+
+def load(path: Path | None = None) -> Settings:
+    """Read settings; never raises. Problems are logged and replaced by defaults."""
+    path = path or settings_path()
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return Settings()
+    except (OSError, UnicodeDecodeError) as exc:
+        log.warning("could not read %s (%s); using default settings", path, exc)
+        return Settings()
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, RecursionError) as exc:
+        log.warning("%s is damaged (%s); using default settings", path, exc)
+        return Settings()
+    settings, warnings = from_dict(data)
+    for w in warnings:
+        log.warning("%s: %s", path, w)
+    return settings
+
+
+def save(settings: Settings, path: Path | None = None) -> None:
+    path = path or settings_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(path, json.dumps(to_dict(settings), indent=2) + "\n")
+
+
+def replace(settings: Settings, **changes: Any) -> Settings:
+    return dataclasses.replace(settings, **changes)
