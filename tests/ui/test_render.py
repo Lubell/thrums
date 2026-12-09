@@ -27,7 +27,7 @@ from thrums.ui.render import (
     paint_draft,
     render_image,
 )
-from thrums.ui.theme import EVENING, LIGHT, THEMES, Theme, rgb
+from thrums.ui.theme import EVENING, LIGHT, THEMES, Theme, mix, rgb
 
 FIXTURES = ["plain_weave", "twill_2_2", "point_twill", "twill_2_2_liftplan", "twill_2_2_sinking"]
 CONVENTIONS = [
@@ -267,3 +267,35 @@ def test_snapshot(qapp: object, request: pytest.FixtureRequest, name: str) -> No
     source, t, options, dpr = SNAPSHOTS[name]
     assert t in THEMES.values()
     assert_snapshot(render_image(_snapshot_draft(source), t, options, dpr), name, request)
+
+
+@pytest.mark.parametrize("t", [LIGHT, EVENING], ids=["light", "dark"])
+def test_faint_rules_run_behind_ink_drawdown_cells(qapp: object, t: Theme) -> None:
+    """Review of stage 5: rules show faintly across ink, and paper cells are untouched."""
+    draft = twill_sample(8, 8)
+    options = dataclasses.replace(PLAIN, numbers=False, colors=False)
+    px = pixels(render_image(draft, t, options))
+    block = layout_for(draft, options)[Area.DRAWDOWN]
+    s = int(options.cell)
+    x0, y0 = round(block.x * s), round(block.y * s)
+    dd = compute_drawdown(draft)
+    fine_t, _ = t.ink_rule_mix
+    expected_ink_rule = mix(t.colors.ink, t.colors.paper, fine_t)
+    checked_ink = checked_paper = 0
+    for r, c in np.ndindex(dd.shape):
+        dr, dc = block.to_display(r, c)
+        # The fine rule on the left edge of a cell whose left neighbor has the same state.
+        if dc == 0 or (dc % 4) == 0:
+            continue
+        lr, lc = block.to_data(dr, dc - 1)
+        if dd[lr, lc] != dd[r, c]:
+            continue
+        got = _bgr(px[y0 + dr * s + s // 2, x0 + dc * s])
+        if dd[r, c]:
+            assert _close(got, expected_ink_rule), (r, c, got)
+            checked_ink += 1
+        else:
+            assert _close(got, t.colors.rule_fine), (r, c, got)
+            checked_paper += 1
+    assert checked_ink
+    assert checked_paper

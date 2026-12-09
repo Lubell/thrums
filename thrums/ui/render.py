@@ -32,7 +32,7 @@ from thrums.core.model import BoolGrid, ControlMode, Draft
 from thrums.textview import describe_loom
 from thrums.ui.assets import ensure_app, font, paper_grain, qcolor
 from thrums.ui.layout import MARGIN, Area, Block, Layout, compute_layout
-from thrums.ui.theme import LIGHT, Theme
+from thrums.ui.theme import LIGHT, Theme, mix, relative_luminance
 
 
 class CellStyle(Enum):
@@ -238,7 +238,15 @@ class _Painter:
             qp.drawTiledPixmap(rect, QPixmap.fromImage(paper_grain()), self.origin * -1)
             qp.restore()
 
-    def rules(self, block: Block, *, color_alpha: float = 1.0, base: str | None = None) -> None:
+    def rules(
+        self,
+        block: Block,
+        *,
+        color_alpha: float = 1.0,
+        base: str | None = None,
+        colors: tuple[str, str] | None = None,
+        mode: QPainter.CompositionMode | None = None,
+    ) -> None:
         """Fine rules on every cell boundary, stronger every N cells counted from cell 1.
 
         Rules are drawn as device-pixel-aligned filled rectangles so they stay
@@ -252,8 +260,14 @@ class _Painter:
         qp.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         rect = self.block_rect(block)
         k = self.opt.strong_every
-        fine = qcolor(base or self.c.rule_fine, color_alpha)
-        strong = qcolor(base or self.c.rule_strong, color_alpha)
+        fine_hex, strong_hex = colors or (
+            base or self.c.rule_fine,
+            base or self.c.rule_strong,
+        )
+        fine = qcolor(fine_hex, color_alpha)
+        strong = qcolor(strong_hex, color_alpha)
+        if mode is not None:
+            qp.setCompositionMode(mode)
         thin = 1 / self.dpr
         thick = max(thin, self.snap(1.0))
 
@@ -347,8 +361,27 @@ class _Painter:
         qp.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         qp.drawImage(self.block_rect(block), image)
         qp.restore()
+        if self.opt.drawdown is DrawdownMode.INK:
+            self.ink_rules(block)
         if self.opt.drawdown is DrawdownMode.COLOR and self.cell >= MIN_CELL_FOR_CLOTH_RULES:
             self.rules(block, color_alpha=0.22, base=self.c.paper)
+
+    def ink_rules(self, block: Block) -> None:
+        """Faint rules across ink cells, so the grid seems to run behind the cloth.
+
+        The rule color lies between ink and paper and is composited with
+        Lighten (dark ink) or Darken (light ink), which changes ink cells only:
+        paper cells and the rules already drawn on them keep their color.
+        """
+        fine_t, strong_t = self.theme.ink_rule_mix
+        ink, paper = self.c.ink, self.c.paper
+        dark_ink = relative_luminance(ink) < relative_luminance(paper)
+        mode = (
+            QPainter.CompositionMode.CompositionMode_Lighten
+            if dark_ink
+            else QPainter.CompositionMode.CompositionMode_Darken
+        )
+        self.rules(block, colors=(mix(ink, paper, fine_t), mix(ink, paper, strong_t)), mode=mode)
 
     def swatches(self, draft: Draft, block: Block, *, vertical: bool) -> None:
         """Warp and weft colors as small yarn-like strands."""

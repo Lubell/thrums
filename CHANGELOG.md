@@ -12,6 +12,7 @@ One entry per completed stage (see `SPEC.md` section 12).
 - Bundled IBM Plex Sans, IBM Plex Mono, Fraunces, 22 Phosphor icons, and their licenses; `scripts/make_paper_texture.py`.
 - CLI: `thrums render FILE -o OUT.png [--theme light|dark] [--convention american|european] [--drawdown ink|color] [--cell PX] [--scale N] [--no-header] [--force]`.
 - Tests: every cell of every fixture lands where the layout says, in all 16 convention combinations; color drawdown pixels; clipping; strong rules counted from end 1; layout property tests (no overlaps, every cell maps there and back); theme contrast; no hard-coded colors outside `theme.py`; icons and licenses; `pytest --update-snapshots` with 11 new reference images.
+- After the review: faint rules across ink drawdown cells; 9 reference snapshots updated for this.
 
 ## Stage 4: Native format (v1)
 

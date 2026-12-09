@@ -44,6 +44,9 @@ class Theme:
     fonts: Fonts = Fonts()
     grain_opacity: float = 0.05  # paper texture strength (SPEC: about 3 to 5%)
     warn_alpha: float = 0.28
+    # Rules across ink drawdown cells, as how far ink moves toward paper (fine, strong).
+    # Kept faint so the grid reads as lying behind the cloth.
+    ink_rule_mix: tuple[float, float] = (0.16, 0.26)
 
 
 LIGHT = Theme(
@@ -89,6 +92,13 @@ def rgb(color: Hex) -> tuple[int, int, int]:
     if len(value) != 6:
         raise ValueError(f"expected #RRGGBB, got {color!r}")
     return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
+
+
+def mix(a: Hex, b: Hex, t: float) -> Hex:
+    """The color ``t`` of the way from ``a`` to ``b`` (0 gives ``a``, 1 gives ``b``)."""
+    ca, cb = rgb(a), rgb(b)
+    r, g, bl = (round(x + (y - x) * t) for x, y in zip(ca, cb, strict=True))
+    return f"#{r:02X}{g:02X}{bl:02X}"
 
 
 def relative_luminance(color: Hex) -> float:

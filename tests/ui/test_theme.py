@@ -15,6 +15,7 @@ from thrums.ui.theme import (
     THEMES,
     Theme,
     contrast_ratio,
+    mix,
     relative_luminance,
     rgb,
 )
@@ -85,3 +86,9 @@ def test_no_hard_coded_colors_outside_theme() -> None:
         if pattern.search(line)
     ]
     assert offenders == []
+
+
+def test_mix() -> None:
+    assert mix("#000000", "#FFFFFF", 0.0) == "#000000"
+    assert mix("#000000", "#FFFFFF", 1.0) == "#FFFFFF"
+    assert mix("#102030", "#304050", 0.5) == "#203040"

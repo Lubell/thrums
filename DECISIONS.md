@@ -165,9 +165,9 @@ Affects: `thrums/resources/`, rendering, stage 6 chrome.
 Decision:
 - Layout lives in `ui/layout.py` without Qt, so the stage 6 canvas maps clicks with the same geometry used to draw. In every convention the tie-up and treadling (or liftplan) sit right of the drawdown, shaft 1 is the threading row next to the drawdown, and treadle 1 is the tie-up column next to the drawdown.
 - Renders default to the American convention (SPEC: tie-up top right by default). The user setting arrives in stage 6, and `thrums show --convention` moves to stage 6 with it.
-- The filled-cell notation (rising or sinking) applies to the liftplan as well as the tie-up. This is an assumption to confirm at the stage 5 review.
+- The filled-cell notation (rising or sinking) applies to the liftplan as well as the tie-up. Confirmed at the stage 5 review (2026-12-09).
 - Stronger rules every 4 cells by default (SPEC 15 leaves 4 or 8 open; `RenderOptions.strong_every` changes it), counted from end 1, pick 1, shaft 1, and treadle 1 whichever side they are drawn on. End and pick numbers appear at 1 and every 4th. No outer box: grid edges use the fine rule.
-- Ink drawdown: cells fill the whole square so floats read as solid bars; rules show only on the paper cells. Color drawdown: cells abut with hairlines only at 12 px or more.
+- Ink drawdown: cells fill the whole square so floats read as solid bars; rules show only on the paper cells. (Revised 2026-12-09: faint rules across ink too, see below.) Color drawdown: cells abut with hairlines only at 12 px or more.
 - Warp and weft colors are drawn as small rounded strands with soft shading and a faint outline, so pale yarns stay visible on paper.
 - The dark theme is the SPEC's "evening" theme, named `dark` in the CLI (SPEC section 11). Its colors are starting values, and both themes pass the contrast test (text 4.5:1, accents and error 3:1, on paper and panels).
 - The global QSS stylesheet waits for stage 6, where the chrome is built.
@@ -176,3 +176,11 @@ Decision:
 - mypy strict now also covers `thrums.ui` and `thrums.convention`.
 Reason: SPEC section 10 and the stage 5 acceptance criteria.
 Affects: Stages 6 to 8.
+
+## 2026-12-09: Stage 5 review answers
+
+- The look (linen paper, iron-gall ink, Fraunces and Plex) is approved.
+- Stronger rules stay every 4 cells.
+- Ink drawdown: faint rules run across the ink cells as well, so the grid reads as lying behind the cloth. They are the ink color moved 16% (fine) and 26% (strong) toward the paper (`Theme.ink_rule_mix`), composited so paper cells keep their own rules unchanged.
+- The filled-cell notation applies to the liftplan as well as the tie-up.
+- In the European layout, shaft 1 is the threading row next to the drawdown.
