@@ -10,7 +10,7 @@ import logging
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QLocale, QObject
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QWidget
 
@@ -22,10 +22,12 @@ from thrums.app.settings import Settings
 from thrums.convention import Convention
 from thrums.core.loom import LoomProfile, LoomType, PresetLibrary, load_presets
 from thrums.core.model import ControlMode, Draft, ShedType
+from thrums.core.validate import ValidationConfig
+from thrums.core.yarn import YarnLibrary, load_yarns
 from thrums.io import format_for_path
 from thrums.io.base import DraftFormatError
-from thrums.paths import user_looms_dir
-from thrums.resources import DESKTOP_DIR, LOOM_PRESETS_DIR
+from thrums.paths import user_looms_dir, user_yarns_dir
+from thrums.resources import BUILTIN_YARNS, DESKTOP_DIR, LOOM_PRESETS_DIR
 from thrums.ui.assets import load_fonts
 from thrums.ui.crash import CrashHandler
 from thrums.ui.dialogs.new_draft import DEFAULT_LOOM_ID, NewDraftDialog
@@ -67,10 +69,15 @@ class ThrumsApp(QObject):
     def __init__(self, qapp: QApplication, settings: Settings | None = None) -> None:
         super().__init__()
         self.qapp = qapp
+        # Numbers in spin boxes follow the UI language (American English: "9.5"), so
+        # they match the numbers in messages whatever the system locale.
+        QLocale.setDefault(QLocale(QLocale.Language.English, QLocale.Country.UnitedStates))
         self.settings = settings if settings is not None else settings_mod.load()
         self.windows: list[MainWindow] = []
         self.looms_dir: Path = user_looms_dir()
         self._library: PresetLibrary | None = None
+        self.yarns_dir: Path = user_yarns_dir()
+        self._yarns: YarnLibrary | None = None
         self.crash = CrashHandler(self.write_all_recovery, self.quit_after_crash, self._active)
         load_fonts()
         apply_theme(qapp, self.theme)
@@ -147,6 +154,7 @@ class ThrumsApp(QObject):
         return active if active is not None else (self.windows[-1] if self.windows else None)
 
     def new_window(self, document: Document, recovery_id: str | None = None) -> MainWindow:
+        document.set_config(self.validation_config())
         window = MainWindow(self, document, recovery_id)
         self.windows.append(window)
         window.show()
@@ -197,6 +205,33 @@ class ThrumsApp(QObject):
     def reload_library(self) -> None:
         """Re-read presets (after a loom is saved to My Looms)."""
         self._library = None
+
+    # ------------------------------------------------------------ yarns and units
+
+    @property
+    def yarns(self) -> YarnLibrary:
+        """The yarn library: built-in, then the user's (see ``reload_yarns``)."""
+        if self._yarns is None:
+            self._yarns = load_yarns(BUILTIN_YARNS, self.yarns_dir)
+            for warning in self._yarns.warnings:
+                log.warning("%s", warning)
+        return self._yarns
+
+    def reload_yarns(self) -> None:
+        """Re-read the yarn library (after a yarn is saved to My Yarns)."""
+        self._yarns = None
+
+    @property
+    def imperial(self) -> bool:
+        return self.settings.units == "imperial"
+
+    def set_units(self, units: str) -> None:
+        self.settings.units = units
+        for w in self.windows:
+            w.refresh_units()
+
+    def validation_config(self) -> ValidationConfig:
+        return ValidationConfig(sett_margin=self.settings.sett_margin)
 
     def toggle_warnings(self) -> None:
         self.settings.show_warnings = not self.settings.show_warnings

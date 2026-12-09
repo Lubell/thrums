@@ -7,6 +7,7 @@ unsaved work every 60 seconds.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from collections.abc import Callable
 from functools import partial
@@ -37,12 +38,18 @@ from PySide6.QtWidgets import (
 
 from thrums.app import recovery
 from thrums.app.commands import (
+    AddYarn,
     ChangeLoom,
+    Command,
     EditMeta,
     EditPalette,
     Region,
     RemovePaletteColor,
+    RemoveYarn,
     ResizeDraft,
+    SetPpcm,
+    SetSett,
+    SetStructure,
     SetWarpColor,
     SetWeftColor,
 )
@@ -53,7 +60,9 @@ from thrums.core.colors import repeat_to
 from thrums.core.convert import plan_loom_change, plan_resize
 from thrums.core.loom import LoomProfile
 from thrums.core.model import Color, ControlMode, PaletteEntry, ShedType
+from thrums.core.sett import Structure
 from thrums.core.validate import Violation
+from thrums.core.yarn import Yarn
 from thrums.io import format_for_path
 from thrums.io.base import DraftFormatError, SaveRefusedError
 from thrums.io.native import EXTENSION
@@ -65,9 +74,13 @@ from thrums.ui.dialogs.colors import ColorDialog, ReplaceColorDialog, SequenceDi
 from thrums.ui.dialogs.loom_browser import ChooseLoomDialog
 from thrums.ui.dialogs.loom_editor import LoomEditor
 from thrums.ui.dialogs.resize import ResizeDialog
+from thrums.ui.dialogs.yarn_browser import YarnBrowser
+from thrums.ui.dialogs.yarn_editor import YarnEditor
 from thrums.ui.overlay import ShortcutsOverlay, canvas_keys, key_text
+from thrums.ui.panels.cloth import ClothPanel
 from thrums.ui.panels.palette import PalettePanel
 from thrums.ui.panels.warnings import WarningsPanel
+from thrums.ui.panels.yarns import YarnsPanel
 from thrums.ui.render import DrawdownMode
 from thrums.ui.theme import Theme
 from thrums.ui.widgets import WrappedLabel
@@ -333,6 +346,17 @@ class MainWindow(QMainWindow):
         self.actions_by_name["drawdown_color"].setShortcut(QKeySequence("Ctrl+K"))
         self.actions_by_name["drawdown_thread"].setShortcut(QKeySequence("Ctrl+Shift+K"))
 
+        units_menu = view.addMenu(self.tr("&Units"))
+        units = QActionGroup(self)
+        for name, text, key in (
+            ("units_metric", self.tr("&Metric"), "metric"),
+            ("units_imperial", self.tr("&Imperial"), "imperial"),
+        ):
+            action = self._action(
+                name, text, partial(self.app.set_units, key), menu=units_menu, checkable=True
+            )
+            units.addAction(action)
+
         theme_menu = view.addMenu(self.tr("&Theme"))
         themes = QActionGroup(self)
         for name, text, key in (
@@ -446,6 +470,7 @@ class MainWindow(QMainWindow):
         self.sidebar.refresh()
         self.sidebar.warnings.set_theme(theme)
         self.sidebar.palette_panel.set_theme(theme)
+        self.sidebar.yarns_panel.set_theme(theme)
         self._sync_view_actions()
 
     def _sync_view_actions(self) -> None:
@@ -462,6 +487,8 @@ class MainWindow(QMainWindow):
         a["drawdown_ink"].setChecked(s.drawdown == DrawdownMode.INK.value)
         a["drawdown_color"].setChecked(s.drawdown == DrawdownMode.COLOR.value)
         a["drawdown_thread"].setChecked(s.drawdown == DrawdownMode.THREAD.value)
+        a["units_metric"].setChecked(s.units == "metric")
+        a["units_imperial"].setChecked(s.units == "imperial")
         a["theme_light"].setChecked(s.theme == "light")
         a["theme_dark"].setChecked(s.theme == "dark")
         a["grain"].setChecked(s.grain)
@@ -533,13 +560,19 @@ class MainWindow(QMainWindow):
         """Add a swatch (or, for None, a color chosen in the color dialog)."""
         if color is None:
             dialog = ColorDialog(
-                Color(181, 101, 58), self.app.theme, self, title=self.tr("Add Color")
+                Color(181, 101, 58),
+                self.app.theme,
+                self,
+                title=self.tr("Add Color"),
+                yarns=self.document.draft.yarns,
             )
             if not self.run_dialog(dialog):
                 return False
-            color = dialog.color()
+            color, yarn_id = dialog.color(), dialog.yarn_id()
+        else:
+            yarn_id = None
         doc = self.document
-        if doc.execute(EditPalette.add(doc.draft, PaletteEntry(color))):
+        if doc.execute(EditPalette.add(doc.draft, PaletteEntry(color, yarn_id))):
             return False
         self.set_current_color(len(doc.draft.palette) - 1)
         return True
@@ -547,10 +580,17 @@ class MainWindow(QMainWindow):
     def edit_color(self, index: int) -> bool:
         doc = self.document
         entry = doc.draft.palette[index]
-        dialog = ColorDialog(entry.color, self.app.theme, self, title=self.tr("Edit Color"))
+        dialog = ColorDialog(
+            entry.color,
+            self.app.theme,
+            self,
+            title=self.tr("Edit Color"),
+            yarns=doc.draft.yarns,
+            yarn_id=entry.yarn_id,
+        )
         if not self.run_dialog(dialog):
             return False
-        new = PaletteEntry(dialog.color(), entry.yarn_id)
+        new = PaletteEntry(dialog.color(), dialog.yarn_id())
         return doc.execute(EditPalette.replace(doc.draft, index, new)) == []
 
     def remove_color(self, index: int) -> bool:
@@ -596,6 +636,100 @@ class MainWindow(QMainWindow):
         colors = repeat_to([int(c) for c in d.warp_colors], d.num_picks)
         cmd = SetWeftColor(list(range(d.num_picks)), colors, label="Weft colors as warp")
         return self.document.execute(cmd) == []
+
+    # ------------------------------------------------------------ yarns, cloth and units
+
+    def refresh_units(self) -> None:
+        self._sync_view_actions()
+        self.sidebar.refresh()
+
+    def _execute_or_report(self, cmd: Command) -> bool:
+        problems = self.document.execute(cmd)
+        if problems:
+            self.statusBar().showMessage(problems[0].message, 6000)
+        return not problems
+
+    def set_sett(self, epcm: float | None) -> bool:
+        if epcm == self.document.draft.sett_epcm:
+            return True
+        return self._execute_or_report(SetSett(epcm))
+
+    def set_ppcm(self, ppcm: float | None) -> bool:
+        if ppcm == self.document.draft.ppcm:
+            return True
+        return self._execute_or_report(SetPpcm(ppcm))
+
+    def set_structure(self, structure: Structure | None) -> bool:
+        if structure == self.document.draft.structure:
+            return True
+        return self._execute_or_report(SetStructure(structure))
+
+    def ask_yarn_library(self) -> None:
+        dialog = YarnBrowser(self.app.yarns, self, imperial=self.app.imperial)
+        if self.run_dialog(dialog):
+            yarn = dialog.chosen()
+            if yarn is not None:
+                self.add_yarn(yarn)
+
+    def add_yarn(self, yarn: Yarn) -> bool:
+        """Copy a library yarn into the draft (SPEC 4: drafts keep their own copy)."""
+        d = self.document.draft
+        if d.yarns.get(yarn.id) == yarn:
+            self.statusBar().showMessage(
+                self.tr("{0} is already in this draft.").format(yarn.name), 4000
+            )
+            self.sidebar.yarns_panel.select(yarn.id)
+            return False
+        label = "Update yarn" if yarn.id in d.yarns else "Add yarn"
+        if not self._execute_or_report(AddYarn(yarn, label=label)):
+            return False
+        self.sidebar.yarns_panel.select(yarn.id)
+        self.statusBar().showMessage(
+            self.tr("Added {0}. Link palette colors to it with Edit in the Palette.").format(
+                yarn.name
+            ),
+            6000,
+        )
+        return True
+
+    def _yarn_editor(self, yarn: Yarn | None) -> YarnEditor:
+        editor = YarnEditor(
+            yarn, self.app.theme, self, imperial=self.app.imperial, yarns_dir=self.app.yarns_dir
+        )
+        editor.saved.connect(lambda _path: self.app.reload_yarns())
+        return editor
+
+    def ask_new_yarn(self) -> bool:
+        editor = self._yarn_editor(None)
+        if not self.run_dialog(editor):
+            return False
+        yarn = editor.yarn()
+        taken = set(self.document.draft.yarns)
+        if yarn.id in taken:  # two new yarns with the same name: keep both
+            n = 2
+            while f"{yarn.id}-{n}" in taken:
+                n += 1
+            yarn = dataclasses.replace(yarn, id=f"{yarn.id}-{n}")
+        if not self._execute_or_report(AddYarn(yarn, label="New yarn")):
+            return False
+        self.sidebar.yarns_panel.select(yarn.id)
+        return True
+
+    def ask_edit_yarn(self, yarn_id: str) -> bool:
+        yarn = self.document.draft.yarns.get(yarn_id)
+        if yarn is None:
+            return False
+        editor = self._yarn_editor(yarn)
+        if not self.run_dialog(editor):
+            return False
+        new = editor.yarn()
+        if new == yarn:
+            return False
+        return self._execute_or_report(AddYarn(new, label="Edit yarn"))
+
+    def remove_yarn(self, yarn_id: str) -> bool:
+        """Remove a yarn; linked palette colors keep their color but lose the link (undoable)."""
+        return self._execute_or_report(RemoveYarn(yarn_id))
 
     # ------------------------------------------------------------ loom and size
 
@@ -980,6 +1114,21 @@ class Sidebar(QScrollArea):
         buttons.addWidget(self.edit_loom_button)
         g.addRow(buttons)
 
+        self.cloth_section = Section(self.tr("Cloth"), inner)
+        self.cloth_panel = ClothPanel()
+        self.cloth_panel.sett_changed.connect(window.set_sett)
+        self.cloth_panel.ppcm_changed.connect(window.set_ppcm)
+        self.cloth_panel.structure_changed.connect(window.set_structure)
+        self.cloth_section.form.addRow(self.cloth_panel)
+
+        self.yarns_section = Section(self.tr("Yarns"), inner)
+        self.yarns_panel = YarnsPanel(window.app.theme)
+        self.yarns_panel.library_requested.connect(window.ask_yarn_library)
+        self.yarns_panel.new_requested.connect(window.ask_new_yarn)
+        self.yarns_panel.edit_requested.connect(window.ask_edit_yarn)
+        self.yarns_panel.remove_requested.connect(window.remove_yarn)
+        self.yarns_section.form.addRow(self.yarns_panel)
+
         self.palette_section = Section(self.tr("Palette"), inner)
         self.palette_panel = PalettePanel(window.app.theme)
         self.palette_panel.current_changed.connect(window.set_current_color)
@@ -995,6 +1144,8 @@ class Sidebar(QScrollArea):
 
         col.addWidget(self.draft_section)
         col.addWidget(self.loom_section)
+        col.addWidget(self.cloth_section)
+        col.addWidget(self.yarns_section)
         col.addWidget(self.palette_section)
         col.addWidget(self.warnings_section)
         col.addStretch(1)
@@ -1009,6 +1160,11 @@ class Sidebar(QScrollArea):
             self.tr("Treadling") if d.control_mode is ControlMode.TREADLE else self.tr("Liftplan")
         )
         self.palette_panel.set_draft(d)
+        self.cloth_panel.set_draft(d, self.window_.app.imperial)
+        self.yarns_panel.set_draft(d)
+        self.yarns_section.set_title(
+            self.tr("Yarns ({0})").format(len(d.yarns)) if d.yarns else self.tr("Yarns")
+        )
         loom = d.loom
         self.loom_name.setText(loom.name or describe_loom(d))
         self.loom_shafts.setText(str(loom.num_shafts))
