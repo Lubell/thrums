@@ -4,8 +4,9 @@ Qt-free: turns violations into highlights the renderer draws as a wash plus
 hatching. Informational rules and whole-draft issues are listed in the
 warnings panel only. Ends that are not threaded yet and picks that select
 nothing yet are not highlighted, so a new or half-drafted draft is not
-covered in warnings; the panel still lists them. Ends are only checked once
-some pick is drafted.
+covered in warnings; the panel lists them in one "not drafted yet" note.
+Validation already leaves them out of the interlacing rules; the filters
+below also drop stale indices.
 """
 
 from __future__ import annotations

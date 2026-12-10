@@ -214,7 +214,8 @@ def test_heddles_exceeded() -> None:
 
 
 def test_end_never_interlaces() -> None:
-    d = make_draft(JACK4, [[1], [2], [], [4]], tieup=TWILL, treadling=STRAIGHT)
+    # Shaft 3 is on no treadle, so end 3 stays down on every pick.
+    d = make_draft(JACK4, STRAIGHT, tieup=[[1, 2], [2, 4], [4, 1], [1, 2]], treadling=STRAIGHT)
     v = only(validate(d), "end_never_interlaces")
     assert v.location.quadrant is Quadrant.DRAWDOWN
     assert v.location.cols == (2,)
@@ -223,9 +224,33 @@ def test_end_never_interlaces() -> None:
     assert "end_never_interlaces" not in rules(validate(twill()))
 
 
+def test_blank_ends_and_picks_are_a_note_not_a_warning() -> None:
+    """DECISIONS 2026-12-10: not drafted yet is not a mistake."""
+    blank = Draft.new(JACK4, 40, 40)
+    found = validate(blank)
+    assert rules(found) == {"not_drafted", "unused_shaft", "unused_treadle"}
+    assert rules(found) <= INFORMATIONAL_RULES
+    assert only(found, "not_drafted").message == "Not drafted yet: ends 1-40 and picks 1-40."
+    # An unthreaded end and a pick pressing no treadle are blank, not broken.
+    d = make_draft(JACK4, [[1], [2], [], [4]], tieup=TWILL, treadling=[[1], [], [3], [4]])
+    found = validate(d)
+    assert only(found, "not_drafted").message == "Not drafted yet: end 3 and pick 2."
+    assert not {"end_never_interlaces", "pick_no_interlace"} & rules(found)
+    assert "not_drafted" not in rules(validate(twill()))
+
+
+def test_interlacing_is_judged_on_drafted_picks_once_there_are_two() -> None:
+    one = make_draft(JACK4, STRAIGHT, tieup=TWILL, treadling=[[1], [], [], []])
+    assert "end_never_interlaces" not in rules(validate(one))  # every end is "always" up or down
+    # Treadles 1 and 4 lift shafts 1-2 and 4,1: end 1 is up on both drafted picks and end 3
+    # down on both. Blank picks 3-4 do not count as "down" for end 1.
+    two = make_draft(JACK4, STRAIGHT, tieup=TWILL, treadling=[[1], [4], [], []])
+    assert only(validate(two), "end_never_interlaces").location.cols == (0, 2)
+
+
 def test_pick_no_interlace() -> None:
     d = make_draft(
-        JACK4, STRAIGHT, tieup=[[1, 2], [1, 2, 3, 4], [3, 4], []], treadling=[[1], [], [2], [3]]
+        JACK4, STRAIGHT, tieup=[[1, 2], [1, 2, 3, 4], [3, 4], []], treadling=[[1], [4], [2], [3]]
     )
     found = [v for v in validate(d) if v.rule == "pick_no_interlace"]
     assert {v.location.rows for v in found} == {(1,), (2,)}
@@ -238,8 +263,9 @@ def test_pick_no_interlace() -> None:
 
 def test_pick_no_interlace_respects_sinking_shed() -> None:
     sink = LoomProfile("s", LoomType.CUSTOM, 4, None, ControlMode.LIFTPLAN, ShedType.SINKING)
-    d = make_draft(sink, STRAIGHT, liftplan=[[]])  # nothing sinks: every shaft up
-    assert "raises every shaft" in only(validate(d), "pick_no_interlace").message
+    d = make_draft(sink, STRAIGHT, liftplan=[[1, 2, 3, 4], [1, 3]])  # all sink: none raised
+    assert "raises no shafts" in only(validate(d), "pick_no_interlace").message
+    assert only(validate(d), "pick_no_interlace").location.rows == (0,)
 
 
 def test_unused_shaft_and_treadle() -> None:

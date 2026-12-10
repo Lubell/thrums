@@ -7,6 +7,8 @@ from pathlib import Path
 RESOURCES_DIR = Path(__file__).parent
 SCHEMAS_DIR = RESOURCES_DIR / "schemas"
 LOOM_PRESETS_DIR = RESOURCES_DIR / "presets" / "looms"
+YARNS_DIR = RESOURCES_DIR / "yarns"
+BUILTIN_YARNS = YARNS_DIR / "builtin.json"
 FONTS_DIR = RESOURCES_DIR / "fonts"
 ICONS_DIR = RESOURCES_DIR / "icons"
 TEXTURES_DIR = RESOURCES_DIR / "textures"

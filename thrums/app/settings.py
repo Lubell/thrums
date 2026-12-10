@@ -27,6 +27,8 @@ THEMES = ("light", "dark")
 DRAWDOWN_MODES = ("ink", "color", "thread")
 MIN_CELL, MAX_CELL, DEFAULT_CELL = 4, 64, 16
 MAX_RECENT = 10
+UNITS = ("metric", "imperial")
+DEFAULT_SETT_MARGIN = 0.20  # sett_far_from_estimate (DECISIONS 2026-12-09)
 
 
 @dataclass
@@ -41,6 +43,10 @@ class Settings:
     recent: list[str] = field(default_factory=list)
     show_warnings: bool = True  # soft-warning highlights on the canvas
     last_loom: str | None = None  # preset id last chosen in the New Draft dialog
+    units: str = "metric"  # how sett, picks and width are shown
+    sett_margin: float = (
+        DEFAULT_SETT_MARGIN  # warn when sett is further than this from the estimate
+    )
 
     def add_recent(self, path: Path) -> None:
         text = str(path)
@@ -70,6 +76,8 @@ def to_dict(s: Settings) -> dict[str, Any]:
         "recent": list(s.recent),
         "show_warnings": s.show_warnings,
         "last_loom": s.last_loom,
+        "units": s.units,
+        "sett_margin": s.sett_margin,
     }
 
 
@@ -107,6 +115,12 @@ def from_dict(data: object) -> tuple[Settings, list[str]]:
     s.recent = list(recent)[:MAX_RECENT]
     s.show_warnings = take("show_warnings", is_bool, s.show_warnings)
     s.last_loom = take("last_loom", lambda v: v is None or isinstance(v, str), s.last_loom)
+    s.units = take("units", lambda v: v in UNITS, s.units)
+    s.sett_margin = take(
+        "sett_margin",
+        lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0.01 <= v <= 1,
+        s.sett_margin,
+    )
     s.convention = _convention(data.get("convention"), warnings)
     return s, warnings
 

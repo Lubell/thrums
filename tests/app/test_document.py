@@ -192,7 +192,7 @@ def test_violations_are_cached_and_refreshed() -> None:
     d = doc()
     assert d.violations() == []
     d.execute(SetThreadingShaft(3, None))
-    assert {v.rule for v in d.violations()} == {"end_never_interlaces", "unused_shaft"}
+    assert {v.rule for v in d.violations()} == {"not_drafted", "unused_shaft"}
     d.undo()
     assert d.violations() == []
 

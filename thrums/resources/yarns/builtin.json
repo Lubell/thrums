@@ -1,0 +1,234 @@
+{
+  "schema": "thrums-yarns",
+  "schema_version": 1,
+  "yarns": [
+    {
+      "id": "generic/cotton-8-2-unmercerized",
+      "name": "8/2 unmercerized cotton",
+      "brand": null,
+      "fiber": "COTTON",
+      "fiber_detail": null,
+      "count": {
+        "system": "COTTON",
+        "singles": 8,
+        "ply": 2
+      },
+      "wpi": null,
+      "colors": [],
+      "suggested_sett_epcm": null,
+      "mercerized": false,
+      "notes": "",
+      "source": "Grist computed from the count system's definition; no WPI or setts given (measure WPI yourself).",
+      "contributed_by": null
+    },
+    {
+      "id": "generic/pearl-cotton-10-2",
+      "name": "10/2 pearl cotton",
+      "brand": null,
+      "fiber": "COTTON",
+      "fiber_detail": null,
+      "count": {
+        "system": "COTTON",
+        "singles": 10,
+        "ply": 2
+      },
+      "wpi": null,
+      "colors": [],
+      "suggested_sett_epcm": null,
+      "mercerized": true,
+      "notes": "Pearl (perle) cotton is mercerized.",
+      "source": "Grist computed from the count system's definition; no WPI or setts given (measure WPI yourself).",
+      "contributed_by": null
+    },
+    {
+      "id": "generic/pearl-cotton-5-2",
+      "name": "5/2 pearl cotton",
+      "brand": null,
+      "fiber": "COTTON",
+      "fiber_detail": null,
+      "count": {
+        "system": "COTTON",
+        "singles": 5,
+        "ply": 2
+      },
+      "wpi": null,
+      "colors": [],
+      "suggested_sett_epcm": null,
+      "mercerized": true,
+      "notes": "Pearl (perle) cotton is mercerized.",
+      "source": "Grist computed from the count system's definition; no WPI or setts given (measure WPI yourself).",
+      "contributed_by": null
+    },
+    {
+      "id": "generic/pearl-cotton-3-2",
+      "name": "3/2 pearl cotton",
+      "brand": null,
+      "fiber": "COTTON",
+      "fiber_detail": null,
+      "count": {
+        "system": "COTTON",
+        "singles": 3,
+        "ply": 2
+      },
+      "wpi": null,
+      "colors": [],
+      "suggested_sett_epcm": null,
+      "mercerized": true,
+      "notes": "Pearl (perle) cotton is mercerized.",
+      "source": "Grist computed from the count system's definition; no WPI or setts given (measure WPI yourself).",
+      "contributed_by": null
+    },
+    {
+      "id": "generic/cotton-8-4-carpet-warp",
+      "name": "8/4 cotton (carpet warp)",
+      "brand": null,
+      "fiber": "COTTON",
+      "fiber_detail": null,
+      "count": {
+        "system": "COTTON",
+        "singles": 8,
+        "ply": 4
+      },
+      "wpi": null,
+      "colors": [],
+      "suggested_sett_epcm": null,
+      "mercerized": null,
+      "notes": "Some carpet warps are cotton and polyester blends; check the label.",
+      "source": "Grist computed from the count system's definition; no WPI or setts given (measure WPI yourself).",
+      "contributed_by": null
+    },
+    {
+      "id": "generic/linen-16-2",
+      "name": "16/2 linen",
+      "brand": null,
+      "fiber": "LINEN",
+      "fiber_detail": null,
+      "count": {
+        "system": "LINEN",
+        "singles": 16,
+        "ply": 2
+      },
+      "wpi": null,
+      "colors": [],
+      "suggested_sett_epcm": null,
+      "mercerized": null,
+      "notes": "",
+      "source": "Grist computed from the count system's definition; no WPI or setts given (measure WPI yourself).",
+      "contributed_by": null
+    },
+    {
+      "id": "generic/linen-20-2",
+      "name": "20/2 linen",
+      "brand": null,
+      "fiber": "LINEN",
+      "fiber_detail": null,
+      "count": {
+        "system": "LINEN",
+        "singles": 20,
+        "ply": 2
+      },
+      "wpi": null,
+      "colors": [],
+      "suggested_sett_epcm": null,
+      "mercerized": null,
+      "notes": "",
+      "source": "Grist computed from the count system's definition; no WPI or setts given (measure WPI yourself).",
+      "contributed_by": null
+    },
+    {
+      "id": "generic/linen-8-1",
+      "name": "8/1 linen",
+      "brand": null,
+      "fiber": "LINEN",
+      "fiber_detail": null,
+      "count": {
+        "system": "LINEN",
+        "singles": 8,
+        "ply": 1
+      },
+      "wpi": null,
+      "colors": [],
+      "suggested_sett_epcm": null,
+      "mercerized": null,
+      "notes": "Singles.",
+      "source": "Grist computed from the count system's definition; no WPI or setts given (measure WPI yourself).",
+      "contributed_by": null
+    },
+    {
+      "id": "generic/wool-nm-20-2",
+      "name": "Nm 20/2 wool",
+      "brand": null,
+      "fiber": "WOOL",
+      "fiber_detail": null,
+      "count": {
+        "system": "METRIC",
+        "singles": 20,
+        "ply": 2
+      },
+      "wpi": null,
+      "colors": [],
+      "suggested_sett_epcm": null,
+      "mercerized": null,
+      "notes": "",
+      "source": "Grist computed from the count system's definition; no WPI or setts given (measure WPI yourself).",
+      "contributed_by": null
+    },
+    {
+      "id": "generic/wool-nm-6-1",
+      "name": "Nm 6/1 wool",
+      "brand": null,
+      "fiber": "WOOL",
+      "fiber_detail": null,
+      "count": {
+        "system": "METRIC",
+        "singles": 6,
+        "ply": 1
+      },
+      "wpi": null,
+      "colors": [],
+      "suggested_sett_epcm": null,
+      "mercerized": null,
+      "notes": "Singles.",
+      "source": "Grist computed from the count system's definition; no WPI or setts given (measure WPI yourself).",
+      "contributed_by": null
+    },
+    {
+      "id": "generic/worsted-2-18",
+      "name": "2/18 worsted wool",
+      "brand": null,
+      "fiber": "WOOL",
+      "fiber_detail": null,
+      "count": {
+        "system": "WORSTED",
+        "singles": 18,
+        "ply": 2
+      },
+      "wpi": null,
+      "colors": [],
+      "suggested_sett_epcm": null,
+      "mercerized": null,
+      "notes": "Worsted counts are written ply/count: 2/18 is two plies of 18s.",
+      "source": "Grist computed from the count system's definition; no WPI or setts given (measure WPI yourself).",
+      "contributed_by": null
+    },
+    {
+      "id": "generic/silk-nm-20-2",
+      "name": "20/2 spun silk",
+      "brand": null,
+      "fiber": "SILK",
+      "fiber_detail": null,
+      "count": {
+        "system": "METRIC",
+        "singles": 20,
+        "ply": 2
+      },
+      "wpi": null,
+      "colors": [],
+      "suggested_sett_epcm": null,
+      "mercerized": null,
+      "notes": "Spun silk is usually counted in the metric system (Nm); if your label gives another system, change the count.",
+      "source": "Grist computed from the count system's definition; no WPI or setts given (measure WPI yourself).",
+      "contributed_by": null
+    }
+  ]
+}

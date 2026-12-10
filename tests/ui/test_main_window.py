@@ -159,6 +159,24 @@ def test_title_edit_is_undoable(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
     assert w.document.draft.meta.title == "2/2 twill"
 
 
+def test_collapsed_draft_section_shows_the_title(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    w = open_window(thrums_app, qtbot)
+    section = w.sidebar.draft_section
+    assert section.header.text() == "Draft"
+    section.header.click()  # collapse
+    assert not section.body.isVisible()
+    assert section.header.text() == "Draft - 2/2 twill"
+    w.sidebar.title_edit.setText("Bob")
+    w.sidebar.title_edit.editingFinished.emit()
+    assert section.header.text() == "Draft - Bob"
+    w.actions_by_name["undo"].trigger()
+    assert section.header.text() == "Draft - 2/2 twill"
+    section.header.click()  # expand
+    assert section.header.text() == "Draft"
+    w.sidebar.loom_section.header.click()
+    assert w.sidebar.loom_section.header.text() == "Loom"  # only the draft gets a summary
+
+
 def test_undo_menu_names_the_edit(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
     w = open_window(thrums_app, qtbot)
     assert not w.actions_by_name["undo"].isEnabled()

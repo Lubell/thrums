@@ -87,3 +87,12 @@ def test_bad_warnings_and_last_loom_fall_back() -> None:
     assert loaded.show_warnings is True
     assert loaded.last_loom is None
     assert len(warnings) == 2
+
+
+def test_units_and_sett_margin_round_trip_and_fall_back() -> None:
+    settings = s.Settings(units="imperial", sett_margin=0.3)
+    loaded, warnings = s.from_dict(s.to_dict(settings))
+    assert (loaded.units, loaded.sett_margin, warnings) == ("imperial", 0.3, [])
+    loaded, warnings = s.from_dict({"units": "furlongs", "sett_margin": 5})
+    assert (loaded.units, loaded.sett_margin) == ("metric", s.DEFAULT_SETT_MARGIN)
+    assert len(warnings) == 2

@@ -25,7 +25,24 @@ from thrums.core.loom import (
     preset_to_dict,
 )
 from thrums.core.model import ControlMode, Draft
+from thrums.core.sett import STRUCTURE_LABELS, Structure, estimate_sett, why_no_estimate
+from thrums.core.units import CM_PER_INCH
 from thrums.core.validate import INFORMATIONAL_RULES, Severity, Violation, has_hard, validate
+from thrums.core.yarn import (
+    FIBER_LABELS,
+    SYSTEM_LABELS,
+    CountParseError,
+    CountSystem,
+    Fiber,
+    Yarn,
+    YarnCount,
+    YarnFileError,
+    YarnLibrary,
+    library_document,
+    load_yarn_file,
+    load_yarns,
+    parse_count,
+)
 from thrums.io.native import (
     DraftFormatError,
     SaveRefusedError,
@@ -34,8 +51,8 @@ from thrums.io.native import (
     load,
     save,
 )
-from thrums.paths import user_looms_dir
-from thrums.resources import LOOM_PRESETS_DIR
+from thrums.paths import user_looms_dir, user_yarns_dir
+from thrums.resources import BUILTIN_YARNS, LOOM_PRESETS_DIR
 from thrums.textview import TextMode, describe_loom, render_draft
 
 EXIT_OK = 0
@@ -275,6 +292,183 @@ def cmd_loom_export(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+# ---------------------------------------------------------------- yarns
+
+
+def _yarns() -> YarnLibrary:
+    library = load_yarns(BUILTIN_YARNS, user_yarns_dir())
+    for warning in library.warnings:
+        _err(f"warning: {warning}")
+    return library
+
+
+def _find_yarn(library: YarnLibrary, name: str) -> Yarn:
+    yarn = library.get(name)
+    if yarn is None:
+        wanted = name.casefold()
+        matches = [y for y in library.yarns.values() if y.name.casefold() == wanted]
+        yarn = matches[0] if len(matches) == 1 else None
+    if yarn is None:
+        raise CliError(f"no yarn named {name!r} (see 'thrums yarn list')")
+    return yarn
+
+
+def _grist(yarn_count: YarnCount) -> str:
+    return f"{yarn_count.meters_per_kg():,.0f} m/kg, {yarn_count.yards_per_lb():,.0f} yd/lb"
+
+
+def cmd_yarn_list(args: argparse.Namespace) -> int:
+    fiber = Fiber(args.fiber.upper()) if args.fiber else None
+    yarns = _yarns()
+    found = yarns.filter(fiber=fiber)
+    if not found:
+        print("No yarns match.")
+        return EXIT_OK
+    rows = [("ID", "NAME", "FIBER", "COUNT", "YD/LB", "WPI", "")]
+    for y in found:
+        rows.append(
+            (
+                y.id,
+                y.name,
+                FIBER_LABELS[y.fiber].lower(),
+                y.count.label() if y.count else "-",
+                f"{y.count.yards_per_lb():,.0f}" if y.count else "-",
+                f"{y.wpi:g}" if y.wpi else "-",
+                "" if yarns.is_builtin(y.id) else "user",
+            )
+        )
+    widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
+    for r in rows:
+        print("  ".join(c.ljust(w) for c, w in zip(r, widths, strict=True)).rstrip())
+    return EXIT_OK
+
+
+def cmd_yarn_show(args: argparse.Namespace) -> int:
+    library = _yarns()
+    y = _find_yarn(library, args.yarn)
+
+    def opt(value: object) -> str:
+        return "not specified" if value is None or value == "" else str(value)
+
+    lines = [
+        y.name,
+        f"  id:          {y.id}",
+        f"  brand:       {opt(y.brand)}",
+        f"  fiber:       {FIBER_LABELS[y.fiber].lower()}"
+        + (f" ({y.fiber_detail})" if y.fiber_detail else ""),
+        f"  count:       {y.count.label() if y.count else 'not specified'}",
+    ]
+    if y.count:
+        lines.append(f"  grist:       {_grist(y.count)}")
+    lines.append(
+        f"  WPI:         {y.wpi:g} (about {y.wpi / CM_PER_INCH:.1f} per cm)"
+        if y.wpi
+        else "  WPI:         not measured"
+    )
+    if y.suggested_sett_epcm:
+        o, b, d = y.suggested_sett_epcm
+        lines.append(f"  sett:        {o:g} / {b:g} / {d:g} ends per cm (open / balanced / dense)")
+    mercerized = {None: "not specified", True: "yes", False: "no"}[y.mercerized]
+    lines += [
+        f"  mercerized:  {mercerized}",
+        f"  colors:      {_color_names(y) or 'none'}",
+        f"  source:      {opt(y.source)}",
+    ]
+    if y.contributed_by:
+        lines.append(f"  contributed: {y.contributed_by}")
+    if y.notes:
+        lines.append(f"  notes:       {y.notes}")
+    lines.append(f"  from:        {'built in' if library.is_builtin(y.id) else 'your yarns'}")
+    print("\n".join(lines))
+    return EXIT_OK
+
+
+def _color_names(y: Yarn) -> str:
+    return ", ".join(c.name or f"#{c.r:02X}{c.g:02X}{c.b:02X}" for c in y.colors)
+
+
+def cmd_yarn_grist(args: argparse.Namespace) -> int:
+    system = CountSystem(args.system.upper()) if args.system else None
+    try:
+        count = parse_count(" ".join(args.count), system)
+    except CountParseError as exc:
+        systems = "|".join(s.value.lower() for s in CountSystem)
+        raise CliError(f"{exc} (use --system {systems})") from None
+    print(f"{count.label()}: {_grist(count)}")
+    return EXIT_OK
+
+
+def cmd_yarn_sett(args: argparse.Namespace) -> int:
+    y = _find_yarn(_yarns(), args.yarn)
+    structure = Structure(args.structure.upper())
+    estimate = estimate_sett(y, structure)
+    if estimate is None:
+        print(why_no_estimate(y, structure))
+        return EXIT_FAILED
+    line = (
+        f"{y.name}, {STRUCTURE_LABELS[structure]}: {estimate.epcm:.1f} ends per cm "
+        f"({estimate.epi:.1f} per inch)"
+    )
+    if estimate.range_epcm:
+        lo, hi = estimate.range_epcm
+        line += f"; range {lo:g} to {hi:g} ends per cm"
+    print(line)
+    print(f"Basis: {estimate.basis}")
+    print(estimate.note)
+    return EXIT_OK
+
+
+def cmd_yarn_validate(args: argparse.Namespace) -> int:
+    try:
+        yarns = load_yarn_file(args.file)
+    except YarnFileError as exc:
+        print(f"invalid: {exc}")
+        return EXIT_FAILED
+    print(f"{args.file}: valid ({len(yarns)} {'yarn' if len(yarns) == 1 else 'yarns'})")
+    for y in yarns:
+        print(f"  {y.id}  {y.name}")
+    unsourced = [y.id for y in yarns if not y.source]
+    if unsourced:
+        print(
+            "note: before sharing, give each yarn a source (a label, a supplier chart, or "
+            "'measured by ...'); see CONTRIBUTING-YARNS.md"
+        )
+    return EXIT_OK
+
+
+def cmd_yarn_export(args: argparse.Namespace) -> int:
+    library = _yarns()
+    if args.mine:
+        chosen = [y for y in library.yarns.values() if not library.is_builtin(y.id)]
+        if not chosen:
+            raise CliError("you have no yarns of your own yet")
+    elif args.yarns:
+        chosen = [_find_yarn(library, name) for name in args.yarns]
+    else:
+        raise CliError("name the yarns to export, or use --mine")
+    _write_output(args.output, args.force)
+    data = library_document(sorted(chosen, key=lambda y: y.id))
+    atomic_write_text(args.output, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    print(f"Wrote {len(chosen)} {'yarn' if len(chosen) == 1 else 'yarns'} to {args.output}")
+    return EXIT_OK
+
+
+def cmd_yarn_import(args: argparse.Namespace) -> int:
+    try:
+        yarns = load_yarn_file(args.file)
+    except YarnFileError as exc:
+        print(f"invalid: {exc}")
+        return EXIT_FAILED
+    target = user_yarns_dir() / args.file.name
+    if target.resolve() == args.file.resolve():
+        raise CliError(f"{args.file} is already in your yarn folder")
+    _write_output(target, args.force)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(target, args.file.read_text(encoding="utf-8"))
+    print(f"Added {len(yarns)} {'yarn' if len(yarns) == 1 else 'yarns'} to {target}")
+    return EXIT_OK
+
+
 def cmd_render(args: argparse.Namespace) -> int:
     # Qt is imported here so the other commands start quickly and work without it.
     from thrums.convention import PRESETS, ConventionName
@@ -385,6 +579,45 @@ def build_parser() -> argparse.ArgumentParser:
     lexp.add_argument("-o", "--output", type=Path, required=True, metavar="FILE")
     lexp.add_argument("--force", action="store_true", help="replace FILE if it exists")
     lexp.set_defaults(func=cmd_loom_export)
+
+    yarn = sub.add_parser("yarn", help="yarns, counts and setts")
+    ysub = yarn.add_subparsers(dest="yarn_command", metavar="COMMAND", required=True)
+    yls = ysub.add_parser("list", help="list the yarn library")
+    yls.add_argument("--fiber", choices=[f.value.lower() for f in Fiber])
+    yls.set_defaults(func=cmd_yarn_list)
+    yshow = ysub.add_parser("show", help="show one yarn")
+    yshow.add_argument("yarn", metavar="YARN_ID")
+    yshow.set_defaults(func=cmd_yarn_show)
+    ygr = ysub.add_parser("grist", help="length per weight of a yarn count")
+    ygr.add_argument(
+        "count", nargs="+", metavar="COUNT", help='for example 8/2, "Nm 16/2", "tex 30x2"'
+    )
+    ygr.add_argument(
+        "--system",
+        choices=[s.value.lower() for s in CountSystem],
+        help="count system, when COUNT does not name one: "
+        + ", ".join(f"{s.value.lower()} ({SYSTEM_LABELS[s]})" for s in CountSystem),
+    )
+    ygr.set_defaults(func=cmd_yarn_grist)
+    yse = ysub.add_parser(
+        "sett", help="estimate a sett and its basis (exit 1 if there is no sound basis)"
+    )
+    yse.add_argument("yarn", metavar="YARN_ID")
+    yse.add_argument("--structure", required=True, choices=[s.value.lower() for s in Structure])
+    yse.set_defaults(func=cmd_yarn_sett)
+    yval = ysub.add_parser("validate", help="check a yarn file against the schema")
+    yval.add_argument("file", type=Path, metavar="FILE")
+    yval.set_defaults(func=cmd_yarn_validate)
+    yexp = ysub.add_parser("export", help="write yarns to a file ready to share")
+    yexp.add_argument("yarns", nargs="*", metavar="YARN_ID")
+    yexp.add_argument("--mine", action="store_true", help="all of your own yarns")
+    yexp.add_argument("-o", "--output", type=Path, required=True, metavar="FILE")
+    yexp.add_argument("--force", action="store_true", help="replace FILE if it exists")
+    yexp.set_defaults(func=cmd_yarn_export)
+    yimp = ysub.add_parser("import", help="add a yarn file to your yarn library")
+    yimp.add_argument("file", type=Path, metavar="FILE")
+    yimp.add_argument("--force", action="store_true", help="replace a file of the same name")
+    yimp.set_defaults(func=cmd_yarn_import)
     return parser
 
 

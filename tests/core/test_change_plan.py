@@ -165,10 +165,17 @@ def test_resize_plan_for_shafts_and_treadles() -> None:
     assert "Treadling on treadles 7-8 (picks 7-8) will be removed." in plan.removals
 
 
+def _never_interlacing(ends: int) -> Draft:
+    """Every end on shaft 1; both picks press treadle 1, which lifts only shaft 2."""
+    d = Draft.new(JACK_4, ends, 2)
+    d.threading[:, 0] = True
+    d.tieup[0, 1] = True
+    d.treadling[:, 0] = True
+    return d
+
+
 def test_never_interlacing_message_agrees_in_number() -> None:
-    d = Draft.new(JACK_4, 3, 2)
-    messages = {v.rule: v.message for v in validate(d)}
+    messages = {v.rule: v.message for v in validate(_never_interlacing(3))}
     assert messages["end_never_interlaces"].endswith("same side of them on every pick.")
-    d = Draft.new(JACK_4, 1, 2)
-    messages = {v.rule: v.message for v in validate(d)}
+    messages = {v.rule: v.message for v in validate(_never_interlacing(1))}
     assert messages["end_never_interlaces"].endswith("same side of it on every pick.")

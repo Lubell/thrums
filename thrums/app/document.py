@@ -68,6 +68,12 @@ class Document:
         # (None: the whole of the changed regions).
         self.last_touched: Touched | None = None
 
+    def set_config(self, config: ValidationConfig) -> None:
+        """Validate with ``config`` from now on (for example a new sett margin)."""
+        if config != self.config:
+            self.config = config
+            self._violations = None
+
     # ------------------------------------------------------------ change notification
 
     def on_changed(self, listener: ChangeListener) -> Callable[[], None]:

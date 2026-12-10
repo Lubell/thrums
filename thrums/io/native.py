@@ -1,4 +1,8 @@
-"""Native ``.thrums`` JSON format (SPEC section 9), version 1.
+"""Native ``.thrums`` JSON format (SPEC section 9), version 2.
+
+Version 2 adds ``yarns`` (the yarns used, copied in so the file stands alone)
+and ``cloth`` (sett, picks per cm, structure). Version 1 files are migrated by
+``migrate_1_to_2``.
 
 Grids are stored as lists of 1-based indices per row. Palette indices in
 ``warp_colors`` and ``weft_colors`` are 0-based, as in the SPEC example.
@@ -34,6 +38,15 @@ from thrums.core.model import (
     PaletteEntry,
     ShedType,
 )
+from thrums.core.sett import Structure
+from thrums.core.yarn import (
+    YARN_SCHEMA_ID,
+    YARN_SCHEMA_VERSION,
+    Yarn,
+    YarnFileError,
+    yarn_to_dict,
+    yarns_from_document,
+)
 from thrums.io.base import DraftFormatError, NewerVersionError, SaveRefusedError
 
 __all__ = [
@@ -53,19 +66,36 @@ __all__ = [
     "file_version",
     "load",
     "migrate",
+    "migrate_1_to_2",
     "save",
 ]
 
 FORMAT_NAME = "thrums"
-CURRENT_VERSION = 1
+CURRENT_VERSION = 2
 EXTENSION = ".thrums"
 BACKUP_SUFFIX = ".bak"
 
 Migration = Callable[[dict[str, Any]], dict[str, Any]]
 
+
+def migrate_1_to_2(data: dict[str, Any]) -> dict[str, Any]:
+    """Version 1 has no yarns or cloth settings. Palette links to yarns could not
+    point anywhere in version 1, so they are cleared."""
+    out = dict(data)
+    out["version"] = 2
+    out["yarns"] = {}
+    out["cloth"] = {"sett_epcm": None, "ppcm": None, "structure": None}
+    palette = out.get("palette")
+    if isinstance(palette, list):
+        out["palette"] = [
+            {**item, "yarn_id": None} if isinstance(item, dict) else item for item in palette
+        ]
+    return out
+
+
 # MIGRATIONS[n] turns a version n document into a version n + 1 document (and
-# sets "version" to n + 1). Version 2 (stage 9) will add ``migrate_1_to_2``.
-MIGRATIONS: dict[int, Migration] = {}
+# sets "version" to n + 1).
+MIGRATIONS: dict[int, Migration] = {1: migrate_1_to_2}
 
 
 def _require(data: Mapping[str, Any], key: str, where: str = "file") -> Any:
@@ -207,6 +237,41 @@ def _palette(data: Any) -> list[PaletteEntry]:
     return entries
 
 
+def _yarns(data: Any) -> dict[str, Yarn]:
+    if not isinstance(data, dict):
+        raise DraftFormatError("'yarns' must be an object")
+    document = {"schema": YARN_SCHEMA_ID, "schema_version": YARN_SCHEMA_VERSION}
+    out: dict[str, Yarn] = {}
+    for key, value in data.items():
+        where = f"yarn {key}"
+        try:
+            (yarn,) = yarns_from_document(document | {"yarns": [value]}, where)
+        except YarnFileError as exc:
+            # Errors from the one-yarn wrapper read "yarns.1.fiber"; name the yarn instead.
+            raise DraftFormatError(
+                str(exc).replace("yarns.1.", "").replace("yarns.1:", "")
+            ) from None
+        if key != yarn.id:
+            raise DraftFormatError(f"{where} has the id {yarn.id}")
+        out[key] = yarn
+    return out
+
+
+def _cloth(data: Any) -> tuple[float | None, float | None, Structure | None]:
+    if data is None:
+        return None, None, None
+    if not isinstance(data, dict):
+        raise DraftFormatError("'cloth' must be an object")
+    sett = _number(data.get("sett_epcm"), "cloth sett_epcm")
+    ppcm = _number(data.get("ppcm"), "cloth ppcm")
+    for value, what in ((sett, "sett_epcm"), (ppcm, "ppcm")):
+        if value is not None and not value > 0:
+            raise DraftFormatError(f"cloth {what} must be greater than 0, got {value:g}")
+    raw = data.get("structure")
+    structure = None if raw is None else _enum(Structure, raw, "cloth structure")
+    return sett, ppcm, structure
+
+
 def _version(data: Any) -> int:
     """The format version of a parsed document, after checking it is a Thrums draft."""
     if not isinstance(data, dict):
@@ -271,6 +336,14 @@ def draft_from_dict(data: Any) -> Draft:
         liftplan = _grid(data.get("liftplan"), picks, shafts, "liftplan", "pick", "shaft", "shafts")
 
     palette = _palette(_require(data, "palette"))
+    yarns = _yarns(data.get("yarns", {}))
+    for i, entry in enumerate(palette):
+        if entry.yarn_id is not None and entry.yarn_id not in yarns:
+            raise DraftFormatError(
+                f"palette color {i + 1} refers to the yarn {entry.yarn_id}, which the file "
+                "does not include"
+            )
+    sett, ppcm, structure = _cloth(data.get("cloth"))
     meta_data = data.get("meta") or {}
     if not isinstance(meta_data, dict):
         raise DraftFormatError("'meta' must be an object")
@@ -290,6 +363,10 @@ def draft_from_dict(data: Any) -> Draft:
         palette=palette,
         warp_colors=_colors(data.get("warp_colors"), ends, "warp_colors", len(palette)),
         weft_colors=_colors(data.get("weft_colors"), picks, "weft_colors", len(palette)),
+        sett_epcm=sett,
+        ppcm=ppcm,
+        yarns=yarns,
+        structure=structure,
     )
 
 
@@ -371,7 +448,7 @@ def loom_to_dict(loom: LoomProfile) -> dict[str, Any]:
 
 
 def draft_to_dict(draft: Draft) -> dict[str, Any]:
-    """The on-disk (version 1) form of ``draft``."""
+    """The on-disk (current version) form of ``draft``."""
     treadle = draft.control_mode is ControlMode.TREADLE
     return {
         "format": FORMAT_NAME,
@@ -393,6 +470,12 @@ def draft_to_dict(draft: Draft) -> dict[str, Any]:
         ],
         "warp_colors": [int(c) for c in draft.warp_colors],
         "weft_colors": [int(c) for c in draft.weft_colors],
+        "yarns": {yarn_id: yarn_to_dict(y) for yarn_id, y in sorted(draft.yarns.items())},
+        "cloth": {
+            "sett_epcm": draft.sett_epcm,
+            "ppcm": draft.ppcm,
+            "structure": draft.structure.value if draft.structure else None,
+        },
     }
 
 

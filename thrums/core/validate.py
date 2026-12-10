@@ -5,7 +5,8 @@ HARD violations make an edit impossible on that loom; SOFT ones are warnings.
 Each rule reports at most one violation per kind, listing every affected
 index in its ``Location`` and a short, 1-based summary in its message.
 
-``sett_far_from_estimate`` arrives with yarns in stage 9.
+``sett_far_from_estimate`` compares the draft's sett with the estimate for its
+dominant warp yarn and structure (``core/sett.py``).
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ from numpy.typing import NDArray
 from thrums.core.drawdown import compute_drawdown, lifted_shafts, selected_shafts
 from thrums.core.loom import LoomProfile, LoomType
 from thrums.core.model import BoolGrid, ControlMode, Draft, Quadrant
+from thrums.core.sett import STRUCTURE_LABELS, draft_estimate
+from thrums.core.units import CM_PER_INCH
 
 
 class Severity(Enum):
@@ -53,12 +56,17 @@ class ValidationConfig:
     # unbalanced_shed: flag picks whose raised-shaft count is further than this
     # fraction of the shaft count from half the shafts (4 shafts: 0 or 4 raised).
     unbalanced_shed_tolerance: float = 0.25
+    # sett_far_from_estimate: warn when the sett differs from the estimate by more
+    # than this fraction of the estimate (DECISIONS 2026-12-09).
+    sett_margin: float = 0.20
 
 
 DEFAULT_CONFIG = ValidationConfig()
 
 # SOFT rules that are informational only (the UI may group or hide them).
-INFORMATIONAL_RULES = frozenset({"unused_shaft", "unused_treadle", "loom_type_custom"})
+INFORMATIONAL_RULES = frozenset(
+    {"unused_shaft", "unused_treadle", "loom_type_custom", "not_drafted"}
+)
 
 MAX_LISTED = 8
 
@@ -223,6 +231,18 @@ def _side_quadrant(draft: Draft) -> Quadrant:
     return Quadrant.TREADLING if draft.control_mode is ControlMode.TREADLE else Quadrant.LIFTPLAN
 
 
+def drafted_picks(draft: Draft) -> NDArray[np.bool_]:
+    """Per pick: does it select anything (a treadle, or a liftplan row)? Blank picks are
+    not drafted yet, which is not a mistake."""
+    grid = draft.treadling if draft.control_mode is ControlMode.TREADLE else draft.liftplan
+    return np.asarray(grid.any(axis=1), dtype=bool)
+
+
+def threaded_ends(draft: Draft) -> NDArray[np.bool_]:
+    """Per end: is it on a shaft? Unthreaded ends are not drafted yet."""
+    return np.asarray(draft.threading.any(axis=1), dtype=bool)
+
+
 def soft_violations(
     draft: Draft, loom: LoomProfile | None = None, config: ValidationConfig = DEFAULT_CONFIG
 ) -> list[Violation]:
@@ -281,6 +301,8 @@ def soft_violations(
                 )
             )
 
+    out += _sett_far_from_estimate(draft, config)
+
     if loom.heddles_per_shaft is not None:
         counts = draft.threading.sum(axis=0)
         n = min(len(counts), len(loom.heddles_per_shaft))
@@ -301,9 +323,13 @@ def soft_violations(
                 )
             )
 
-    if draft.num_picks and draft.num_ends:
-        dd = compute_drawdown(draft)
-        ends = np.flatnonzero(dd.all(axis=0) | ~dd.any(axis=0))
+    drafted = drafted_picks(draft) if draft.num_picks else np.zeros(0, dtype=bool)
+    threaded = threaded_ends(draft) if draft.num_ends else np.zeros(0, dtype=bool)
+    # Interlacing is judged on drafted picks only, and needs two of them: with one pick,
+    # every end is trivially up (or down) on "every" pick.
+    if draft.num_ends and int(drafted.sum()) >= 2:
+        dd = compute_drawdown(draft)[drafted]
+        ends = np.flatnonzero((dd.all(axis=0) | ~dd.any(axis=0)) & threaded)
         if ends.size:
             out.append(
                 Violation(
@@ -319,8 +345,8 @@ def soft_violations(
     if shafts:
         raised = lifted.sum(axis=1)
         for picks, what in (
-            (np.flatnonzero(raised == 0), "no shafts"),
-            (np.flatnonzero(raised == shafts), "every shaft"),
+            (np.flatnonzero((raised == 0) & drafted), "no shafts"),
+            (np.flatnonzero((raised == shafts) & drafted), "every shaft"),
         ):
             if picks.size:
                 out.append(
@@ -332,6 +358,21 @@ def soft_violations(
                         f"{what}, so the weft does not interlace.",
                     )
                 )
+
+    blank_ends = np.flatnonzero(~threaded)
+    blank_picks = np.flatnonzero(~drafted)
+    if blank_ends.size or blank_picks.size:
+        parts = [
+            _phrase(w, idx) for w, idx in (("end", blank_ends), ("pick", blank_picks)) if idx.size
+        ]
+        out.append(
+            Violation(
+                "not_drafted",
+                Severity.SOFT,
+                Location(),
+                f"Not drafted yet: {' and '.join(parts)}.",
+            )
+        )
 
     if draft.num_ends:
         unused = np.flatnonzero(~draft.threading.any(axis=0))
@@ -370,6 +411,31 @@ def soft_violations(
             )
         )
     return out
+
+
+def _sett_far_from_estimate(draft: Draft, config: ValidationConfig) -> list[Violation]:
+    if not draft.sett_epcm:
+        return []
+    estimate, warp = draft_estimate(draft)
+    if estimate is None or warp is None:
+        return []
+    diff = (draft.sett_epcm - estimate.epcm) / estimate.epcm
+    if abs(diff) <= config.sett_margin:
+        return []
+    how = "denser" if diff > 0 else "more open"
+    structure = STRUCTURE_LABELS[draft.structure] if draft.structure else ""
+    mixed = " (the yarn most of the warp uses)" if warp.mixed else ""
+    return [
+        Violation(
+            "sett_far_from_estimate",
+            Severity.SOFT,
+            Location(),
+            f"The sett, {draft.sett_epcm:g} ends per cm ({draft.sett_epcm * CM_PER_INCH:.1f} "
+            f"per inch), is {abs(diff):.0%} {how} than the estimate of {estimate.epcm:.1f} "
+            f"ends per cm ({estimate.epi:.1f} per inch) for {warp.yarn.name}{mixed} in "
+            f"{structure}, from the {estimate.basis}. Weave a sample to check.",
+        )
+    ]
 
 
 def validate(

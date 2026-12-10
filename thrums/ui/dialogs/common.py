@@ -65,3 +65,8 @@ def show_blocked(parent: QWidget | None, title: str, problems: Sequence[Violatio
     box.setText(tr("The draft does not fit this loom, so nothing was changed."))
     box.setInformativeText(_bullets([p.message for p in problems]))
     box.exec()
+
+
+def sentence(text: str) -> str:
+    """Capitalize the first letter only ("cotton (Ne)" -> "Cotton (Ne)")."""
+    return text[:1].upper() + text[1:]

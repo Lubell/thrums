@@ -324,3 +324,14 @@ def test_a_new_draft_has_only_notes(thrums_app: ThrumsApp, qtbot: QtBot) -> None
     assert w.canvas.highlights == []
     title = w.sidebar.warnings_section.header.text()
     assert title.startswith("Warnings (") or title.startswith("Notes (")
+
+
+def test_a_new_draft_has_notes_not_warnings(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    w = open_window(thrums_app, qtbot, Draft.new(JACK_4, 8, 8))
+    w.refresh_warnings()
+    counts = w.sidebar.warnings.counts()
+    assert counts[0] == 0
+    assert w.sidebar.warnings_section.header.text().startswith("Notes")
+    texts = [r.violation.message for r in w.sidebar.warnings.rows]
+    assert "Not drafted yet: ends 1-8 and picks 1-8." in texts
+    assert w.canvas.highlights == []

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPaintEvent
@@ -28,6 +29,7 @@ from PySide6.QtWidgets import (
 from thrums.core.colors import SequenceError, parse_sequence, repeat_to
 from thrums.core.model import Color, Draft
 from thrums.core.validate import format_indices
+from thrums.core.yarn import Yarn
 from thrums.ui.dialogs.common import tr
 from thrums.ui.panels.palette import color_name, paint_skein, skein_icon
 from thrums.ui.theme import Theme
@@ -39,11 +41,21 @@ _HEX = re.compile(r"#?([0-9a-fA-F]{6})")
 class ColorDialog(QDialog):
     """Name and color of one palette entry."""
 
-    def __init__(self, color: Color, theme: Theme, parent: QWidget | None = None, *, title: str):
+    def __init__(
+        self,
+        color: Color,
+        theme: Theme,
+        parent: QWidget | None = None,
+        *,
+        title: str,
+        yarns: Mapping[str, Yarn] | None = None,
+        yarn_id: str | None = None,
+    ):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.theme = theme
         self._color = color
+        self.yarns = dict(yarns or {})
         col = QVBoxLayout(self)
         form = QFormLayout()
         self.name = QLineEdit(color.name or "")
@@ -59,13 +71,51 @@ class ColorDialog(QDialog):
         row.addWidget(choose)
         form.addRow(tr("Name"), self.name)
         form.addRow(tr("Color"), row)
+        # Yarn link (stage 9): choosing a yarn offers its colors.
+        self.yarn = QComboBox()
+        self.yarn.addItem(tr("No yarn"), None)
+        for y in sorted(self.yarns.values(), key=lambda y: y.name.casefold()):
+            self.yarn.addItem(y.name, y.id)
+        self.yarn.setCurrentIndex(max(0, self.yarn.findData(yarn_id)))
+        self.yarn.currentIndexChanged.connect(self._show_yarn_colors)
+        self.yarn_colors = QGridLayout()
+        self.yarn_colors.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        self.yarn_color_buttons: list[QPushButton] = []
+        if self.yarns:
+            form.addRow(tr("Yarn"), self.yarn)
+            form.addRow("", self.yarn_colors)
         col.addLayout(form)
+        self._show_yarn_colors()
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         col.addWidget(self.buttons)
+
+    def _show_yarn_colors(self) -> None:
+        for b in self.yarn_color_buttons:
+            self.yarn_colors.removeWidget(b)
+            b.deleteLater()
+        self.yarn_color_buttons = []
+        yarn = self.yarns.get(self.yarn.currentData() or "")
+        for i, c in enumerate(yarn.colors if yarn else ()):
+            b = QPushButton(skein_icon(c, self.theme), c.name or _hex_text(c))
+            b.setAutoDefault(False)
+            b.setToolTip(tr("Use this color of the yarn"))
+            b.clicked.connect(lambda _c=False, c=c: self.use_color(c))
+            self.yarn_colors.addWidget(b, i // 3, i % 3)
+            self.yarn_color_buttons.append(b)
+
+    def use_color(self, c: Color) -> None:
+        self._set(Color(c.r, c.g, c.b))
+        self.hex.setText(_hex_text(c))
+        if c.name:
+            self.name.setText(c.name)
+
+    def yarn_id(self) -> str | None:
+        value: str | None = self.yarn.currentData()
+        return value
 
     def _hex_edited(self, text: str) -> None:
         m = _HEX.fullmatch(text.strip())
@@ -90,6 +140,10 @@ class ColorDialog(QDialog):
     def color(self) -> Color:
         c = self._color
         return Color(c.r, c.g, c.b, self.name.text().strip() or None)
+
+
+def _hex_text(c: Color) -> str:
+    return f"#{c.r:02X}{c.g:02X}{c.b:02X}"
 
 
 class _Skein(QWidget):

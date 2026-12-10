@@ -256,3 +256,36 @@ Affects: SPEC sections 8, 10, 11, 14; stages 7, 8, 10, 11.
 - Thread drawdown: each cell is a thread segment shaded across its width, with the crossing thread darkened in the gap. Below 4 device pixels per cell it falls back to flat cloth, where segments would be invisible. View > Thread Drawdown (Ctrl+Shift+K); also `thrums render --drawdown thread`.
 - `tests/app/test_settings.py` used `drawdown="thread"` as its example of an invalid value; "thread" is now valid, so the example became "plaid". The test still checks that an unknown drawdown falls back to "ink".
 - After review: wrapped text uses `WrappedLabel`, which sets its minimum height from its width, because Qt's scroll area and dialogs do not pass height-for-width up their layouts. Color names in sequences are matched exactly (ignoring case and spacing); general color words such as "blue" are not mapped to palette colors, since that would mean guessing. Instead the dialog shows the palette's names and lists them in the error.
+
+## 2026-12-09: Stage 9 design answers
+
+- **Sett estimates for other structures:** only plain weave (WPI / 2) and twill (WPI x 2/3) get a WPI estimate. Satin, lace, basket and other structures show no estimate and say why; factors can be added later once sourced (SPEC 15 stays open).
+- **Built-in yarns:** grist only, computed from the count. WPI and suggested setts stay empty. Instead, Thrums supports building a personal yarn library that could later become a shared, community resource: "Save to My Yarns" (one schema-valid JSON file per yarn, with a `source` for every measured or quoted figure), `thrums yarn export`, `thrums yarn validate`, `thrums yarn import`, and `CONTRIBUTING-YARNS.md` describing how to contribute sourced entries.
+- **`sett_far_from_estimate`:** warns when the draft's sett differs from the estimate by more than 20%. The margin is a setting.
+- **Units:** a Metric / Imperial choice in the View menu (default metric) controls how sett, picks per unit and width are shown. Grist is always shown in both m/kg and yd/lb.
+
+## 2026-12-09: Stage 9 implementation choices
+
+- **Count notation:** cotton, linen and metric counts are read count/ply ("8/2", "Nm 20/2"); worsted counts are read ply/count ("2/18 worsted"), following each system's usual convention. A count with no system ("8/2") is refused with a request to choose the system; Thrums never guesses. The yarn editor shows the reading ("read as Nm 34/2") and live grist in both m/kg and yd/lb.
+- **Built-in yarns:** the 12 examples from SPEC 7.3, ids `generic/...`, counts only. "20/2 silk" is stored as spun silk in the metric system (Nm 20/2), with a note to change it if the label says otherwise. Pearl cotton is marked mercerized (it is by definition); other yarns leave mercerization unknown unless the name says so.
+- **Integrity:** a yarn with WPI or suggested setts must have a `source`, checked when loading any yarn file, in drafts, and in the yarn editor. Adding figures to a yarn that had none (for example a built-in yarn) requires a new source; the old one cannot vouch for them.
+- **Supplier setts** (open, balanced, dense) apply whatever the structure; the balanced value is the estimate and the range is shown.
+- **Yarns in drafts** are copies (SPEC 4). Editing a yarn in a draft changes only the draft's copy; "Save to My Yarns" stores it in `$XDG_CONFIG_HOME/thrums/yarns/`. A saved built-in yarn keeps its id, so the saved copy replaces the built-in one locally.
+- **Yarn fields:** `contributed_by` was added to the SPEC 7.1 fields, for credit in shared files (like loom presets).
+- **File format v2:** `migrate_1_to_2` adds empty `yarns` and `cloth`, and clears palette `yarn_id` links (version 1 had no yarns for them to point to). In version 2, a link to a yarn the file does not include is an error.
+- **Sidebar:** new Cloth (structure, sett, picks, width in reed, estimate with "Use Estimate") and Yarns sections. The palette's color dialog links a color to a draft yarn and offers that yarn's colors.
+- **Numbers in spin boxes** follow American English ("9.5") whatever the system locale, so they match the rest of the interface.
+- `tests/io/test_native_stage4.py`: three migration scaffolding tests built their "version 1 file" by saving a draft, which now writes version 2. They now read a real version 1 fixture; their assertions are unchanged.
+- The Hypothesis draft strategy now generates yarns, links, sett, picks and structure, and the random command sequences include the stage 9 commands, so the save/load and undo/redo property tests cover them.
+
+## 2026-12-10: Stage 9 review fixes
+
+- The sett and picks boxes accept typing wherever the cursor is: over "Not set", after the last decimal, or in an emptied box (which means "Not set"). Letters are dropped as you type, a comma counts as a decimal point, and values keep up to two decimals ("7.25 per cm").
+- Linking palette colors to a yarn was only possible from the palette's color dialog, which was hard to find. The Yarns section now has a Colors button: a checklist of palette colors for the selected yarn. A color linked to another yarn says so ("(now B)"), and ticking it moves it to the selected yarn. Rows say "not linked to a color yet" until a color is linked.
+- When the Draft section is collapsed, its heading shows the draft title ("Draft - Bob"). The other sections keep plain headings.
+- **Blank ends and picks are a note, not a warning** (user's choice, over hiding them, a save report, or dropping the rules). A new or half-drafted draft listed "Ends 1-40 never interlace" and "Picks 1-40 raise no shafts" as warnings. Now:
+  - New informational rule `not_drafted`: one note, "Not drafted yet: ends 2-40 and picks 2-40." An end is blank when it is on no shaft; a pick is blank when it presses no treadle (or has an empty liftplan row). It sits with the other notes and is never highlighted on the canvas.
+  - `end_never_interlaces` (SPEC 6.3) checks threaded ends only, judged on drafted picks only, once at least two picks are drafted.
+  - `pick_no_interlace` checks drafted picks only. A pick that presses a treadle tied to nothing, or lifts every shaft, is still a warning.
+  - On a sinking-shed liftplan loom, an empty liftplan row physically raises every shaft, but it is treated as blank like any other empty row.
+  - Tests: five tests used a blank end or pick as their example of the two rules. Each now uses a real mistake (an end threaded on a shaft no treadle lifts; a pick pressing a treadle tied to nothing; all shafts sinking), keeping its purpose; `test_violations_are_cached_and_refreshed` now expects `not_drafted` after unthreading an end. New tests cover the note and the two-pick threshold.

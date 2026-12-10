@@ -254,6 +254,12 @@ def test_current_version_needs_no_migration() -> None:
     assert migrate(data) is not data
 
 
+def _version_1_document() -> dict[str, Any]:
+    """A real version 1 file (the stage 4 fixtures are version 1)."""
+    data: dict[str, Any] = copy.deepcopy(load_fixture("twill_2_2").data)
+    return data
+
+
 def test_migrations_run_in_order_without_touching_the_input(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -272,7 +278,7 @@ def test_migrations_run_in_order_without_touching_the_input(
         d["version"] = 3
         return d
 
-    original = json.loads(dumps(_twill()))  # a version 1 file, written before patching
+    original = _version_1_document()
     assert original["version"] == 1
     monkeypatch.setattr(native, "CURRENT_VERSION", 3)
     monkeypatch.setattr(native, "MIGRATIONS", {1: one_to_two, 2: two_to_three})
@@ -288,7 +294,7 @@ def test_migrations_run_in_order_without_touching_the_input(
 
 
 def test_missing_migration_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    data = json.loads(dumps(_twill()))
+    data = _version_1_document()
     monkeypatch.setattr(native, "CURRENT_VERSION", 2)
     monkeypatch.setattr(native, "MIGRATIONS", {})
     with pytest.raises(DraftFormatError, match="cannot upgrade a version 1 file"):
@@ -296,7 +302,7 @@ def test_missing_migration_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_migration_must_set_the_version(monkeypatch: pytest.MonkeyPatch) -> None:
-    data = json.loads(dumps(_twill()))
+    data = _version_1_document()
     monkeypatch.setattr(native, "CURRENT_VERSION", 2)
     monkeypatch.setattr(native, "MIGRATIONS", {1: lambda d: d})
     with pytest.raises(DraftFormatError, match="upgrading to version 2 failed"):

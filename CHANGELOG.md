@@ -2,6 +2,20 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 9: Yarns and sett
+
+- `core/yarn.py`: count systems (cotton, linen, worsted, metric, tex, denier, direct) with exact grist in m/kg and yd/lb; lenient count parsing ("8/2" with a system, "Nm 16/2", "tex 30x2", "3360 ypp", "420 m/100g") that never guesses an unnamed system; fibers; `Yarn`; yarn files and the library (built-in, then `$XDG_CONFIG_HOME/thrums/yarns/`, user entries override built-ins, broken files skipped with a warning).
+- Built-in library of 12 generic yarns, grist computed from the count, no WPI or setts (`resources/yarns/builtin.json`), and `resources/schemas/yarn.schema.json`.
+- `core/sett.py`: `estimate_sett` (supplier setts, then WPI rules of thumb for plain weave and twill, otherwise none, with the reason), dominant warp yarn for mixed warps, width in reed.
+- Validation: `sett_far_from_estimate` (margin 20%, a setting); `width_exceeded` now has a sett to work with.
+- File format version 2 with `yarns` and `cloth`; `migrate_1_to_2`; clear errors for bad yarns and dangling links.
+- Commands: `AddYarn`, `RemoveYarn`, `LinkPaletteYarn`, `SetSett`, `SetPpcm`, `SetStructure`.
+- Window: Cloth section (structure, sett, picks, width in reed, sett estimate with its basis and a reminder to sample, Use Estimate); Yarns section (yarns with skein chips, Library, New, Edit, Remove); yarn library browser (search; fiber, count system and grist range filters; Add to Draft); yarn editor (count with live grist, WPI with how-to-measure help, suggested setts, colors, source, notes, Save to My Yarns); the palette's color dialog links a color to a yarn and offers its colors; View > Units (metric or imperial).
+- CLI: `thrums yarn list|show|grist|sett|validate|export|import`.
+- Review fixes: typing into the sett and picks boxes works anywhere; a Colors button in the Yarns section links palette colors to the selected yarn; the collapsed Draft section shows the draft title; blank ends and picks are one "Not drafted yet" note instead of warnings.
+- `CONTRIBUTING-YARNS.md`: building and sharing a sourced yarn library.
+- Tests: grist for every count system (including 8/2 cotton = 3360 yd/lb and 16/2 linen = 2400 yd/lb), parser cases including ambiguous input, each sett estimate path, the sett rule, version 1 files loading and migrating, version 2 round trips and errors, yarn library schema validation and overrides, My Yarns, the yarn CLI, and pytest-qt tests for adding a yarn and seeing the estimate, the editor, the browser filters, units, palette links, and removing a yarn. Property tests now cover yarns and the new commands. No snapshot images changed.
+
 ## Stage 8: Color
 
 - Palette panel in the sidebar: the draft's colors as small skeins; the current color has a ring and a check mark. Add a named swatch (12 natural-dye starters) or any color through the color picker, edit a color's name and value, remove a color (if threads use it, Thrums lists the ends and picks and asks which color replaces it; one undo step).
