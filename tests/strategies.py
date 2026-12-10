@@ -78,7 +78,9 @@ def commands_for(draft: Draft, draw: Callable[..., Any], stroke: int) -> Command
         kinds += ["thread", "warp"]
     if draft.num_picks:
         kinds += ["weft"]
-    kinds += ["transform", "transform"]
+    kinds += ["transform", "transform", "draw"]
+    if draft.drawing is not None and draft.num_ends and draft.num_picks:
+        kinds += ["paint_drawing", "paint_drawing"]
     kind = draw(st.sampled_from(kinds))
 
     def cell(q: Quadrant) -> tuple[int, int]:
@@ -127,6 +129,19 @@ def commands_for(draft: Draft, draw: Callable[..., Any], stroke: int) -> Command
         return c.SetSett(value) if which == "sett" else c.SetPpcm(value)
     if kind == "transform":
         return _transform_for(draft, draw)
+    if kind == "draw":
+        return c.StopDrawing() if draft.drawing is not None else c.StartDrawing()
+    if kind == "paint_drawing":
+        pts = draw(
+            st.lists(
+                st.tuples(st.integers(0, draft.num_picks - 1), st.integers(0, draft.num_ends - 1)),
+                min_size=1,
+                max_size=5,
+            )
+        )
+        return c.PaintDrawing(
+            pts, draw(st.booleans()), stroke=draw(st.sampled_from([stroke, None]))
+        )
     if kind == "resize":
         return c.ResizeDraft(
             num_ends=draw(st.integers(0, 12)),

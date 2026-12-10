@@ -22,6 +22,7 @@ import numpy as np
 
 from thrums.core import transforms
 from thrums.core.convert import change_loom, change_loom_removing
+from thrums.core.drawcloth import rederive, start_drawing, stop_drawing
 from thrums.core.loom import LoomProfile
 from thrums.core.model import (
     BoolGrid,
@@ -129,8 +130,21 @@ class Command(Protocol):
 # ---------------------------------------------------------------- helpers
 
 
+DRAWING_OWNS_GRIDS = (
+    "In draw cloth mode the threading, tie-up and treadling follow from the drawing. "
+    "Choose Draft > Edit Threads to edit them."
+)
+
+
+def _not_drawing(draft: Draft) -> None:
+    if draft.drawing is not None:
+        raise CommandRejectedError(DRAWING_OWNS_GRIDS)
+
+
 def grid_of(draft: Draft, quadrant: Quadrant) -> BoolGrid:
-    """The editable grid for ``quadrant``; rejects quadrants the draft's mode does not use."""
+    """The editable grid for ``quadrant``; rejects quadrants the draft's mode does not use,
+    and every grid in draw cloth mode (the drawing is the source of truth)."""
+    _not_drawing(draft)
     if quadrant not in EDITABLE:
         raise CommandRejectedError(f"the {quadrant.value.lower()} cannot be edited directly")
     treadle_only = quadrant in (Quadrant.TIEUP, Quadrant.TREADLING)
@@ -267,6 +281,7 @@ class SetThreadingShaft:
         return _cell_regions(Quadrant.THREADING)
 
     def apply(self, draft: Draft) -> None:
+        _not_drawing(draft)
         for end, shaft in self._steps:
             if not 0 <= end < draft.num_ends:
                 raise CommandRejectedError(f"end {end + 1} does not exist")
@@ -543,12 +558,14 @@ class ResizeDraft(_Snapshot):
 
     def build(self, draft: Draft) -> Draft:
         try:
-            return resize(
-                draft,
-                num_ends=self.num_ends,
-                num_picks=self.num_picks,
-                num_shafts=self.num_shafts,
-                num_treadles=self.num_treadles,
+            return rederive(  # draw cloth mode: the grids follow the resized drawing
+                resize(
+                    draft,
+                    num_ends=self.num_ends,
+                    num_picks=self.num_picks,
+                    num_shafts=self.num_shafts,
+                    num_treadles=self.num_treadles,
+                )
             )
         except ValueError as exc:
             raise CommandRejectedError(str(exc)) from None
@@ -869,3 +886,104 @@ class TreadleAsDrawnIn(_Transform):
 
     def transform(self, draft: Draft) -> Draft:
         return transforms.treadle_as_drawn_in(draft)
+
+
+# ---------------------------------------------------------------- draw cloth mode (stage 11)
+
+GRID_REGIONS = frozenset(
+    {Region.THREADING, Region.TIEUP, Region.TREADLING, Region.LIFTPLAN, Region.DRAWDOWN}
+)
+
+
+@dataclass
+class PaintDrawing:
+    """Set cells of the drawing (pick, end) and rebuild the grids from it. Commands with
+    the same ``stroke`` id (one mouse drag) merge into a single undo step."""
+
+    cells: Sequence[tuple[int, int]]
+    value: bool
+    stroke: int | None = None
+    label: str = "Draw cloth"
+    _old: dict[tuple[int, int], bool] = field(default_factory=dict, init=False, repr=False)
+    _grids: tuple[BoolGrid, ...] | None = field(default=None, init=False, repr=False)
+
+    @property
+    def regions(self) -> frozenset[Region]:
+        return GRID_REGIONS
+
+    def apply(self, draft: Draft) -> None:
+        drawing = draft.drawing
+        if drawing is None:
+            raise CommandRejectedError(
+                "The drawdown follows from the threading and treadling. Choose Draft > Draw "
+                "Cloth to draw it."
+            )
+        cells = [(int(r), int(c)) for r, c in self.cells]
+        for r, c in cells:
+            _check_cell(drawing, r, c)
+        self._grids = _grids(draft)
+        self._old = {}
+        for r, c in cells:
+            self._old.setdefault((r, c), bool(drawing[r, c]))
+        for r, c in cells:
+            drawing[r, c] = self.value
+        _set_grids(draft, rederive(draft))
+
+    def revert(self, draft: Draft) -> None:
+        assert draft.drawing is not None, "revert outside draw cloth mode"
+        assert self._grids is not None, "revert before apply"
+        for (r, c), old in self._old.items():
+            draft.drawing[r, c] = old
+        draft.threading, draft.tieup, draft.treadling, draft.liftplan = (
+            g.copy() for g in self._grids
+        )
+
+    def touched(self, draft: Draft) -> Touched:
+        cells = list(self._old) or [(int(r), int(c)) for r, c in self.cells]
+        return Touched(ends=frozenset(c for _, c in cells), picks=frozenset(r for r, _ in cells))
+
+    def merge(self, other: Command) -> bool:
+        if not (
+            isinstance(other, PaintDrawing)
+            and self.stroke is not None
+            and other.stroke == self.stroke
+            and other.value == self.value
+        ):
+            return False
+        for cell, old in other._old.items():
+            self._old.setdefault(cell, old)  # keep the value from before the stroke
+        self.cells = [*self.cells, *other.cells]
+        return True  # self._grids still holds the grids from before the stroke
+
+
+def _grids(draft: Draft) -> tuple[BoolGrid, ...]:
+    return tuple(g.copy() for g in (draft.threading, draft.tieup, draft.treadling, draft.liftplan))
+
+
+def _set_grids(draft: Draft, source: Draft) -> None:
+    draft.threading, draft.tieup, draft.treadling, draft.liftplan = _grids(source)
+
+
+@dataclass
+class StartDrawing(_Snapshot):
+    """Draw cloth mode for this draft: its drawdown becomes the drawing and the grids are
+    rebuilt from it (the UI confirms first when that renumbers them)."""
+
+    label: str = "Draw cloth"
+
+    def build(self, draft: Draft) -> Draft:
+        if draft.drawing is not None:
+            raise CommandRejectedError("The draft is already in draw cloth mode.")
+        return start_drawing(draft)
+
+
+@dataclass
+class StopDrawing(_Snapshot):
+    """Back to the thread editor: the grids stay and the drawdown follows them again."""
+
+    label: str = "Edit threads"
+
+    def build(self, draft: Draft) -> Draft:
+        if draft.drawing is None:
+            raise CommandRejectedError("The draft is not in draw cloth mode.")
+        return stop_drawing(draft)

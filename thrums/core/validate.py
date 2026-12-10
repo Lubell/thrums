@@ -21,6 +21,7 @@ from numpy.typing import NDArray
 
 from thrums.core.analysis import drafted_picks, float_analysis, threaded_ends
 from thrums.core.analysis import repeat_length as repeat_length  # moved; still exported
+from thrums.core.drawcloth import Need, misfit
 from thrums.core.drawdown import compute_drawdown, lifted_shafts, selected_shafts
 from thrums.core.loom import LoomProfile, LoomType
 from thrums.core.model import BoolGrid, ControlMode, Draft, Quadrant
@@ -335,6 +336,10 @@ def soft_violations(
     if config.float_limit is not None:
         out += _long_floats(draft, config.float_limit, config.float_wrap)
 
+    need = misfit(draft)
+    if need is not None:
+        out.append(_drawing_needs_more(draft, need))
+
     blank_ends = np.flatnonzero(~threaded)
     blank_picks = np.flatnonzero(~drafted)
     if blank_ends.size or blank_picks.size:
@@ -387,6 +392,34 @@ def soft_violations(
             )
         )
     return out
+
+
+def _drawing_needs_more(draft: Draft, need: Need) -> Violation:
+    """ "This drawing needs 6 shafts; the loom has 4." (DECISIONS 2026-12-10)"""
+    loom = draft.loom
+    treadles = loom.num_treadles or 0
+    short_shafts = need.shafts > loom.num_shafts
+    short_treadles = draft.control_mode is ControlMode.TREADLE and need.treadles > treadles
+    if short_shafts and short_treadles:
+        what = (
+            f"{need.shafts} shafts and {need.treadles} treadles; the loom has "
+            f"{loom.num_shafts} shafts and {treadles} treadles"
+        )
+    elif short_shafts:
+        what = f"{need.shafts} shafts; the loom has {loom.num_shafts}"
+    else:
+        what = f"{need.treadles} treadles; the loom has {treadles}"
+    grids = (
+        "threading, tie-up and treadling"
+        if draft.control_mode is ControlMode.TREADLE
+        else "threading and liftplan"
+    )
+    return Violation(
+        "drawing_needs_more",
+        Severity.SOFT,
+        Location(),
+        f"This drawing needs {what}. The {grids} show the last drawing that fit.",
+    )
 
 
 def _long_floats(draft: Draft, limit: int, wrap: bool) -> list[Violation]:

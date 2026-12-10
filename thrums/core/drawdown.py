@@ -39,12 +39,20 @@ def lifted_shafts(draft: Draft) -> BoolGrid:
     return lifted
 
 
-def compute_drawdown(draft: Draft) -> BoolGrid:
-    """Interlacement: (num_picks, num_ends), True where the warp is on top.
+def woven_drawdown(draft: Draft) -> BoolGrid:
+    """What the threading, tie-up and treadling (or liftplan) weave: (num_picks, num_ends),
+    True where the warp is on top (SPEC 5).
 
     Ends threaded on no shaft are never lifted, so the weft covers them.
     """
     return _bool_matmul(lifted_shafts(draft), draft.threading.T)
+
+
+def compute_drawdown(draft: Draft) -> BoolGrid:
+    """The cloth: the drawing in draw cloth mode (stage 11), otherwise what the grids weave."""
+    if draft.drawing is not None:
+        return draft.drawing.copy()
+    return woven_drawdown(draft)
 
 
 def drawdown_columns(draft: Draft, ends: IndexArray) -> BoolGrid:
@@ -53,11 +61,15 @@ def drawdown_columns(draft: Draft, ends: IndexArray) -> BoolGrid:
     Equal to ``compute_drawdown(draft)[:, ends]``, but only those ends are computed,
     so a view can refresh after a threading edit without redoing the whole cloth.
     """
+    if draft.drawing is not None:
+        return draft.drawing[:, ends].copy()
     return _bool_matmul(lifted_shafts(draft), draft.threading[ends].T)
 
 
 def drawdown_rows(draft: Draft, picks: IndexArray) -> BoolGrid:
     """Rows ``picks`` of the drawdown: (len(picks), num_ends)."""
+    if draft.drawing is not None:
+        return draft.drawing[picks].copy()
     if draft.control_mode is ControlMode.LIFTPLAN:
         selected = draft.liftplan[picks]
     else:

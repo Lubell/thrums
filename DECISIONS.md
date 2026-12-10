@@ -317,3 +317,9 @@ Decision (user's choices):
 ## 2026-12-10: Switching tools clears the selection
 
 Decision (user's choice): choosing Draw, Erase or Pick Color clears the selection, so no stale band is left over the grid while drawing. The Transform menu still works with any tool; without a selection its dialog starts with all ends or picks. A transform run while another tool is active leaves no selection behind; with the Select tool on, the selection follows the result as before.
+
+## 2026-12-10: Stage 11 design answers
+
+Decision (user's choices), adding to the 2026-12-09 draw cloth decision:
+- **Too many shafts or treadles:** a stroke that makes the drawing need more shafts (distinct end patterns) or treadles (distinct pick patterns) than the loom has is kept. A warning says how many it needs ("This drawing needs 6 shafts; the loom has 4."), and the threading, tie-up and treadling keep showing the last drawing that fit until the drawing is simplified or the loom changed.
+- **Where draw mode starts:** from New Draft ("Start by drawing the cloth"), and from Draft > Draw Cloth for an open draft, whose current drawdown becomes the drawing. Its threading, tie-up and treadling are then rebuilt in first-appearance order, so Thrums asks first when that would change them. Draft > Edit Threads switches back.

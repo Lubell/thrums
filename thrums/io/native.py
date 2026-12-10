@@ -67,11 +67,12 @@ __all__ = [
     "load",
     "migrate",
     "migrate_1_to_2",
+    "migrate_2_to_3",
     "save",
 ]
 
 FORMAT_NAME = "thrums"
-CURRENT_VERSION = 2
+CURRENT_VERSION = 3
 EXTENSION = ".thrums"
 BACKUP_SUFFIX = ".bak"
 
@@ -93,9 +94,17 @@ def migrate_1_to_2(data: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def migrate_2_to_3(data: dict[str, Any]) -> dict[str, Any]:
+    """Version 2 has no draw cloth mode: the draft is in the thread editor."""
+    out = dict(data)
+    out["version"] = 3
+    out["drawing"] = None
+    return out
+
+
 # MIGRATIONS[n] turns a version n document into a version n + 1 document (and
 # sets "version" to n + 1).
-MIGRATIONS: dict[int, Migration] = {1: migrate_1_to_2}
+MIGRATIONS: dict[int, Migration] = {1: migrate_1_to_2, 2: migrate_2_to_3}
 
 
 def _require(data: Mapping[str, Any], key: str, where: str = "file") -> Any:
@@ -177,7 +186,14 @@ def _loom_from_dict(data: Any) -> LoomProfile:
 
 
 def _grid(
-    rows: Any, num_rows: int, num_cols: int, name: str, row_word: str, col_word: str, limit: str
+    rows: Any,
+    num_rows: int,
+    num_cols: int,
+    name: str,
+    row_word: str,
+    col_word: str,
+    limit: str,
+    owner: str = "the loom",
 ) -> BoolGrid:
     """Decode a list of 1-based index lists into a bool grid."""
     if not isinstance(rows, list):
@@ -193,7 +209,7 @@ def _grid(
             if not 1 <= idx <= num_cols:
                 raise DraftFormatError(
                     f"{name} {row_word} {r + 1} refers to {col_word} {idx}, "
-                    f"but the loom has {num_cols} {limit}"
+                    f"but {owner} has {num_cols} {limit}"
                 )
             grid[r, idx - 1] = True
     return grid
@@ -344,6 +360,11 @@ def draft_from_dict(data: Any) -> Draft:
                 "does not include"
             )
     sett, ppcm, structure = _cloth(data.get("cloth"))
+    drawing = None
+    if data.get("drawing") is not None:
+        drawing = _grid(
+            data["drawing"], picks, ends, "drawing", "pick", "end", "ends", owner="the draft"
+        )
     meta_data = data.get("meta") or {}
     if not isinstance(meta_data, dict):
         raise DraftFormatError("'meta' must be an object")
@@ -367,6 +388,7 @@ def draft_from_dict(data: Any) -> Draft:
         ppcm=ppcm,
         yarns=yarns,
         structure=structure,
+        drawing=drawing,
     )
 
 
@@ -476,6 +498,8 @@ def draft_to_dict(draft: Draft) -> dict[str, Any]:
             "ppcm": draft.ppcm,
             "structure": draft.structure.value if draft.structure else None,
         },
+        # Draw cloth mode: per pick, the 1-based ends where the warp is on top.
+        "drawing": None if draft.drawing is None else indices_to_rows(draft.drawing),
     }
 
 

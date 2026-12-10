@@ -253,7 +253,7 @@ def test_drafts_with_yarns_save_and_open(
     w.ask_save_path = lambda: path  # type: ignore[method-assign]
     assert w.save()
     data = json.loads(path.read_text(encoding="utf-8"))
-    assert data["version"] == 2
+    assert data["version"] == 3
     assert data["cloth"] == {"sett_epcm": 12.0, "ppcm": None, "structure": "TWILL"}
     assert list(data["yarns"]) == [LINEN]
 

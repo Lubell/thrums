@@ -33,8 +33,9 @@ def _v1(name: str) -> dict[str, Any]:
     return data
 
 
-def test_current_version_is_2() -> None:
-    assert CURRENT_VERSION == 2
+def test_current_version_is_3() -> None:
+    # Version 3 (stage 11) adds the drawing; the version 1 to 2 step is still the same.
+    assert CURRENT_VERSION == 3
     assert native.MIGRATIONS[1] is migrate_1_to_2
 
 
@@ -47,7 +48,7 @@ def test_version_1_files_load_and_migrate(name: str) -> None:
     assert draft.yarns == {}
     assert (draft.sett_epcm, draft.ppcm, draft.structure) == (None, None, None)
     saved = json.loads(dumps(draft))
-    assert saved["version"] == 2
+    assert saved["version"] == CURRENT_VERSION
     assert saved["cloth"] == {"sett_epcm": None, "ppcm": None, "structure": None}
     assert draft_from_dict(saved) == draft
 
