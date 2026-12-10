@@ -33,9 +33,10 @@ def _v1(name: str) -> dict[str, Any]:
     return data
 
 
-def test_current_version_is_3() -> None:
-    # Version 3 (stage 11) adds the drawing; the version 1 to 2 step is still the same.
-    assert CURRENT_VERSION == 3
+def test_current_version_is_4() -> None:
+    # Version 3 (stage 11) adds the drawing, version 4 (stage 15) the quantity plan;
+    # the version 1 to 2 step is still the same.
+    assert CURRENT_VERSION == 4
     assert native.MIGRATIONS[1] is migrate_1_to_2
 
 

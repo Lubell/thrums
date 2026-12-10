@@ -26,6 +26,7 @@ from thrums.core.loom import (
     preset_to_dict,
 )
 from thrums.core.model import ControlMode, Draft
+from thrums.core.quantities import quantities_text
 from thrums.core.sett import STRUCTURE_LABELS, Structure, estimate_sett, why_no_estimate
 from thrums.core.units import CM_PER_INCH
 from thrums.core.validate import INFORMATIONAL_RULES, Severity, Violation, has_hard, validate
@@ -551,6 +552,12 @@ def cmd_render(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_quantities(args: argparse.Namespace) -> int:
+    draft = _load_draft(args.file)
+    sys.stdout.write(quantities_text(draft, imperial=args.units == "imperial"))
+    return EXIT_OK
+
+
 def cmd_cards(args: argparse.Namespace) -> int:
     out: Path | None = args.output
     suffix = out.suffix.lower() if out is not None else ".txt"
@@ -655,6 +662,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ren.add_argument("--force", action="store_true", help="replace OUT if it exists")
     ren.set_defaults(func=cmd_render)
+
+    qty = sub.add_parser("quantities", help="warp and weft lengths, weights and how much to buy")
+    qty.add_argument("file", type=Path, metavar="FILE", help="a .thrums or .wif draft")
+    qty.add_argument(
+        "--units", choices=["metric", "imperial"], default="metric", help="default: metric"
+    )
+    qty.set_defaults(func=cmd_quantities)
 
     cards = sub.add_parser(
         "cards", help="loom cards: the threading, tie-up and treadling to read at the loom"

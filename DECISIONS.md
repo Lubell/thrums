@@ -396,3 +396,30 @@ User's choices:
 - **Tie-up wording:** "the shafts each treadle raises" (rising shed) or "lowers" (sinking shed). On a countermarch loom each treadle line lists both: "raises 1, 2; lowers 3, 4" (the other way round on a sinking shed). Computed from the tie-up, not from loom references.
 - **Paper:** Letter or A4 portrait, half-inch margins; A4 when the units are metric, Letter when imperial. The window does not ask; the CLI takes `--paper`.
 - **Not included:** the draft picture tiled across pages (stage 13 left it for this stage, but the user chose threading and treadling cards only), and a print dialog (the user chose PDF and text).
+
+## 2026-12-10: Stage 15 is the warp and weft quantity calculator
+
+Decision: after stage 14 the user approved Claude's pick of the next "Later" item, the quantity calculator.
+
+User's choices:
+- **Inputs:** finished length per piece, number of pieces, fringe or hems per piece, loom waste, a warp take-up and shrinkage percentage and a weft take-up percentage. The percentages and loom waste start from cited figures (below), so the weaver can finish a piece and compare.
+- **Sidebar, saved:** a Quantities section in the sidebar that updates as the draft changes; its inputs are saved in the .thrums file (format version 4). CLI: `thrums quantities`.
+- **How much to buy:** for each yarn the weaver enters how much a cone or skein holds (grams or meters), and Thrums says how many to buy, rounded up.
+- **The draft is the whole warp:** its ends are all the warp ends, as the width in reed already assumes.
+- **Measure and compare:** optional lengths measured on the loom, off the loom and after finishing give the actual take-up and shrinkage beside the planned figure, and a button copies the actual figure into the plan.
+
+Starting values (approved by the user after checking the sources): all from "Ask Madelyn" columns by Madelyn van der Hoogt, Handwoven magazine.
+- **Warp take-up and shrinkage: 10%** of the on-loom length. "How Much Yarn Do I Need to Weave a Project?" (https://handwovenmagazine.com/calculating-yarn/): "I usually allow 10 percent for cottons and other spun yarns that do not shrink very much when woven in plain weave or similar structures", more for yarns or structures that shrink a lot. "How Do I Figure Out a New Warp Length?" (https://handwovenmagazine.com/determining-warp-length/) gives the base: "around ten percent of the on-loom length, depending on the weave structure."
+- **Weft take-up: 10%.** calculating-yarn: "We also need to add 10 percent to the weft calculation to account for weft take-up."
+- **Loom waste: 27 inches (68.6 cm).** calculating-yarn: "In Handwoven magazine projects, we allow at least 27" for total loom waste" (15 to 30 inches depending on the loom).
+- No source gave a separate wet-finishing shrinkage figure, so warp take-up and shrinkage are one percentage; the measured comparison still shows them apart. The app labels these values as starting points from Handwoven magazine, to adjust from the weaver's own samples.
+
+## 2026-12-10: Stage 15 implementation choices
+
+- **Formulas:** on-loom length per piece = (finished length + fringe or hems) / (1 - warp take-up and shrinkage), because the source gives that percentage as a share of the on-loom length. Warp length = on-loom length x pieces + loom waste. Each pick uses the width in reed x (1 + weft take-up). Picks woven = picks per cm x on-loom length x pieces, shared among weft colors as in the draft's weft. Weight = length / the yarn's meters per kg.
+- **Yarn lines:** palette colors linked to the same yarn are added together, since that is what is bought. A color with no yarn gets lengths but no weight, with a note saying to link a yarn.
+- **How many to buy** is rounded up; a total that is exactly a whole number of cones is not rounded past it. A put-up in grams needs the yarn's count; without one Thrums says so.
+- **Measured comparison:** take-up is on the loom to off the loom, shrinkage off the loom to finished, and both together on the loom to finished, each as a percentage of the earlier length. "Use for Next Piece" copies the combined figure, rounded to 0.1%, into the warp take-up and shrinkage.
+- **Limits:** warp take-up and shrinkage from 0 to under 100% (the formula divides by what is left); weft take-up 0 to under 1000%; lengths and put-ups above 0; at least 1 piece.
+- **Units:** the plan is stored in cm, grams and meters. The sidebar shows inches, ounces and yards with imperial units.
+- **Undo:** each field is one undoable step when its editing finishes, like sett and picks.

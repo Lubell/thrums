@@ -1,8 +1,9 @@
-"""Native ``.thrums`` JSON format (SPEC section 9), version 2.
+"""Native ``.thrums`` JSON format (SPEC section 9), version 4.
 
 Version 2 adds ``yarns`` (the yarns used, copied in so the file stands alone)
-and ``cloth`` (sett, picks per cm, structure). Version 1 files are migrated by
-``migrate_1_to_2``.
+and ``cloth`` (sett, picks per cm, structure). Version 3 adds ``drawing`` (draw
+cloth mode), version 4 ``quantities`` (the quantity plan). Older files are
+migrated one version at a time.
 
 Grids are stored as lists of 1-based indices per row. Palette indices in
 ``warp_colors`` and ``weft_colors`` are 0-based, as in the SPEC example.
@@ -36,6 +37,9 @@ from thrums.core.model import (
     Draft,
     DraftMeta,
     PaletteEntry,
+    PutUp,
+    PutUpUnit,
+    QuantityPlan,
     ShedType,
 )
 from thrums.core.sett import Structure
@@ -68,11 +72,13 @@ __all__ = [
     "migrate",
     "migrate_1_to_2",
     "migrate_2_to_3",
+    "migrate_3_to_4",
+    "plan_to_dict",
     "save",
 ]
 
 FORMAT_NAME = "thrums"
-CURRENT_VERSION = 3
+CURRENT_VERSION = 4
 EXTENSION = ".thrums"
 BACKUP_SUFFIX = ".bak"
 
@@ -102,9 +108,88 @@ def migrate_2_to_3(data: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def migrate_3_to_4(data: dict[str, Any]) -> dict[str, Any]:
+    """Version 3 has no quantity plan: it gets the starting plan."""
+    out = dict(data)
+    out["version"] = 4
+    out["quantities"] = plan_to_dict(QuantityPlan())
+    return out
+
+
 # MIGRATIONS[n] turns a version n document into a version n + 1 document (and
 # sets "version" to n + 1).
-MIGRATIONS: dict[int, Migration] = {1: migrate_1_to_2, 2: migrate_2_to_3}
+MIGRATIONS: dict[int, Migration] = {1: migrate_1_to_2, 2: migrate_2_to_3, 3: migrate_3_to_4}
+
+
+def plan_to_dict(plan: QuantityPlan) -> dict[str, Any]:
+    return {
+        "finished_length_cm": plan.finished_length_cm,
+        "pieces": plan.pieces,
+        "extra_per_piece_cm": plan.extra_per_piece_cm,
+        "loom_waste_cm": plan.loom_waste_cm,
+        "warp_allowance_pct": plan.warp_allowance_pct,
+        "weft_takeup_pct": plan.weft_takeup_pct,
+        "put_ups": {
+            yarn_id: {"amount": p.amount, "unit": p.unit.value}
+            for yarn_id, p in sorted(plan.put_ups.items())
+        },
+        "measured_on_loom_cm": plan.measured_on_loom_cm,
+        "measured_off_loom_cm": plan.measured_off_loom_cm,
+        "measured_finished_cm": plan.measured_finished_cm,
+    }
+
+
+def _plan(data: Any, yarns: Mapping[str, Any]) -> QuantityPlan:
+    if not isinstance(data, dict):
+        raise DraftFormatError("'quantities' must be an object")
+    where = "quantities"
+
+    def number(key: str, default: float | None) -> float | None:
+        return _number(data[key], f"{where} {key}") if key in data else default
+
+    def required(key: str, default: float) -> float:
+        value = number(key, default)
+        if value is None:
+            raise DraftFormatError(f"{where} {key} must be a number, got null")
+        return value
+
+    pieces = data.get("pieces", 1)
+    if isinstance(pieces, bool) or not isinstance(pieces, int):
+        raise DraftFormatError(f"{where} pieces must be a whole number, got {pieces!r}")
+    raw_put_ups = data.get("put_ups", {})
+    if not isinstance(raw_put_ups, dict):
+        raise DraftFormatError(f"{where} put_ups must be an object")
+    put_ups: dict[str, PutUp] = {}
+    for yarn_id, item in raw_put_ups.items():
+        if yarn_id not in yarns:
+            raise DraftFormatError(
+                f"{where} has a put-up for the yarn {yarn_id}, which the file does not include"
+            )
+        if not isinstance(item, dict):
+            raise DraftFormatError(f"{where} put-up of {yarn_id} must be an object")
+        amount = _number(item.get("amount"), f"{where} put-up amount of {yarn_id}")
+        if amount is None:
+            raise DraftFormatError(f"{where} put-up of {yarn_id} needs an amount")
+        put_ups[yarn_id] = PutUp(
+            amount, _enum(PutUpUnit, item.get("unit"), f"{where} put-up unit of {yarn_id}")
+        )
+    defaults = QuantityPlan()
+    plan = QuantityPlan(
+        finished_length_cm=number("finished_length_cm", None),
+        pieces=pieces,
+        extra_per_piece_cm=required("extra_per_piece_cm", defaults.extra_per_piece_cm),
+        loom_waste_cm=required("loom_waste_cm", defaults.loom_waste_cm),
+        warp_allowance_pct=required("warp_allowance_pct", defaults.warp_allowance_pct),
+        weft_takeup_pct=required("weft_takeup_pct", defaults.weft_takeup_pct),
+        put_ups=put_ups,
+        measured_on_loom_cm=number("measured_on_loom_cm", None),
+        measured_off_loom_cm=number("measured_off_loom_cm", None),
+        measured_finished_cm=number("measured_finished_cm", None),
+    )
+    problems = plan.problems()
+    if problems:
+        raise DraftFormatError(f"{where}: {problems[0]}")
+    return plan
 
 
 def _require(data: Mapping[str, Any], key: str, where: str = "file") -> Any:
@@ -360,6 +445,7 @@ def draft_from_dict(data: Any) -> Draft:
                 "does not include"
             )
     sett, ppcm, structure = _cloth(data.get("cloth"))
+    plan = _plan(data.get("quantities", {}), yarns)
     drawing = None
     if data.get("drawing") is not None:
         drawing = _grid(
@@ -389,6 +475,7 @@ def draft_from_dict(data: Any) -> Draft:
         yarns=yarns,
         structure=structure,
         drawing=drawing,
+        plan=plan,
     )
 
 
@@ -500,6 +587,7 @@ def draft_to_dict(draft: Draft) -> dict[str, Any]:
         },
         # Draw cloth mode: per pick, the 1-based ends where the warp is on top.
         "drawing": None if draft.drawing is None else indices_to_rows(draft.drawing),
+        "quantities": plan_to_dict(draft.plan),
     }
 
 
