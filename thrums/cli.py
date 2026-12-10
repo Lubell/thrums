@@ -585,6 +585,25 @@ def cmd_cards(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_blocks(args: argparse.Namespace) -> int:
+    from thrums.core.blocks import BlockError, BlockStructure, expand
+
+    draft = _load_draft(args.file)
+    _write_output(args.output, args.force)
+    try:
+        expansion = expand(draft, BlockStructure(args.structure))
+    except BlockError as exc:
+        raise CliError(str(exc)) from None
+    for note in expansion.notes:
+        print(f"thrums: note: {note}", file=sys.stderr)
+    try:
+        save(expansion.draft, args.output)
+    except SaveRefusedError as exc:
+        raise CliError(str(exc)) from None
+    print(f"Wrote {args.output} ({describe_loom(expansion.draft)})")
+    return EXIT_OK
+
+
 # ---------------------------------------------------------------- parser
 
 
@@ -687,6 +706,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     cards.add_argument("--force", action="store_true", help="replace OUT if it exists")
     cards.set_defaults(func=cmd_cards)
+
+    blocks = sub.add_parser(
+        "blocks", help="block substitution: expand a profile draft into a full draft"
+    )
+    blocks.add_argument(
+        "file", type=Path, metavar="FILE", help="the profile: each shaft is one block"
+    )
+    blocks.add_argument(
+        "--structure",
+        choices=["summer-and-winter", "twill-blocks"],
+        required=True,
+        help="the unit each block square becomes",
+    )
+    blocks.add_argument(
+        "-o", "--output", type=Path, required=True, metavar="OUT", help="a .thrums file"
+    )
+    blocks.add_argument("--force", action="store_true", help="replace OUT if it exists")
+    blocks.set_defaults(func=cmd_blocks)
 
     gui = sub.add_parser("gui", help="open the Thrums window")
     gui.add_argument("files", type=Path, nargs="*", metavar="FILE", help="drafts to open")

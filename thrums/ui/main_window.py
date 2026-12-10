@@ -80,6 +80,7 @@ from thrums.app.highlights import Highlight, highlights
 from thrums.cards import loom_cards
 from thrums.convention import AMERICAN, EUROPEAN, Convention, ConventionName
 from thrums.core import transforms
+from thrums.core.blocks import BlockError, BlockStructure, expand
 from thrums.core.colors import repeat_to
 from thrums.core.convert import ChangePlan, plan_loom_change, plan_resize
 from thrums.core.drawcloth import grids_change_on_start, misfit
@@ -106,6 +107,7 @@ from thrums.ui.assets import icon_image
 from thrums.ui.canvas import DraftCanvas, Tool
 from thrums.ui.cards_pdf import cards_pdf_bytes
 from thrums.ui.dialogs import common as dialogs
+from thrums.ui.dialogs.blocks import BlocksDialog
 from thrums.ui.dialogs.colors import ColorDialog, ReplaceColorDialog, SequenceDialog
 from thrums.ui.dialogs.export_image import ExportImageDialog
 from thrums.ui.dialogs.loom_browser import ChooseLoomDialog
@@ -307,6 +309,12 @@ class MainWindow(QMainWindow):
             self.tr("Edit &Threads"),
             self.stop_drawing,
             "Ctrl+Shift+T",
+            menu=draft_menu,
+        )
+        self._action(
+            "substitute_blocks",
+            self.tr("Substitute &Blocks..."),
+            self.ask_substitute_blocks,
             menu=draft_menu,
         )
         draft_menu.addSeparator()
@@ -1043,6 +1051,23 @@ class MainWindow(QMainWindow):
         dialog = ResizeDialog(self.document.draft, self)
         if self.run_dialog(dialog):
             self.resize_draft(*dialog.values())
+
+    def ask_substitute_blocks(self) -> bool:
+        """Draft > Substitute Blocks: expand this draft, read as a profile, in a new window."""
+        dialog = BlocksDialog(self.document.draft, self)
+        if not self.run_dialog(dialog):
+            return False
+        return self.substitute_blocks(dialog.chosen()) is not None
+
+    def substitute_blocks(self, structure: BlockStructure) -> MainWindow | None:
+        try:
+            expansion = expand(self.document.draft, structure)
+        except BlockError as exc:
+            self.show_error(self.tr("Could Not Substitute Blocks"), str(exc))
+            return None
+        window = self.app.new_window(Document(expansion.draft))
+        window.statusBar().showMessage(" ".join(expansion.notes), 12000)
+        return window
 
     def resize_draft(self, ends: int, picks: int) -> bool:
         doc = self.document
