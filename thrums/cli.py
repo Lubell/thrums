@@ -51,6 +51,8 @@ from thrums.io.native import (
     load,
     save,
 )
+from thrums.io.wif import EXTENSION as WIF_EXTENSION
+from thrums.io.wif import load_wif, save_wif, wif_path
 from thrums.paths import user_looms_dir, user_yarns_dir
 from thrums.resources import BUILTIN_YARNS, LOOM_PRESETS_DIR
 from thrums.textview import TextMode, describe_loom, render_draft
@@ -79,7 +81,13 @@ def _library() -> PresetLibrary:
 
 
 def _load_draft(path: Path) -> Draft:
+    """A .thrums or .wif file (by extension); WIF notes go to stderr."""
     try:
+        if Path(path).suffix.lower() == WIF_EXTENSION:
+            draft, notes = load_wif(path)
+            for note in notes:
+                _err(f"note: {note}")
+            return draft
         return load(path)
     except DraftFormatError as exc:
         raise CliError(str(exc)) from None
@@ -178,6 +186,29 @@ def cmd_convert(args: argparse.Namespace) -> int:
     except SaveRefusedError as exc:
         raise CliError(str(exc)) from None
     print(f"Wrote {args.output} ({describe_loom(result)})")
+    return EXIT_OK
+
+
+def cmd_wif_export(args: argparse.Namespace) -> int:
+    draft = _load_draft(args.file)
+    output = wif_path(args.output)
+    _write_output(output, args.force)
+    try:
+        save_wif(draft, output)
+    except OSError as exc:
+        raise CliError(f"could not write {output}: {exc.strerror or exc}") from None
+    print(f"Wrote {output}")
+    return EXIT_OK
+
+
+def cmd_wif_import(args: argparse.Namespace) -> int:
+    draft = _load_draft(args.file)
+    _write_output(args.output, args.force)
+    try:
+        save(draft, args.output)
+    except SaveRefusedError as exc:
+        raise CliError(str(exc)) from None
+    print(f"Wrote {args.output} ({describe_loom(draft)})")
     return EXIT_OK
 
 
@@ -618,6 +649,19 @@ def build_parser() -> argparse.ArgumentParser:
     yimp.add_argument("file", type=Path, metavar="FILE")
     yimp.add_argument("--force", action="store_true", help="replace a file of the same name")
     yimp.set_defaults(func=cmd_yarn_import)
+
+    wif = sub.add_parser("wif", help="WIF files, for other weaving programs")
+    wsub = wif.add_subparsers(dest="wif_command", required=True)
+    wexp = wsub.add_parser("export", help="write a draft as a WIF file")
+    wexp.add_argument("file", type=Path, metavar="FILE")
+    wexp.add_argument("-o", "--output", type=Path, required=True, metavar="OUT.wif")
+    wexp.add_argument("--force", action="store_true", help="replace OUT if it exists")
+    wexp.set_defaults(func=cmd_wif_export)
+    wimp = wsub.add_parser("import", help="read a WIF file into a Thrums draft")
+    wimp.add_argument("file", type=Path, metavar="FILE.wif")
+    wimp.add_argument("-o", "--output", type=Path, required=True, metavar="OUT.thrums")
+    wimp.add_argument("--force", action="store_true", help="replace OUT if it exists")
+    wimp.set_defaults(func=cmd_wif_import)
     return parser
 
 

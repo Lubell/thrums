@@ -1,7 +1,7 @@
 """The interface every draft file format implements (SPEC section 9).
 
-The native ``.thrums`` format is the only implementation for now; WIF will be
-another one later.
+Implementations: the native ``.thrums`` format (``io/native.py``) and WIF 1.1
+(``io/wif.py``, stage 12).
 """
 
 from __future__ import annotations

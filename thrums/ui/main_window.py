@@ -94,6 +94,8 @@ from thrums.core.yarn import Yarn
 from thrums.io import format_for_path
 from thrums.io.base import DraftFormatError, SaveRefusedError
 from thrums.io.native import EXTENSION
+from thrums.io.wif import EXTENSION as WIF_EXTENSION
+from thrums.io.wif import save_wif, wif_path
 from thrums.textview import describe_loom
 from thrums.ui.assets import icon_image
 from thrums.ui.canvas import DraftCanvas, Tool
@@ -234,6 +236,7 @@ class MainWindow(QMainWindow):
         file.addSeparator()
         self._action("save", self.tr("&Save"), self.save, QKeySequence.StandardKey.Save, menu=file)
         self._action("save_as", self.tr("Save &As..."), self.save_as, "Ctrl+Shift+S", menu=file)
+        self._action("export_wif", self.tr("&Export WIF..."), self.export_wif, None, menu=file)
         file.addSeparator()
         self._action("close", self.tr("&Close Window"), self.close, "Ctrl+W", menu=file)
         self._action("quit", self.tr("&Quit"), self.app.quit, "Ctrl+Q", menu=file)
@@ -1076,9 +1079,58 @@ class MainWindow(QMainWindow):
     def ask_open_path(self) -> Path | None:
         start = str(Path(self.document.path).parent) if self.document.path else ""
         path, _ = QFileDialog.getOpenFileName(
-            self, self.tr("Open Draft"), start, self.tr("Thrums drafts (*.thrums)")
+            self,
+            self.tr("Open Draft"),
+            start,
+            ";;".join(
+                [
+                    self.tr("Drafts (*.thrums *.wif)"),
+                    self.tr("Thrums drafts (*.thrums)"),
+                    self.tr("WIF files (*.wif)"),
+                ]
+            ),
         )
         return Path(path) if path else None
+
+    def ask_export_path(self) -> Path | None:
+        """Where to write a WIF copy (replaceable in tests)."""
+        doc = self.document
+        if doc.path is not None:
+            suggestion = str(Path(doc.path).with_suffix(WIF_EXTENSION))
+        else:
+            stem = (doc.draft.meta.title or self.tr("Untitled draft")).strip() or "draft"
+            suggestion = stem + WIF_EXTENSION
+        path, _ = QFileDialog.getSaveFileName(
+            self, self.tr("Export WIF"), suggestion, self.tr("WIF files (*.wif)")
+        )
+        return wif_path(Path(path)) if path else None
+
+    def export_wif(self) -> bool:
+        """File > Export WIF: a copy for other weaving programs; this window keeps its file."""
+        path = self.ask_export_path()
+        if path is None:
+            return False
+        try:
+            save_wif(self.document.draft, path)
+        except OSError as exc:
+            log.warning("could not export %s: %s", path, exc)
+            self.show_error(
+                self.tr("Could Not Export"),
+                self.tr("Thrums could not write {0}: {1}").format(path, _reason(exc)),
+            )
+            return False
+        message = self.tr("Exported {0}").format(path.name)
+        if misfit(self.document.draft) is not None:
+            message = self.tr(
+                "Exported {0}, with the threading, tie-up and treadling of the last drawing "
+                "that fit the loom"
+            ).format(path.name)
+        self.statusBar().showMessage(message, 8000)
+        return True
+
+    def show_notes(self, title: str, text: str) -> None:
+        """Information after opening a file (replaceable in tests)."""
+        QMessageBox.information(self, title, text)
 
     def ask_save_path(self) -> Path | None:
         doc = self.document

@@ -1,0 +1,29 @@
+; Hand-written test file for Thrums (not from another program): a liftplan,
+; rising shed, spacing in decipoints, and both a treadling and a liftplan listed.
+[WIF]
+Version=1.1
+Date=April 20, 1997
+Developers=wif@mhsoft.com
+Source Program=Hand written
+[CONTENTS]
+WEAVING=true
+WARP=true
+WEFT=true
+THREADING=true
+LIFTPLAN=true
+[WEAVING]
+Shafts=2
+Treadles=0
+Rising Shed=yes
+[WARP]
+Threads=2
+Units=Decipoints
+Spacing=28
+[WEFT]
+Threads=2
+[THREADING]
+1=1
+2=2
+[LIFTPLAN]
+1=1
+2=2

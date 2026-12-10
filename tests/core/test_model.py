@@ -123,6 +123,16 @@ def test_resize_new_ends_take_last_color() -> None:
     assert resize(d, num_ends=6).warp_colors.tolist() == [0, 0, 0, 2, 2, 2]
 
 
+def test_resize_from_no_threads_uses_a_color_the_palette_has() -> None:
+    # Found by the random edit tests: growing from 0 picks with a one-color palette
+    # used to fill the new picks with color 2, which does not exist.
+    d = resize(load_fixture("twill_2_2").draft, num_picks=0)
+    d.palette = d.palette[:1]
+    d.warp_colors[:] = 0
+    grown = resize(d, num_picks=3)
+    assert grown.weft_colors.tolist() == [0, 0, 0]
+
+
 def test_resize_shrink_drops_outside() -> None:
     d = load_fixture("point_twill").draft
     small = resize(d, num_ends=3, num_picks=2)

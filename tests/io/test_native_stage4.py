@@ -84,8 +84,11 @@ def test_format_for_path_by_extension(name: str) -> None:
 
 
 def test_format_for_unknown_extension() -> None:
-    with pytest.raises(DraftFormatError, match=r"unknown file type \.wif; Thrums opens \.thrums"):
-        format_for_path(Path("old.wif"))
+    # Was "old.wif" until stage 12 made .wif a known format.
+    with pytest.raises(
+        DraftFormatError, match=r"unknown file type \.dtx; Thrums opens \.thrums, \.wif"
+    ):
+        format_for_path(Path("old.dtx"))
 
 
 # ---------------------------------------------------------------- .bak copies
