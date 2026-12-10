@@ -15,7 +15,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QCoreApplication, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QIcon, QKeySequence, QPixmap
+from PySide6.QtGui import (
+    QAction,
+    QActionGroup,
+    QCloseEvent,
+    QIcon,
+    QKeySequence,
+    QPixmap,
+    QResizeEvent,
+)
 from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
@@ -1063,10 +1071,31 @@ class Section(QFrame):
         self.form.setVerticalSpacing(8)
         col.addWidget(self.header)
         col.addWidget(self.body)
+        self.title = title
+        self.summary = ""
         self.header.toggled.connect(self.body.setVisible)
+        self.header.toggled.connect(self._show_title)
 
     def set_title(self, title: str) -> None:
-        self.header.setText(title)
+        self.title = title
+        self._show_title()
+
+    def set_summary(self, summary: str) -> None:
+        """Shown after the title while the section is collapsed ("Draft - Bob")."""
+        self.summary = summary
+        self._show_title()
+
+    def _show_title(self) -> None:
+        collapsed = not self.header.isChecked()
+        text = f"{self.title} - {self.summary}" if collapsed and self.summary else self.title
+        room = max(self.header.width() - 24, 120)
+        shown = self.header.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, room)
+        self.header.setText(shown)
+        self.header.setToolTip(text if shown != text else "")
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt API)
+        super().resizeEvent(event)
+        self._show_title()
 
 
 class Sidebar(QScrollArea):
@@ -1155,6 +1184,7 @@ class Sidebar(QScrollArea):
         d = self.window_.document.draft
         if not self.title_edit.hasFocus():
             self.title_edit.setText(d.meta.title)
+        self.draft_section.set_summary(d.meta.title.strip() or self.tr("Untitled draft"))
         self.size_value.setText(self.tr("{0} ends, {1} picks").format(d.num_ends, d.num_picks))
         self.mode_value.setText(
             self.tr("Treadling") if d.control_mode is ControlMode.TREADLE else self.tr("Liftplan")
