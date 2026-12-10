@@ -2,6 +2,15 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 12: WIF import and export
+
+- `io/wif.py`: reads and writes WIF 1.1 (Weaving Information File), following the 1997 specification. It reads threading (including more than one shaft per end), tie-up, treadling (including several treadles per pick) or liftplan, rising or sinking shed, the color table with any palette range, warp and weft colors, title, author and notes, and sett and picks per cm from spacing in inches or centimeters. Sparse data, comments, mixed-case names and unordered lines are handled. Anything not read as-is gives a note, and broken files give clear errors naming the line.
+- Exports add a [PRIVATE THRUMS DRAFT] section, so a Thrums to WIF to Thrums round trip is exact (loom, yarns, structure, color names, the draw cloth drawing). Other programs skip it, and Thrums ignores it if another program changed the weave.
+- Window: File > Open reads .wif files as new, unsaved drafts and shows any notes; File > Export WIF writes a copy and the window stays on its .thrums file.
+- CLI: `thrums wif export` and `thrums wif import`; `show`, `validate`, `convert` and `render` accept .wif files.
+- Fixed: resizing a draft with no ends or picks could refer to a palette color that does not exist (found by the random edit tests).
+- Tests: hand-written sample files covering the spec's rules (sinking shed by default, duplicate keys, unlisted sections, 0-999 color range, obsolete color form, decipoints, varying spacing), error messages, the [WIF] header and [CONTENTS], fixtures read back without the private section, exact round trips and weave, color and spacing round trips over random drafts, the CLI commands, and pytest-qt tests for opening and exporting. Changed existing test: `test_format_for_unknown_extension` used `.wif` as its example of an unknown extension and now uses `.dtx`. No snapshot images changed.
+
 ## Stage 11: Draw cloth mode
 
 - `core/drawcloth.py`: derives the threading, tie-up and treadling (or liftplan) from a drawn drawdown, with shafts and treadles in order of first appearance. Handles blank ends and picks, liftplan looms and sinking sheds. Reports how many shafts and treadles a drawing needs, and keeps the last grids that fit when the drawing needs more than the loom has.

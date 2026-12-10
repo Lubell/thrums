@@ -26,6 +26,8 @@ from thrums.core.validate import ValidationConfig
 from thrums.core.yarn import YarnLibrary, load_yarns
 from thrums.io import format_for_path
 from thrums.io.base import DraftFormatError
+from thrums.io.wif import EXTENSION as WIF_EXTENSION
+from thrums.io.wif import load_wif
 from thrums.paths import user_looms_dir, user_yarns_dir
 from thrums.resources import BUILTIN_YARNS, DESKTOP_DIR, LOOM_PRESETS_DIR
 from thrums.ui.assets import load_fonts
@@ -267,8 +269,13 @@ class ThrumsApp(QObject):
                 w.raise_()
                 w.activateWindow()
                 return w
+        notes: list[str] = []
+        imported = path.suffix.lower() == WIF_EXTENSION
         try:
-            draft = format_for_path(path).load(path)
+            if imported:
+                draft, notes = load_wif(path)
+            else:
+                draft = format_for_path(path).load(path)
         except (DraftFormatError, OSError) as exc:
             log.warning("could not open %s: %s", path, exc)
             parent = from_window or self._active()
@@ -280,7 +287,13 @@ class ThrumsApp(QObject):
                 else self.tr("Thrums could not open {0}: {1}").format(path, exc.strerror or exc),
             )
             return None
-        document = Document(draft, path)
+        # A WIF file opens as a new, unsaved draft: Save asks for a .thrums name, so the
+        # WIF file is never overwritten with less than Thrums knows (DECISIONS 2026-12-10).
+        document = Document(draft, None if imported else path)
+        if imported:
+            if not draft.meta.title:
+                draft.meta.title = path.stem
+            document.mark_unsaved()
         if from_window is not None and from_window.is_pristine:
             window = from_window
             window.close_without_prompt()
@@ -288,6 +301,14 @@ class ThrumsApp(QObject):
         else:
             window = self.new_window(document)
         self.add_recent(path)
+        if imported:
+            text = self.tr("Opened {0} as a new draft. Save it to keep it as a Thrums draft.")
+            text = text.format(path.name)
+            if notes:
+                text += "\n\n" + "\n\n".join(notes)
+            window.statusBar().showMessage(text.split("\n")[0], 8000)
+            if notes:
+                window.show_notes(self.tr("Opened WIF File"), text)
         return window
 
     def quit(self) -> None:
