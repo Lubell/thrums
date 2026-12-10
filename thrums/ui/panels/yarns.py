@@ -165,8 +165,11 @@ class YarnsPanel(QWidget):
         self.edit_button.clicked.connect(self._edit)
         self.remove_button.clicked.connect(self._remove)
         row2.addWidget(self.edit_button, 1)
-        row2.addWidget(self.remove_button, 1)
         col.addLayout(row2)
+        row3 = QHBoxLayout()  # two buttons per row fit the sidebar even with a scroll bar
+        row3.addWidget(self.remove_button, 1)
+        row3.addStretch(1)
+        col.addLayout(row3)
 
     def fill_colors_menu(self) -> None:
         """One checkable entry per palette color; checked means it is the selected yarn."""
