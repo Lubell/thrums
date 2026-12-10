@@ -16,7 +16,7 @@ from thrums.ui.canvas import Cell, Tool
 from thrums.ui.dialogs.colors import ColorDialog, ReplaceColorDialog, SequenceDialog
 from thrums.ui.layout import Area
 from thrums.ui.main_window import MainWindow
-from thrums.ui.render import DrawdownMode, thread_pixels
+from thrums.ui.render import DrawdownMode, fabric_pixels, thread_pixels
 
 
 def _draft() -> Draft:
@@ -223,3 +223,35 @@ def test_sequence_dialog_offers_the_palette_names(thrums_app: ThrumsApp, qtbot: 
     for button in dialog.color_buttons:
         assert button.height() >= button.minimumSizeHint().height()
     assert dialog.problem.height() >= dialog.problem.heightForWidth(dialog.problem.width())
+
+
+def test_fabric_simulation_from_the_view_menu(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    w = open_window(thrums_app, qtbot)
+    w.actions_by_name["drawdown_fabric"].trigger()
+    assert thrums_app.settings.drawdown == "fabric"
+    assert w.canvas.options.drawdown is DrawdownMode.FABRIC
+    assert w.actions_by_name["drawdown_fabric"].isChecked()
+    assert not w.actions_by_name["drawdown_thread"].isChecked()
+    assert w.statusBar().currentMessage().startswith("Fabric simulation: Set the sett")
+
+
+def test_fabric_pixels_widths_and_holes() -> None:
+    part = np.array([[True]])
+    warp = np.array([[200, 0, 0]], np.float32)
+    weft = np.array([[0, 0, 200]], np.float32)
+    hole = (1, 2, 3)
+    narrow = np.array([0.4], np.float32)
+    px = fabric_pixels(part, warp, weft, 10, narrow, narrow, hole)
+    assert px.shape == (10, 10)
+
+    def rgb(v: int) -> tuple[int, int, int]:
+        return (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF
+
+    assert rgb(int(px[5, 5]))[0] > 100  # the warp, on top, in the middle
+    assert rgb(int(px[0, 0])) == hole  # a corner neither thread covers
+    assert rgb(int(px[5, 0]))[2] > 0  # the weft beneath, beside the narrow warp
+    assert rgb(int(px[0, 5]))[0] > 0  # the warp runs the cell's full length
+    # At the thread drawdown's width with full cover, fabric shows no holes.
+    full = np.array([1.0], np.float32)
+    px = fabric_pixels(part, warp, weft, 10, full, full, hole)
+    assert hole not in {rgb(int(v)) for v in px.ravel()}

@@ -83,6 +83,7 @@ from thrums.core import transforms
 from thrums.core.colors import repeat_to
 from thrums.core.convert import ChangePlan, plan_loom_change, plan_resize
 from thrums.core.drawcloth import grids_change_on_start, misfit
+from thrums.core.fabric import cover_text, thread_cover
 from thrums.core.loom import LoomProfile
 from thrums.core.model import Color, ControlMode, PaletteEntry, QuantityPlan, ShedType
 from thrums.core.sett import Structure
@@ -425,17 +426,19 @@ class MainWindow(QMainWindow):
             ("drawdown_ink", self.tr("&Ink Drawdown"), DrawdownMode.INK),
             ("drawdown_color", self.tr("&Color Drawdown"), DrawdownMode.COLOR),
             ("drawdown_thread", self.tr("&Thread Drawdown"), DrawdownMode.THREAD),
+            ("drawdown_fabric", self.tr("&Fabric Simulation"), DrawdownMode.FABRIC),
         ):
             action = self._action(
                 name,
                 text,
-                partial(self.app.set_drawdown, mode),
+                partial(self.set_drawdown, mode),
                 menu=drawdown_menu,
                 checkable=True,
             )
             modes.addAction(action)
         self.actions_by_name["drawdown_color"].setShortcut(QKeySequence("Ctrl+K"))
         self.actions_by_name["drawdown_thread"].setShortcut(QKeySequence("Ctrl+Shift+K"))
+        self.actions_by_name["drawdown_fabric"].setShortcut(QKeySequence("Ctrl+Alt+K"))
 
         units_menu = view.addMenu(self.tr("&Units"))
         units = QActionGroup(self)
@@ -579,6 +582,7 @@ class MainWindow(QMainWindow):
         a["drawdown_ink"].setChecked(s.drawdown == DrawdownMode.INK.value)
         a["drawdown_color"].setChecked(s.drawdown == DrawdownMode.COLOR.value)
         a["drawdown_thread"].setChecked(s.drawdown == DrawdownMode.THREAD.value)
+        a["drawdown_fabric"].setChecked(s.drawdown == DrawdownMode.FABRIC.value)
         a["units_metric"].setChecked(s.units == "metric")
         a["units_imperial"].setChecked(s.units == "imperial")
         a["theme_light"].setChecked(s.theme == "light")
@@ -1184,6 +1188,12 @@ class MainWindow(QMainWindow):
             self, self.tr("Export Image"), suggestion, filters[fmt]
         )
         return with_extension(Path(path), fmt) if path else None
+
+    def set_drawdown(self, mode: DrawdownMode) -> None:
+        """Switch every window's drawdown; the fabric simulation says what it is based on."""
+        self.app.set_drawdown(mode)
+        if mode is DrawdownMode.FABRIC:
+            self.statusBar().showMessage(cover_text(thread_cover(self.document.draft)))
 
     def export_image(self, settings: ExportSettings) -> bool:
         """Write the picture; the window keeps its own file."""

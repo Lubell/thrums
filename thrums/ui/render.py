@@ -30,6 +30,7 @@ from PySide6.QtGui import (
 from thrums.app.highlights import Highlight
 from thrums.convention import DEFAULT, Convention
 from thrums.core.drawdown import compute_drawdown
+from thrums.core.fabric import thread_cover
 from thrums.core.model import BoolGrid, ControlMode, Draft, Quadrant
 from thrums.textview import describe_loom
 from thrums.ui.assets import ensure_app, font, paper_grain_pixmap, qcolor
@@ -56,6 +57,7 @@ class DrawdownMode(Enum):
     INK = "ink"  # interlacement in ink on paper
     COLOR = "color"  # warp and weft colors, cells abutting like cloth
     THREAD = "thread"  # each cell a short shaded thread segment, over and under
+    FABRIC = "fabric"  # threads at their yarns' widths for the sett, with gaps (stage 17)
 
 
 @dataclass(frozen=True)
@@ -104,6 +106,55 @@ def _thread_profiles(k: int) -> tuple[NDArray[np.float32], NDArray[np.float32], 
     across = 1 - THREAD_EDGE_SHADE * np.clip(np.abs(t) / half, 0, 1) ** 2
     along = 1 - THREAD_END_SHADE * (2 * np.abs(t)) ** 4
     return across.astype(np.float32), along.astype(np.float32), on
+
+
+def _width_profiles(
+    widths: NDArray[np.float32], k: int
+) -> tuple[NDArray[np.float32], NDArray[np.bool_]]:
+    """Shade across and on-thread masks (n, k) for threads of the given widths."""
+    t = (np.arange(k, dtype=np.float32) + 0.5) / k - 0.5
+    half = widths[:, None] / 2
+    on = np.abs(t)[None, :] <= half
+    across = 1 - THREAD_EDGE_SHADE * np.clip(np.abs(t)[None, :] / half, 0, 1) ** 2
+    return across.astype(np.float32), on
+
+
+def fabric_pixels(
+    part: BoolGrid,
+    warp: NDArray[np.float32],
+    weft: NDArray[np.float32],
+    k: int,
+    warp_width: NDArray[np.float32],
+    weft_width: NDArray[np.float32],
+    hole: tuple[int, int, int],
+) -> NDArray[np.uint32]:
+    """Like ``thread_pixels``, but each end and pick has its own width (a fraction of its
+    cell), and where neither thread covers a pixel the ``hole`` color shows through."""
+    h, w = part.shape
+    _, along, _ = _thread_profiles(k)
+    wa, won = _width_profiles(warp_width, k)  # (w, k) across x
+    fa, fon = _width_profiles(weft_width, k)  # (h, k) across y
+    top_warp = part[:, None, :, None]  # (h, 1, w, 1)
+    # Warp at pixel (y, x) of cell (r, c): across x from wa[c], along y.
+    warp_shade = along[None, :, None, None] * wa[None, None, :, :]  # (1, k, w, k)
+    warp_on = np.broadcast_to(won[None, None, :, :], (1, k, w, k))
+    weft_shade = fa[:, :, None, None] * along[None, None, None, :]  # (h, k, 1, k)
+    weft_on = np.broadcast_to(fon[:, :, None, None], (h, k, 1, k))
+    wc = warp[None, None, :, None, :]
+    fc = weft[:, None, None, None, :]
+    top_on = np.where(top_warp, warp_on, weft_on)
+    under_on = np.where(top_warp, weft_on, warp_on)
+    top = np.where(top_warp[..., None], wc * warp_shade[..., None], fc * weft_shade[..., None])
+    under = np.where(top_warp[..., None], fc, wc) * THREAD_GAP_SHADE
+    hole_rgb = np.array(hole, dtype=np.float32)
+    color = np.where(
+        top_on[..., None], top, np.where(under_on[..., None], under, hole_rgb)
+    )  # (h, k, w, k, 3)
+    c = np.clip(color, 0, 255).astype(np.uint32).reshape(h * k, w * k, 3)
+    out: NDArray[np.uint32] = (
+        np.uint32(0xFF000000) | (c[..., 0] << 16) | (c[..., 1] << 8) | c[..., 2]
+    ).astype(np.uint32)
+    return out
 
 
 def thread_pixels(
@@ -479,7 +530,9 @@ class _Painter:
             dd = compute_drawdown(draft)
         part = dd[r0:r1, c0:c1]
         k = round(self.cell * self.dpr)
-        if self.opt.drawdown is DrawdownMode.THREAD and k >= MIN_THREAD_PIXELS:
+        if self.opt.drawdown in (DrawdownMode.THREAD, DrawdownMode.FABRIC) and (
+            k >= MIN_THREAD_PIXELS
+        ):
             self.thread_drawdown(draft, block, part, win, (r0, c0), min(k, MAX_THREAD_PIXELS))
             self.cloth_edge(block)
             return
@@ -670,11 +723,26 @@ class _Painter:
         rgb = np.array([[e.color.r, e.color.g, e.color.b] for e in draft.palette], np.float32)
         warp = rgb[draft.warp_colors[c0 : c0 + w]]
         weft = rgb[draft.weft_colors[r0 : r0 + h]]
+        if self.opt.drawdown is DrawdownMode.FABRIC:
+            cover = thread_cover(draft)
+            warp_w = cover.warp[c0 : c0 + w]
+            weft_w = cover.weft[r0 : r0 + h]
         if block.flip_rows:
             part, weft = part[::-1], weft[::-1]
+            if self.opt.drawdown is DrawdownMode.FABRIC:
+                weft_w = weft_w[::-1]
         if block.flip_cols:
             part, warp = part[:, ::-1], warp[::-1]
-        image = _image_from_argb(thread_pixels(part, warp, weft, k))
+            if self.opt.drawdown is DrawdownMode.FABRIC:
+                warp_w = warp_w[::-1]
+        if self.opt.drawdown is DrawdownMode.FABRIC:
+            bg = qcolor(self.c.paper)
+            pixels = fabric_pixels(
+                part, warp, weft, k, warp_w, weft_w, (bg.red(), bg.green(), bg.blue())
+            )
+        else:
+            pixels = thread_pixels(part, warp, weft, k)
+        image = _image_from_argb(pixels)
         dr0, dr1, dc0, dc1 = win
         o = self.block_origin(block)
         s = self.cell

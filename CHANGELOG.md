@@ -2,6 +2,12 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 17: Fabric simulation
+
+- `core/fabric.py`: per-thread cover from the yarn's diameter (measured WPI, else Ashenhurst from the count) and the thread spacing (sett, picks per cm), with notes on what had to be guessed.
+- A new drawdown mode, Fabric Simulation (View > Drawdown, Ctrl+Alt+K): threads drawn at their real widths for the sett, with gaps and holes where the cloth is open. The status bar says what it is based on. Also in the export dialog ("Fabric") and `thrums render --drawdown fabric`; SVG and PDF embed it as a picture, as for threads.
+- Tests: cover from WPI and from the count, capping and flooring, unknown yarns and spacing, mixed warps, fabric pixels (widths, holes, full cover), the View menu action and status message, and `thrums render --drawdown fabric`. Changed existing tests: the two export tests that loop over every drawdown mode now expect an embedded picture for Fabric as well as Threads. No snapshot images changed.
+
 ## Stage 16: Sett estimates from grist
 
 - `core/sett.py`: when a yarn has no supplier setts or measured WPI, cotton, linen and worsted yarns get a sett estimate from their count by Ashenhurst's rule (1884): the square root of the yards per pound, less 10%, is the threads per inch side by side, and ends per inch = that x ends / (ends + intersections) for the weave. The estimate is labeled as the closest sett, a firm cloth.
