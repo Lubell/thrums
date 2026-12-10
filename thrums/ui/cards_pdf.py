@@ -12,7 +12,6 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QMarginsF, QPointF, QRectF, Qt
 from PySide6.QtGui import (
-    QColor,
     QFont,
     QFontMetricsF,
     QPageLayout,
@@ -335,7 +334,7 @@ def _paint(painter: QPainter, op: Op) -> None:
         painter.drawText(op.rect, op.align, op.text)
     elif isinstance(op, Box):
         painter.setPen(QPen(qcolor(c.ink_soft), 0.75))
-        painter.setBrush(QColor(0, 0, 0, 0))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRoundedRect(op.rect, 1.5, 1.5)
     else:
         painter.setPen(QPen(qcolor(c.rule_strong), 0.75))
