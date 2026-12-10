@@ -230,3 +230,22 @@ def compute_layout(
             Area.PICK_NUMBERS, x_picknum, y_draw, 1, picks, flip_rows=pick_flip
         )
     return Layout(blocks=blocks, width=width, height=height, convention=cv)
+
+
+def cloth_layout(draft: Draft, convention: Convention = DEFAULT) -> Layout:
+    """The drawdown alone, with a margin around it (for exporting the cloth)."""
+    block = Block(
+        Area.DRAWDOWN,
+        MARGIN,
+        MARGIN,
+        draft.num_ends,
+        draft.num_picks,
+        flip_rows=not convention.picks_top_down,
+        flip_cols=convention.end1_right,
+    )
+    return Layout(
+        blocks={Area.DRAWDOWN: block},
+        width=draft.num_ends + 2 * MARGIN,
+        height=draft.num_picks + 2 * MARGIN,
+        convention=convention,
+    )

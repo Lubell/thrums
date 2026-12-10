@@ -356,3 +356,25 @@ User's choices:
 - **Opening a WIF file** gives a new, unsaved draft titled after the file when the file has no title, and shows a message with any notes. File > Export WIF writes a copy, and in draw cloth mode with a drawing that doesn't fit the loom the status bar says the copy has the last grids that fit.
 - **CLI:** `thrums wif export FILE -o OUT.wif` and `thrums wif import FILE.wif -o OUT.thrums`. `show`, `validate`, `convert` and `render` also read .wif files, printing notes to stderr.
 - Fixed in passing: resizing a draft that had no ends or picks could fill the new ones with palette color 1 or 2 even when the palette had fewer colors. It now falls back to the palette's last color.
+
+## 2026-12-10: Stage 13 is PNG, SVG and PDF export
+
+Decision: the user asked Claude to pick the next "Later" item again. Stage 13 is image export (PNG, SVG, PDF); it reuses the renderer the window and the snapshot tests share and needs no new dependencies (Qt writes all three formats).
+
+User's choices:
+- **Images now, loom cards next:** stage 13 exports pictures of the draft. Printable loom cards become their own stage.
+- **Export dialog that starts like the window:** File > Export Image asks for the format, what to show (the whole draft or the cloth only) and the cell size, starting from the window's drawdown mode, convention and rule spacing. Exports always use the light theme, so they print well.
+- **Plain paper:** exports have a flat paper color, without the grain texture, so SVG and PDF stay vector.
+
+## 2026-12-10: Stage 13 implementation choices
+
+- **No blend modes in SVG and PDF:** the window draws grid rules over the cloth with Darken and Lighten blending, which Qt's SVG and PDF writers ignore (and its SVG writer drops clip paths). For SVG and PDF, the cloth is drawn as one shape per color, and each piece of rule gets the blended color of the cell it lies on, worked out in advance. A test checks that this paints the same pixels as the window.
+- **Rule widths** in SVG and PDF: fine rules are half a logical pixel (about 0.4 point), strong rules one logical pixel (0.75 point); a logical pixel is 1/96 inch, as in CSS and SVG.
+- **Thread drawdowns** stay pictures: in SVG and PDF that part is an embedded image at 2 device pixels per logical pixel.
+- **PDF pages:** one page. On Letter or A4 the page turns to match the picture, with half-inch margins, and the picture is centered across the page, shrunk if needed and never enlarged. "Size of the picture" makes a page exactly as big as the picture, except past 200 inches (the largest page PDF readers accept), where it is shrunk. Splitting a large draft over several pages is left for the loom cards stage.
+- **Paper default:** A4 when the units are metric, Letter when imperial.
+- **PNG:** 1x to 4x scale, 2x by default. Pictures over 32767 pixels on a side or 200 million pixels in all are refused with a suggestion (a smaller cell or scale, or SVG or PDF).
+- **The dialog is not remembered** between exports: it starts from the window's view each time.
+- **`thrums render`** keeps its stage 5 PNG output (the theme chosen with `--theme`, paper grain included), since stage 5's reference renders came from it; SVG and PDF from the command have plain paper.
+- **Fonts in SVG:** text names the fonts Thrums uses, which a viewer that lacks them replaces with its own. PDF embeds the fonts.
+- **Large drafts:** a 2000 by 2000 draft takes about 15 seconds as SVG (about 200 MB) and 20 as PDF; the window shows a busy cursor meanwhile.

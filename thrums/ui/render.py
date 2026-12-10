@@ -33,7 +33,15 @@ from thrums.core.drawdown import compute_drawdown
 from thrums.core.model import BoolGrid, ControlMode, Draft, Quadrant
 from thrums.textview import describe_loom
 from thrums.ui.assets import ensure_app, font, paper_grain_pixmap, qcolor
-from thrums.ui.layout import MARGIN, QUADRANT_AREAS, Area, Block, Layout, compute_layout
+from thrums.ui.layout import (
+    MARGIN,
+    QUADRANT_AREAS,
+    Area,
+    Block,
+    Layout,
+    cloth_layout,
+    compute_layout,
+)
 from thrums.ui.theme import LIGHT, Theme, mix, relative_luminance
 
 
@@ -64,6 +72,8 @@ class RenderOptions:
     grain: bool = True
     header: bool = False  # title and loom line above the draft
     background: bool = True  # paint paper behind the draft (the canvas paints its own)
+    cloth_only: bool = False  # the drawdown alone, without grids, colors or numbers
+    vector: bool = False  # cloth and rules as shapes, for SVG and PDF (no blend modes)
 
 
 # Proportions from SPEC section 10.
@@ -131,6 +141,8 @@ def thread_pixels(
 
 
 def layout_for(draft: Draft, options: RenderOptions) -> Layout:
+    if options.cloth_only:
+        return cloth_layout(draft, options.convention)
     return compute_layout(draft, options.convention, numbers=options.numbers, colors=options.colors)
 
 
@@ -165,13 +177,23 @@ def render_image(
     image.fill(qcolor(theme.colors.paper))
     painter = QPainter(image)
     try:
-        origin = QPointF(0, HEADER_HEIGHT if options.header else 0.0)
-        paint_draft(painter, draft, theme, options, origin=origin, dpr=dpr)
-        if options.header:
-            _paint_header(painter, draft, theme, options)
+        paint_page(painter, draft, theme, options, dpr=dpr)
     finally:
         painter.end()
     return image
+
+
+def paint_page(
+    painter: QPainter, draft: Draft, theme: Theme, options: RenderOptions, *, dpr: float = 1.0
+) -> None:
+    """The draft with its header (if any), filling ``image_size`` from (0, 0)."""
+    if options.background:
+        width, height = image_size(draft, options, theme)
+        painter.fillRect(QRectF(0, 0, width, height), qcolor(theme.colors.paper))
+    origin = QPointF(0, HEADER_HEIGHT if options.header else 0.0)
+    paint_draft(painter, draft, theme, options, origin=origin, dpr=dpr)
+    if options.header:
+        _paint_header(painter, draft, theme, options)
 
 
 def png_bytes(image: QImage) -> bytes:
@@ -301,6 +323,10 @@ class _Painter:
         if self.opt.background:
             self.paper()
         blocks = self.layout.blocks
+        if Area.THREADING not in blocks:  # cloth only
+            self.drawdown(draft, blocks[Area.DRAWDOWN], drawdown)
+            qp.restore()
+            return
         treadle = draft.control_mode is ControlMode.TREADLE
         shed = draft.loom.shed_type
         cv = self.opt.convention
@@ -457,6 +483,9 @@ class _Painter:
             self.thread_drawdown(draft, block, part, win, (r0, c0), min(k, MAX_THREAD_PIXELS))
             self.cloth_edge(block)
             return
+        if self.opt.vector:
+            self.vector_drawdown(draft, block, part, win, (r0, c0))
+            return
         if self.opt.drawdown is DrawdownMode.INK:
             self.rules(block)
             ink = _argb(self.c.ink)
@@ -494,6 +523,137 @@ class _Painter:
                 # (a light weft on linen paper), without touching contrasting cells.
                 self.rules(block, mode=self._toward_ink_mode())
             self.cloth_edge(block)
+
+    def vector_drawdown(
+        self,
+        draft: Draft,
+        block: Block,
+        part: BoolGrid,
+        win: tuple[int, int, int, int],
+        start: tuple[int, int],
+    ) -> None:
+        """The cloth as filled shapes, for SVG and PDF.
+
+        Paints what ``drawdown`` paints, but the rules over the cloth get their
+        composited color worked out here, cell by cell, instead of through a
+        blend mode (SVG and PDF output ignores blend modes and clip paths).
+        """
+        r0, c0 = start
+        h, w = part.shape
+        if self.opt.drawdown is DrawdownMode.INK:
+            key = part.astype(np.int64)  # 1: ink
+            fills = {1: self.c.ink}
+        else:
+            key = np.where(
+                part, draft.warp_colors[None, c0 : c0 + w], draft.weft_colors[r0 : r0 + h, None]
+            ).astype(np.int64)
+            fills = {int(u): _hex(*_rgb_of(draft, int(u))) for u in np.unique(key) if key.size}
+        if block.flip_rows:
+            key = key[::-1]
+        if block.flip_cols:
+            key = key[:, ::-1]
+        dr0, _, dc0, _ = win
+        o = self.block_origin(block)
+        s = self.cell
+        cloth_origin = QPointF(o.x() + dc0 * s, o.y() + dr0 * s)
+        qp = self.qp
+        if self.opt.drawdown is DrawdownMode.INK:
+            self.rules(block)
+        qp.save()
+        qp.setPen(Qt.PenStyle.NoPen)
+        for value, color in fills.items():
+            path = _runs_path(key == value, cloth_origin, s)
+            path.setFillRule(Qt.FillRule.WindingFill)
+            qp.fillPath(path, qcolor(color))
+        qp.restore()
+        if self.opt.drawdown is DrawdownMode.INK:
+            fine_t, strong_t = self.theme.ink_rule_mix
+            ink, paper = self.c.ink, self.c.paper
+            lines = (mix(ink, paper, fine_t), mix(ink, paper, strong_t))
+            # ink_rules: Lighten on dark ink, Darken on light ink.
+            dark_ink = relative_luminance(ink) < relative_luminance(paper)
+            over: dict[int, tuple[str | None, ...]] = {
+                1: tuple(_blend(line, ink, darken=not dark_ink) for line in lines)
+            }
+            self.cell_rules(block, key, win, over)
+            return
+        if self.cell >= MIN_CELL_FOR_CLOTH_RULES:
+            self.rules(block, color_alpha=0.22, base=self.c.paper)
+            # _toward_ink_mode: Darken on light paper, Lighten on dark paper.
+            darken = relative_luminance(self.c.ink) < relative_luminance(self.c.paper)
+            fine, strong = self.c.rule_fine, self.c.rule_strong
+            cloth = {v: _over(self.c.paper, 0.22, c) for v, c in fills.items()}
+            over_cloth = {
+                v: (_blend(fine, c, darken=darken), _blend(strong, c, darken=darken))
+                for v, c in cloth.items()
+            }
+            # Where the result is the hairline already drawn, nothing more is needed.
+            over = {
+                v: tuple(None if color == cloth[v] else color for color in pair)
+                for v, pair in over_cloth.items()
+            }
+            self.cell_rules(block, key, win, over)
+        self.cloth_edge(block)
+
+    def cell_rules(
+        self,
+        block: Block,
+        key: NDArray[np.int64],
+        win: tuple[int, int, int, int],
+        over: dict[int, tuple[str | None, ...]],
+    ) -> None:
+        """Rules drawn as ``rules`` places them, colored by the cell each part lies on.
+
+        ``key`` holds a value per displayed cell of the window; ``over`` maps a
+        value to its (fine, strong) rule colors, None to leave that part as it
+        is. As in ``rules``, a vertical rule lies on the cell to its right and a
+        horizontal rule on the cell below it; parts outside the block are left.
+        """
+        dr0, dr1, dc0, dc1 = win
+        rect = self.block_rect(block)
+        k = self.opt.strong_every
+        thin = 1 / self.dpr
+        thick = max(thin, self.snap(1.0))
+        s = self.cell
+        qp = self.qp
+        qp.save()
+        qp.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+
+        def start(pos: float, wide: float) -> float:
+            w_dev = max(1, round(wide * self.dpr))
+            return (round(pos * self.dpr) - w_dev // 2) / self.dpr
+
+        for strong_pass in (False, True):
+            wide = thick if strong_pass else thin
+            paths: dict[str, QPainterPath] = {}
+            colors = {v: pair[int(strong_pass)] for v, pair in over.items()}
+            for i in range(dc0, dc1):  # vertical rules over column i
+                n = block.data_boundary_col(i)
+                if (k > 0 and n % k == 0 and 0 < n < block.cols) != strong_pass:
+                    continue
+                x = start(rect.left() + i * s, wide)
+                for a, b, value in _value_runs(key[:, i - dc0]):
+                    color = colors.get(value)
+                    if color is not None:
+                        paths.setdefault(color, QPainterPath()).addRect(
+                            QRectF(x, rect.top() + (dr0 + a) * s, wide, (b - a) * s)
+                        )
+            for j in range(dr0, dr1):  # horizontal rules over row j
+                n = block.data_boundary_row(j)
+                if (k > 0 and n % k == 0 and 0 < n < block.rows) != strong_pass:
+                    continue
+                y = start(rect.top() + j * s, wide)
+                for a, b, value in _value_runs(key[j - dr0, :]):
+                    color = colors.get(value)
+                    if color is not None:
+                        paths.setdefault(color, QPainterPath()).addRect(
+                            QRectF(rect.left() + (dc0 + a) * s, y, (b - a) * s, wide)
+                        )
+            # One shape per color keeps SVG and PDF files small.
+            for color, path in paths.items():
+                path.setFillRule(Qt.FillRule.WindingFill)
+                qp.fillPath(path, qcolor(color))
+        qp.restore()
 
     def thread_drawdown(
         self,
@@ -672,6 +832,51 @@ def _hex(r: int, g: int, b: int) -> str:
 def _argb(hex_value: str) -> np.uint32:
     value = int(hex_value.lstrip("#"), 16)
     return np.uint32(0xFF000000 | value)
+
+
+def _rgb_of(draft: Draft, index: int) -> tuple[int, int, int]:
+    c = draft.palette[index].color
+    return c.r, c.g, c.b
+
+
+def _rgb(hex_value: str) -> tuple[int, int, int]:
+    value = int(hex_value.lstrip("#"), 16)
+    return (value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF
+
+
+def _over(top: str, alpha: float, bottom: str) -> str:
+    """``top`` at ``alpha`` painted over ``bottom``."""
+    t, b = _rgb(top), _rgb(bottom)
+    return _hex(*(round(tc * alpha + bc * (1 - alpha)) for tc, bc in zip(t, b, strict=True)))
+
+
+def _blend(line: str, under: str, *, darken: bool) -> str:
+    """``line`` over ``under`` in Darken or Lighten mode, channel by channel."""
+    pick = min if darken else max
+    return _hex(*(pick(a, b) for a, b in zip(_rgb(line), _rgb(under), strict=True)))
+
+
+def _value_runs(values: NDArray[np.int64]) -> list[tuple[int, int, int]]:
+    """Runs of equal values as (start, stop, value)."""
+    n = len(values)
+    if n == 0:
+        return []
+    cuts = np.flatnonzero(values[1:] != values[:-1]) + 1
+    starts = np.concatenate(([0], cuts))
+    stops = np.concatenate((cuts, [n]))
+    return list(zip(starts.tolist(), stops.tolist(), values[starts].tolist(), strict=True))
+
+
+def _runs_path(mask: NDArray[np.bool_], origin: QPointF, cell: float) -> QPainterPath:
+    """One rectangle per run of True cells in each row, as a single path."""
+    path = QPainterPath()
+    for r in range(mask.shape[0]):
+        for a, b, value in _value_runs(mask[r].astype(np.int64)):
+            if value:
+                path.addRect(
+                    QRectF(origin.x() + a * cell, origin.y() + r * cell, (b - a) * cell, cell)
+                )
+    return path
 
 
 def _image_from_argb(pixels: NDArray[np.uint32]) -> QImage:
