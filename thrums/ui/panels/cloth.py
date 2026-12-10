@@ -176,7 +176,9 @@ class ClothPanel(QWidget):
         self._estimate_epcm = estimate.epcm if estimate else None
         self.use_estimate.setVisible(estimate is not None)
         if estimate is None or warp is None:
-            self.estimate.setText(why_no_estimate(warp.yarn if warp else None, draft.structure))
+            self.estimate.setText(
+                why_no_estimate(warp.yarn if warp else None, draft.structure, draft)
+            )
             return
         lines = [
             self.tr("Estimate for {0}: {1}").format(

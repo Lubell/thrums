@@ -62,9 +62,13 @@ def test_list_and_fiber_filter(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_sett_with_and_without_a_basis(capsys: pytest.CaptureFixture[str]) -> None:
-    code, out, _ = _run(capsys, "yarn", "sett", "generic/linen-16-2", "--structure", "plain")
+    code, out, _ = _run(capsys, "yarn", "sett", "generic/wool-nm-20-2", "--structure", "plain")
     assert code == EXIT_FAILED
     assert "has no WPI or suggested sett" in out
+    # Stage 16: linen gets Ashenhurst's estimate from its count.
+    code, out, _ = _run(capsys, "yarn", "sett", "generic/linen-16-2", "--structure", "plain")
+    assert code == EXIT_OK
+    assert "Ashenhurst" in out
     user_yarns_dir().mkdir(parents=True)
     _write(user_yarns_dir() / "mine.json", MINE)
     code, out, _ = _run(capsys, "yarn", "sett", "my-yarns/cottolin", "--structure", "twill")

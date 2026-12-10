@@ -423,3 +423,19 @@ Starting values (approved by the user after checking the sources): all from "Ask
 - **Limits:** warp take-up and shrinkage from 0 to under 100% (the formula divides by what is left); weft take-up 0 to under 1000%; lengths and put-ups above 0; at least 1 piece.
 - **Units:** the plan is stored in cm, grams and meters. The sidebar shows inches, ounces and yards with imperial units.
 - **Undo:** each field is one undoable step when its editing finishes, like sett and picks.
+
+## 2026-12-10: The user hands the rest of the "Later" list to Claude
+
+Decision: the user asked Claude to finish the remaining "Later" items without waiting for input: take the recommended choice at each decision, find sources online, and skip anything that has no source until the user can help. Online yarn lookup (Ravelry) waits until the user can join. Each item is still its own stage and branch, and is merged into main once `scripts/check.sh` passes in a clean clone; choices are recorded here.
+
+## 2026-12-10: Stage 16 is sett estimates from grist
+
+Source: Thomas R. Ashenhurst, "A Treatise on Textile Calculations and the Structure of Fabrics" (1884), full text at https://archive.org/details/treatiseontextil00ashe (public domain), Appendix A and pp. 157-158.
+- Diameter: "the square root of the yards per lb. is equal to the number of threads which, laid side by side, would cover one inch", "subject to a compression of ten per cent". His worked figures: 40's worsted 135, 30's worsted 117, 80's cotton 233 (table 234); his linen table agrees (40's linen 98).
+- Structure: ends per inch = diameter x ends in the pattern / (ends + intersections in the pattern) (rules 44 and 45; e.g. 30's worsted, 4-end twill with 2 intersections: "As 6:4::117:78").
+
+Choices (Claude, under the hand-over above):
+- **Supersedes** the stage 9 rule that Thrums never estimates from grist alone; that decision expected sourced factors to be added later. The order is now: supplier setts, then measured WPI, then the count.
+- **Yarns covered:** cotton, linen, and wool in the worsted count. Ashenhurst covers spun silk "as cotton", but Thrums cannot tell spun from reeled silk, so silk gets no estimate from the count. His woollen tables do not follow a stated rule, so woollens (and every other fiber) get none either. Plied yarns use their own yards per pound.
+- **Closest sett:** Ashenhurst's figure is the sett at which threads lie side by side, a firm cloth. Estimates from the count say so ("the closest sett for the yarn"), and the sett warning fires only when the sett is denser than it, never when it is more open.
+- **Other structures:** satin, lace, basket and other weaves now get an estimate (from WPI or the count) using the ends and intersections of the draft's own cloth repeat: intersections are the changes between over and under along each pick, counted around the repeat and averaged over its picks. Without a woven repeat, or without a draft (the CLI), there is still no estimate for them. Plain weave and twill keep their fixed factors (1/2 and 2/3), which are Ashenhurst's for 2 ends with 2 intersections and 4 ends with 2.
