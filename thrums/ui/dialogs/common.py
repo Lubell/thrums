@@ -57,6 +57,20 @@ def confirm_removal(parent: QWidget | None, title: str, items: Sequence[str]) ->
     return box.clickedButton() is remove
 
 
+def confirm(parent: QWidget | None, title: str, text: str, ok_text: str) -> bool:
+    """Ask before a change that keeps the cloth but rearranges the draft."""
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setWindowTitle(title)
+    box.setText(text)
+    box.setInformativeText(tr("You can undo this afterward."))
+    ok = box.addButton(ok_text, QMessageBox.ButtonRole.AcceptRole)
+    box.addButton(QMessageBox.StandardButton.Cancel)
+    box.setDefaultButton(ok)
+    box.exec()
+    return box.clickedButton() is ok
+
+
 def show_blocked(parent: QWidget | None, title: str, problems: Sequence[Violation]) -> None:
     """Explain why a change cannot be made (nothing was changed)."""
     box = QMessageBox(parent)

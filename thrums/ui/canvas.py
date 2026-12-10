@@ -39,7 +39,10 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QAbstractScrollArea, QToolTip, QWidget
 
 from thrums.app.commands import (
+    DRAWING_OWNS_GRIDS,
+    Command,
     PaintCells,
+    PaintDrawing,
     Region,
     SetThreadingShaft,
     SetWarpColor,
@@ -424,9 +427,7 @@ class DraftCanvas(QAbstractScrollArea):
             for r in rects:
                 painter.drawRoundedRect(r.adjusted(-1, -1, 1, 1), 3, 3)
             painter.setPen(Qt.PenStyle.NoPen)
-        if self.hover_cell is not None and (
-            self.hover_cell[0] in EDITABLE_AREAS or self.hover_cell[0] in COLOR_BANDS
-        ):
+        if self.hover_cell is not None and self._hover_editable(self.hover_cell[0]):
             pen = QPen(qcolor(c.accent_warm), 1.5)
             painter.setPen(pen)
             r = self.cell_rect(self.hover_cell).adjusted(0.75, 0.75, -0.75, -0.75)
@@ -437,6 +438,13 @@ class DraftCanvas(QAbstractScrollArea):
             r = self.cell_rect(self.cursor_cell).adjusted(1, 1, -1, -1)
             painter.drawRoundedRect(r, 3, 3)
         painter.restore()
+
+    def _hover_editable(self, area: Area) -> bool:
+        if area in COLOR_BANDS:
+            return True
+        if self.drawing_mode:
+            return area is Area.DRAWDOWN
+        return area in EDITABLE_AREAS
 
     def _update_cell(self, cell: Cell | None) -> None:
         if cell is not None and self._valid(cell):
@@ -501,12 +509,22 @@ class DraftCanvas(QAbstractScrollArea):
             self._stroke = _Stroke(self._stroke_id, area, True, cell)
             self._apply(cell)
             return
+        if self.drawing_mode:
+            if area is Area.DRAWDOWN:
+                current = bool(self._document.draft.drawing[cell[1], cell[2]])  # type: ignore[index]
+                self._stroke_id += 1
+                target = (not current) if tool is Tool.DRAW else False
+                self._stroke = _Stroke(self._stroke_id, area, target, cell)
+                self._apply(cell)
+            elif area in EDITABLE_AREAS:
+                self.message.emit(DRAWING_OWNS_GRIDS)
+            return
         if area not in EDITABLE_AREAS:
             if area is Area.DRAWDOWN:
                 self.message.emit(
                     self.tr(
-                        "The drawdown follows from the threading and the treadling; "
-                        "edit those to change it."
+                        "The drawdown follows from the threading and the treadling; edit "
+                        "those to change it, or choose Draft > Draw Cloth to draw it."
                     )
                 )
             return
@@ -541,6 +559,15 @@ class DraftCanvas(QAbstractScrollArea):
         if area in COLOR_BANDS:
             self._paint_color(area, r, stroke.id)
             return
+        if area is Area.DRAWDOWN:
+            drawing = draft.drawing
+            if drawing is None or bool(drawing[r, c]) == stroke.target_shown:
+                return
+            label = "Draw" if stroke.target_shown else "Erase"
+            self._run(
+                cell, PaintDrawing([(r, c)], stroke.target_shown, stroke=stroke.id, label=label)
+            )
+            return
         quadrant = EDITABLE_AREAS[area]
         if quadrant is Quadrant.THREADING:
             on_shaft = bool(draft.threading[r, c])
@@ -561,10 +588,18 @@ class DraftCanvas(QAbstractScrollArea):
                 return
             label = "Draw" if stroke.target_shown else "Erase"
             cmd = PaintCells(quadrant, [(r, c)], stored, stroke=stroke.id, label=label)
+        self._run(cell, cmd)
+
+    def _run(self, cell: Cell, cmd: Command) -> None:
         problems = self._document.execute(cmd)
         if problems:
             self.flash(cell)
             self.message.emit(problems[0].message)
+
+    @property
+    def drawing_mode(self) -> bool:
+        """Draw cloth mode: the drawdown is drawn and the grids follow it (stage 11)."""
+        return self._document.draft.drawing is not None
 
     # ------------------------------------------------------------ warnings
 
@@ -791,7 +826,7 @@ class DraftCanvas(QAbstractScrollArea):
             extend = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
             self.begin_selection(cell, extend=extend)
             return
-        if cell[0] in EDITABLE_AREAS:
+        if cell[0] in self.editable_areas():
             self._move_cursor_to(cell)
         self.begin_stroke(cell)
 
@@ -884,7 +919,8 @@ class DraftCanvas(QAbstractScrollArea):
     # ------------------------------------------------------------ keyboard
 
     def editable_areas(self) -> list[Area]:
-        return [a for a in EDITABLE_AREAS if a in self._layout and self._block_size(a) > 0]
+        areas = [Area.DRAWDOWN] if self.drawing_mode else list(EDITABLE_AREAS)
+        return [a for a in areas if a in self._layout and self._block_size(a) > 0]
 
     def _block_size(self, area: Area) -> int:
         block = self._layout[area]

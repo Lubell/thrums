@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
@@ -76,6 +78,11 @@ class NewDraftDialog(QDialog):
         form.addRow(tr("Picks"), self.picks)
         form.addRow(tr("Title"), self.title)
         col.addLayout(form)
+        self.draw_cloth = QCheckBox(tr("Start by drawing the cloth"))
+        self.draw_cloth.setToolTip(
+            tr("Draw the drawdown; Thrums works out the threading, tie-up and treadling")
+        )
+        col.addWidget(self.draw_cloth)
 
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
@@ -142,4 +149,6 @@ class NewDraftDialog(QDialog):
             raise ValueError("no loom chosen")
         draft = Draft.new(loom, self.ends.value(), self.picks.value())
         draft.meta.title = self.title.text().strip()
+        if self.draw_cloth.isChecked():  # draw cloth mode, starting from a blank drawing
+            draft.drawing = np.zeros((draft.num_picks, draft.num_ends), dtype=bool)
         return draft

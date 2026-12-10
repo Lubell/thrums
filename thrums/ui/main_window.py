@@ -68,6 +68,8 @@ from thrums.app.commands import (
     SetStructure,
     SetWarpColor,
     SetWeftColor,
+    StartDrawing,
+    StopDrawing,
     TreadleAsDrawnIn,
 )
 from thrums.app.document import Document
@@ -76,6 +78,7 @@ from thrums.convention import AMERICAN, EUROPEAN, Convention, ConventionName
 from thrums.core import transforms
 from thrums.core.colors import repeat_to
 from thrums.core.convert import ChangePlan, plan_loom_change, plan_resize
+from thrums.core.drawcloth import grids_change_on_start, misfit
 from thrums.core.loom import LoomProfile
 from thrums.core.model import Color, ControlMode, PaletteEntry, ShedType
 from thrums.core.sett import Structure
@@ -265,6 +268,21 @@ class MainWindow(QMainWindow):
         )
         self._action(
             "resize", self.tr("&Resize Draft..."), self.ask_resize, "Ctrl+R", menu=draft_menu
+        )
+        draft_menu.addSeparator()
+        self._action(
+            "draw_cloth",
+            self.tr("Dra&w Cloth"),
+            self.start_drawing,
+            "Ctrl+Shift+D",
+            menu=draft_menu,
+        )
+        self._action(
+            "edit_threads",
+            self.tr("Edit &Threads"),
+            self.stop_drawing,
+            "Ctrl+Shift+T",
+            menu=draft_menu,
         )
         draft_menu.addSeparator()
         self._action(
@@ -777,6 +795,50 @@ class MainWindow(QMainWindow):
             return False
         return self._execute_or_report(TreadleAsDrawnIn())
 
+    # ------------------------------------------------------------ draw cloth mode (stage 11)
+
+    def confirm(self, title: str, text: str, ok_text: str) -> bool:
+        """Replaceable in tests."""
+        return dialogs.confirm(self, title, text, ok_text)
+
+    def start_drawing(self) -> bool:
+        """Draft > Draw Cloth: the drawdown becomes a drawing; the grids follow it."""
+        d = self.document.draft
+        if d.drawing is not None:
+            return False
+        changed = grids_change_on_start(d)
+        if changed:
+            names = " and ".join(
+                [", ".join(changed[:-1]), changed[-1]] if len(changed) > 1 else changed
+            )
+            text = self.tr(
+                "Drawing the cloth renumbers the {0} so shafts and treadles follow the order "
+                "in which their patterns first appear. The cloth stays the same."
+            ).format(names)
+            if not self.confirm(self.tr("Draw Cloth"), text, self.tr("Draw Cloth")):
+                return False
+        if not self._execute_or_report(StartDrawing()):
+            return False
+        self.statusBar().showMessage(
+            self.tr("Draw on the drawdown; the threading, tie-up and treadling follow."), 6000
+        )
+        return True
+
+    def stop_drawing(self) -> bool:
+        """Draft > Edit Threads: back to editing the grids; the drawdown follows them."""
+        d = self.document.draft
+        if d.drawing is None:
+            return False
+        if misfit(d) is not None:
+            text = self.tr(
+                "The drawing needs more shafts or treadles than the loom has. The threading, "
+                "tie-up and treadling are from the last drawing that fit, so the drawdown "
+                "will change to what they weave."
+            )
+            if not self.confirm(self.tr("Edit Threads"), text, self.tr("Edit Threads")):
+                return False
+        return self._execute_or_report(StopDrawing())
+
     def _sync_transform_actions(self) -> None:
         treadle = self.document.draft.control_mode is ControlMode.TREADLE
         a = self.actions_by_name
@@ -784,6 +846,9 @@ class MainWindow(QMainWindow):
             self.tr("I&nvert Tie-up") if treadle else self.tr("I&nvert Liftplan")
         )
         a["treadle_as_drawn_in"].setEnabled(treadle)
+        drawing = self.document.draft.drawing is not None
+        a["draw_cloth"].setEnabled(not drawing)
+        a["edit_threads"].setEnabled(drawing)
 
     def refresh_analysis(self) -> None:
         """Analysis runs only while its section is open."""
@@ -1275,10 +1340,12 @@ class Sidebar(QScrollArea):
         self.title_edit.editingFinished.connect(self._title_edited)
         self.size_value = QLabel()
         self.mode_value = QLabel()
+        self.editing_value = QLabel()
         f = self.draft_section.form
         f.addRow(_caption(self.tr("Title")), self.title_edit)
         f.addRow(_caption(self.tr("Size")), self.size_value)
         f.addRow(_caption(self.tr("Control")), self.mode_value)
+        f.addRow(_caption(self.tr("Editing")), self.editing_value)
 
         self.loom_section = Section(self.tr("Loom"), inner)
         self.loom_name = WrappedLabel()
@@ -1352,6 +1419,9 @@ class Sidebar(QScrollArea):
         self.size_value.setText(self.tr("{0} ends, {1} picks").format(d.num_ends, d.num_picks))
         self.mode_value.setText(
             self.tr("Treadling") if d.control_mode is ControlMode.TREADLE else self.tr("Liftplan")
+        )
+        self.editing_value.setText(
+            self.tr("Drawing the cloth") if d.drawing is not None else self.tr("Threads")
         )
         self.palette_panel.set_draft(d)
         self.cloth_panel.set_draft(d, self.window_.app.imperial)
