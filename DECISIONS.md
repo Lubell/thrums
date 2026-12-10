@@ -317,3 +317,20 @@ Decision (user's choices):
 ## 2026-12-10: Switching tools clears the selection
 
 Decision (user's choice): choosing Draw, Erase or Pick Color clears the selection, so no stale band is left over the grid while drawing. The Transform menu still works with any tool; without a selection its dialog starts with all ends or picks. A transform run while another tool is active leaves no selection behind; with the Select tool on, the selection follows the result as before.
+
+## 2026-12-10: Stage 11 design answers
+
+Decision (user's choices), adding to the 2026-12-09 draw cloth decision:
+- **Too many shafts or treadles:** a stroke that makes the drawing need more shafts (distinct end patterns) or treadles (distinct pick patterns) than the loom has is kept. A warning says how many it needs ("This drawing needs 6 shafts; the loom has 4."), and the threading, tie-up and treadling keep showing the last drawing that fit until the drawing is simplified or the loom changed.
+- **Where draw mode starts:** from New Draft ("Start by drawing the cloth"), and from Draft > Draw Cloth for an open draft, whose current drawdown becomes the drawing. Its threading, tie-up and treadling are then rebuilt in first-appearance order, so Thrums asks first when that would change them. Draft > Edit Threads switches back.
+
+## 2026-12-10: Stage 11 implementation choices
+
+- **Storage:** `Draft.drawing` (picks x ends, True where the warp is on top), `None` outside draw cloth mode. File format version 3 adds `"drawing"`: per pick, the 1-based ends where the warp is up, or `null`. `migrate_2_to_3` sets it to `null`. While drawing, the drawdown shown, rendered and analyzed is the drawing itself.
+- **Derivation** (`core/drawcloth.py`): each distinct end column gets a shaft and each distinct pick row gets a treadle, numbered in order of first appearance. An end that is never up is left unthreaded, and a pick with nothing up gets no treadle. On a liftplan loom each pick lifts the shafts of the ends it raises. On a sinking shed the tie-up (or liftplan) stores what sinks. Treadle looms get one treadle per pick.
+- **Editing grids while drawing** is refused with a message pointing to Draft > Edit Threads. Color bands can still be painted. A click on the drawdown outside draw mode now also mentions Draft > Draw Cloth.
+- **Loom changes while drawing** are never blocked by the old grids, because the drawing decides: the grids are rebuilt for the new loom. If the drawing does not fit the new loom, the grids keep what fits from the last drawing that fit (or start empty), and the warning appears.
+- **Transforms while drawing:** range transforms (insert, delete, repeat, fill, point, reverse) move the drawing's ends or picks with the threads and rebuild the grids. Invert Tie-up and Treadle as Drawn In change the grids, and the drawing becomes what they weave. They need the drawing to fit the loom; otherwise they explain why they can't run.
+- **Edit Threads** asks first only when the drawing does not fit, because then the drawdown changes to what the last fitting grids weave. Otherwise the cloth stays the same.
+- **Shortcuts:** Draw Cloth Ctrl+Shift+D, Edit Threads Ctrl+Shift+T. The Draft section of the sidebar shows "Editing: Threads" or "Editing: Drawing the cloth".
+- **Undo:** a drag on the drawdown is one undo step, as in the grids. Starting and stopping draw mode are undoable.

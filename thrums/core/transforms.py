@@ -13,13 +13,15 @@ Design: DECISIONS 2026-12-10 (stage 10 design answers).
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import Enum
 
 import numpy as np
 
 from thrums.core.convert import ChangePlan
+from thrums.core.drawcloth import misfit, rederive, stop_drawing
+from thrums.core.drawdown import woven_drawdown
 from thrums.core.model import ControlMode, Draft, IndexArray, resize
 from thrums.core.validate import _cap, _phrase
 
@@ -107,33 +109,47 @@ def rearrange(draft: Draft, axis: Axis, order: Sequence[int]) -> Draft:
                 new_colors[i] = new_colors[after[0]]
             elif colors.size:
                 new_colors[i] = colors[-1]
+    drawing = None
+    if draft.drawing is not None:
+        # Draw cloth mode: the drawing's columns (ends) or rows (picks) move too; blank
+        # threads are blank in the drawing.
+        lines = draft.drawing.T if axis is Axis.ENDS else draft.drawing
+        moved = np.zeros((idx.size, lines.shape[1]), dtype=bool)
+        moved[~blank] = lines[idx[~blank]]
+        drawing = moved.T.copy() if axis is Axis.ENDS else moved
     if axis is Axis.ENDS:
-        return dataclasses.replace(
-            draft,
-            meta=dataclasses.replace(draft.meta),
-            num_ends=int(idx.size),
-            threading=new_rows,
-            warp_colors=new_colors,
-            palette=list(draft.palette),
-            yarns=dict(draft.yarns),
-            tieup=draft.tieup.copy(),
-            treadling=draft.treadling.copy(),
-            liftplan=draft.liftplan.copy(),
-            weft_colors=draft.weft_colors.copy(),
+        return rederive(
+            dataclasses.replace(
+                draft,
+                drawing=drawing,
+                meta=dataclasses.replace(draft.meta),
+                num_ends=int(idx.size),
+                threading=new_rows,
+                warp_colors=new_colors,
+                palette=list(draft.palette),
+                yarns=dict(draft.yarns),
+                tieup=draft.tieup.copy(),
+                treadling=draft.treadling.copy(),
+                liftplan=draft.liftplan.copy(),
+                weft_colors=draft.weft_colors.copy(),
+            )
         )
     treadle = draft.control_mode is ControlMode.TREADLE
-    return dataclasses.replace(
-        draft,
-        meta=dataclasses.replace(draft.meta),
-        num_picks=int(idx.size),
-        treadling=new_rows if treadle else np.zeros((idx.size, 0), dtype=bool),
-        liftplan=draft.liftplan.copy() if treadle else new_rows,
-        weft_colors=new_colors,
-        palette=list(draft.palette),
-        yarns=dict(draft.yarns),
-        threading=draft.threading.copy(),
-        tieup=draft.tieup.copy(),
-        warp_colors=draft.warp_colors.copy(),
+    return rederive(
+        dataclasses.replace(
+            draft,
+            drawing=drawing,
+            meta=dataclasses.replace(draft.meta),
+            num_picks=int(idx.size),
+            treadling=new_rows if treadle else np.zeros((idx.size, 0), dtype=bool),
+            liftplan=draft.liftplan.copy() if treadle else new_rows,
+            weft_colors=new_colors,
+            palette=list(draft.palette),
+            yarns=dict(draft.yarns),
+            threading=draft.threading.copy(),
+            tieup=draft.tieup.copy(),
+            warp_colors=draft.warp_colors.copy(),
+        )
     )
 
 
@@ -206,7 +222,27 @@ def reverse(draft: Draft, axis: Axis, span: Span) -> Draft:
 # ---------------------------------------------------------------- whole-draft transforms
 
 
+def _on_the_grids(draft: Draft, change: Callable[[Draft], Draft]) -> Draft:
+    """Apply a whole-draft transform to the grids. In draw cloth mode the drawing then
+    becomes what the changed grids weave, which needs the drawing to fit the loom."""
+    if draft.drawing is None:
+        return change(draft)
+    need = misfit(draft)
+    if need is not None:
+        raise TransformError(
+            "The drawing needs more shafts or treadles than the loom has, so its threading, "
+            "tie-up and treadling are out of date. Simplify the drawing or change the loom "
+            "first."
+        )
+    changed = change(stop_drawing(draft))
+    return rederive(dataclasses.replace(changed, drawing=woven_drawdown(changed)))
+
+
 def invert_tieup(draft: Draft) -> Draft:
+    return _on_the_grids(draft, _invert_tieup)
+
+
+def _invert_tieup(draft: Draft) -> Draft:
     """Swap tied and untied in the tie-up: the cloth's face and back trade places. In
     liftplan mode the drafted liftplan rows are inverted (blank picks stay blank)."""
     new = draft.copy()
@@ -221,6 +257,10 @@ def invert_tieup(draft: Draft) -> Draft:
 
 
 def treadle_as_drawn_in(draft: Draft) -> Draft:
+    return _on_the_grids(draft, _treadle_as_drawn_in)
+
+
+def _treadle_as_drawn_in(draft: Draft) -> Draft:
     """Treadle in the threading order ("tromp as writ"): pick i presses the treadles
     numbered like the shafts of end i, with the current tie-up. The draft gets one pick
     per end; weft colors are kept (new picks take the last pick's color)."""

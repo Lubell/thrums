@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from thrums.core.drawcloth import rederive
 from thrums.core.drawdown import lifted_shafts, selected_shafts
 from thrums.core.loom import DEFAULT_MODES, LoomProfile, LoomType
 from thrums.core.model import BoolGrid, ControlMode, Draft, Quadrant, ShedType, resize
@@ -143,6 +144,8 @@ def change_loom(draft: Draft, new_loom: LoomProfile) -> tuple[Draft, list[Violat
     lifts for its treadles), returns the draft unchanged with HARD violations.
     Removing content first is the caller's job, after the user confirms (SPEC 14.2).
     """
+    if draft.drawing is not None:
+        return _change_loom_drawing(draft, new_loom), []
     src_treadle = draft.control_mode is ControlMode.TREADLE
     dst_treadle = new_loom.control_mode is ControlMode.TREADLE
 
@@ -239,6 +242,28 @@ def _treadle_removals(draft: Draft, treadles: int) -> list[str]:
     return out
 
 
+def _change_loom_drawing(draft: Draft, new_loom: LoomProfile) -> Draft:
+    """Draw cloth mode: the drawing decides, so a loom change is never blocked. The grids
+    are rebuilt for the new loom; if the drawing does not fit it, they carry over what
+    the old grids can keep on the new loom (or start empty)."""
+    drawing = draft.drawing
+    assert drawing is not None
+    grids_only = dataclasses.replace(draft.copy(), drawing=None)
+    moved, problems = change_loom(trim_to_loom(grids_only, new_loom), new_loom)
+    if problems:
+        moved = Draft.new(new_loom, draft.num_ends, draft.num_picks)
+        moved = dataclasses.replace(
+            draft.copy(),
+            loom=new_loom,
+            threading=moved.threading,
+            tieup=moved.tieup,
+            treadling=moved.treadling,
+            liftplan=moved.liftplan,
+            drawing=None,
+        )
+    return rederive(dataclasses.replace(moved, drawing=drawing.copy()))
+
+
 def trim_to_loom(draft: Draft, loom: LoomProfile) -> Draft:
     """A copy of ``draft`` (same shape and loom) without marks on shafts ``loom`` lacks,
     and, when treadles carry over, without marks on treadles it lacks."""
@@ -261,6 +286,8 @@ def plan_loom_change(draft: Draft, new_loom: LoomProfile) -> ChangePlan:
     that ``new_loom`` lacks are removals. Anything ``change_loom`` still
     refuses after those are removed is a blocker.
     """
+    if draft.drawing is not None:
+        return ChangePlan()  # the drawing is kept whole; the grids are rebuilt from it
     removals = _shaft_removals(draft, new_loom.num_shafts)
     if _treadle_kept(draft, new_loom):
         removals += _treadle_removals(draft, new_loom.num_treadles or 0)

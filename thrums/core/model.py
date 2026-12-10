@@ -114,6 +114,10 @@ class Draft:
     ppcm: float | None = None  # weft picks per cm
     yarns: dict[str, Yarn] = field(default_factory=dict)  # copied in from the library
     structure: Structure | None = None  # chosen by the weaver, for sett estimates
+    # Draw cloth mode (stage 11): the drawn drawdown, (num_picks, num_ends), True where
+    # the warp is on top. When set it is the source of truth and the grids follow it
+    # (core/drawcloth.py); None in the thread editor.
+    drawing: BoolGrid | None = None
 
     __hash__ = None  # type: ignore[assignment]  # mutable, compared by value
 
@@ -162,6 +166,7 @@ class Draft:
             warp_colors=self.warp_colors.copy(),
             weft_colors=self.weft_colors.copy(),
             yarns=dict(self.yarns),
+            drawing=None if self.drawing is None else self.drawing.copy(),
         )
 
     # ------------------------------------------------------------ derived
@@ -206,6 +211,11 @@ class Draft:
                 raise ValueError(f"{name} must be an integer array, got {colors.dtype}")
             if length and (colors.min() < 0 or colors.max() >= len(self.palette)):
                 raise ValueError(f"{name} refers to a palette entry that does not exist")
+        if self.drawing is not None:
+            if self.drawing.dtype != np.bool_:
+                raise ValueError(f"drawing must be a bool array, got {self.drawing.dtype}")
+            if self.drawing.shape != (p, e):
+                raise ValueError(f"drawing has shape {self.drawing.shape}, expected {(p, e)}")
 
     # ------------------------------------------------------------ equality
 
@@ -228,7 +238,14 @@ class Draft:
             and self.ppcm == other.ppcm
             and self.yarns == other.yarns
             and self.structure == other.structure
+            and _same_drawing(self.drawing, other.drawing)
         )
+
+
+def _same_drawing(a: BoolGrid | None, b: BoolGrid | None) -> bool:
+    if a is None or b is None:
+        return a is None and b is None
+    return np.array_equal(a, b)
 
 
 # ---------------------------------------------------------------- resizing
@@ -302,4 +319,5 @@ def resize(
         warp_colors=_fit_colors(draft.warp_colors, e, WARP_PALETTE_INDEX),
         weft_colors=_fit_colors(draft.weft_colors, p, WEFT_PALETTE_INDEX),
         yarns=dict(draft.yarns),
+        drawing=None if draft.drawing is None else _fit(draft.drawing, p, e),
     )
