@@ -20,6 +20,7 @@ from typing import Protocol
 
 import numpy as np
 
+from thrums.core import transforms
 from thrums.core.convert import change_loom, change_loom_removing
 from thrums.core.loom import LoomProfile
 from thrums.core.model import (
@@ -33,6 +34,7 @@ from thrums.core.model import (
     resize,
 )
 from thrums.core.sett import Structure
+from thrums.core.transforms import Axis, Span, TransformError
 from thrums.core.validate import Violation
 from thrums.core.yarn import Yarn
 
@@ -771,3 +773,99 @@ class SetStructure:
 
     def merge(self, other: Command) -> bool:
         return False
+
+
+# ---------------------------------------------------------------- transforms (stage 10)
+
+
+@dataclass
+class _Transform(_Snapshot):
+    """A ``core.transforms`` function as an undoable command. Transforms that remove or
+    overwrite content are confirmed by the UI first (``transforms.plan_*``)."""
+
+    def transform(self, draft: Draft) -> Draft:
+        raise NotImplementedError
+
+    def build(self, draft: Draft) -> Draft:
+        try:
+            return self.transform(draft)
+        except TransformError as exc:
+            raise CommandRejectedError(str(exc)) from None
+
+
+@dataclass(kw_only=True)
+class InsertThreads(_Transform):
+    axis: Axis
+    at: int
+    how_many: int
+    label: str = "Insert"
+
+    def transform(self, draft: Draft) -> Draft:
+        return transforms.insert(draft, self.axis, self.at, self.how_many)
+
+
+@dataclass(kw_only=True)
+class DeleteThreads(_Transform):
+    axis: Axis
+    span: Span
+    label: str = "Delete"
+
+    def transform(self, draft: Draft) -> Draft:
+        return transforms.delete(draft, self.axis, self.span)
+
+
+@dataclass(kw_only=True)
+class RepeatThreads(_Transform):
+    axis: Axis
+    span: Span
+    times: int
+    label: str = "Repeat"
+
+    def transform(self, draft: Draft) -> Draft:
+        return transforms.repeat(draft, self.axis, self.span, self.times)
+
+
+@dataclass(kw_only=True)
+class FillThreads(_Transform):
+    axis: Axis
+    span: Span
+    label: str = "Fill"
+
+    def transform(self, draft: Draft) -> Draft:
+        return transforms.fill(draft, self.axis, self.span)
+
+
+@dataclass(kw_only=True)
+class PointThreads(_Transform):
+    axis: Axis
+    span: Span
+    label: str = "Point"
+
+    def transform(self, draft: Draft) -> Draft:
+        return transforms.point(draft, self.axis, self.span)
+
+
+@dataclass(kw_only=True)
+class ReverseThreads(_Transform):
+    axis: Axis
+    span: Span
+    label: str = "Reverse"
+
+    def transform(self, draft: Draft) -> Draft:
+        return transforms.reverse(draft, self.axis, self.span)
+
+
+@dataclass
+class InvertTieup(_Transform):
+    label: str = "Invert tie-up"
+
+    def transform(self, draft: Draft) -> Draft:
+        return transforms.invert_tieup(draft)
+
+
+@dataclass
+class TreadleAsDrawnIn(_Transform):
+    label: str = "Treadle as drawn in"
+
+    def transform(self, draft: Draft) -> Draft:
+        return transforms.treadle_as_drawn_in(draft)

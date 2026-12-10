@@ -179,9 +179,7 @@ def fill(draft: Draft, axis: Axis, span: Span) -> Draft:
     """Copy the range over the threads after it, to the edge (size unchanged)."""
     _check(draft, axis, span)
     if span.stop == count(draft, axis):
-        raise TransformError(
-            f"Nothing to fill: {span.describe(axis)} reach the last {axis.word}."
-        )
+        raise TransformError(f"Nothing to fill: {span.describe(axis)} reach the last {axis.word}.")
     return rearrange(draft, axis, _fill_order(draft, axis, span))
 
 
@@ -270,8 +268,10 @@ def plan_fill(draft: Draft, axis: Axis, span: Span) -> ChangePlan:
     if not changed:
         return ChangePlan()
     return ChangePlan(
-        (f"{_cap(_phrase(axis.word, changed))} will be replaced by repeats of "
-         f"{span.describe(axis)}.",)
+        (
+            f"{_cap(_phrase(axis.word, changed))} will be replaced by repeats of "
+            f"{span.describe(axis)}.",
+        )
     )
 
 
