@@ -447,3 +447,18 @@ Choices (Claude, under the hand-over above):
 - **Yarn diameter:** 1 / WPI when measured, else Ashenhurst's threads per inch from the count (stage 16, same source and same yarns covered). No other diameter rule is used, so nothing is invented.
 - **Unknowns:** threads without a sizable yarn, or a side with no sett or picks per cm, are drawn at the thread drawdown's usual width (0.84), and the status bar says what is guessed when the mode is chosen.
 - **Not simulated:** cells stay square (a sett that differs from the picks per cm does not stretch the picture), and yarn take-up, beat, fulling and thread deflection are not modeled. Simulating those would need sourced models; left for the user.
+
+## 2026-12-10: Stage 18 is block drafting (block substitution)
+
+Sources:
+- Summer and winter: Schacht Spindle Co., "Summer and Winter", https://schachtspindle.com/blogs/archives/summer-and-winter. Block A 1-3-2-3, block B 1-4-2-4; tie-up tabby A 1-2, tabby B 3-4, pattern A1 1-3, A2 2-3, B1 1-4, B2 2-4; a block is woven tabby A, pattern 1, tabby B, pattern 2.
+- Twill blocks: Handwoven, "Turned Twills Defined" (Madelyn van der Hoogt), https://handwovenmagazine.com/turned-twills-defined/: pattern 1/3 twill, background 3/1, four shafts for each block.
+
+Choices (Claude, under the hand-over above):
+- **The draft being edited is the profile** (Draft > Substitute Blocks..., `thrums blocks`): each shaft is a block, each end and pick one block square, and a filled tie-up (or liftplan) square weaves that block as pattern on that pick, whatever the profile's shed type. The full draft opens in a new window, so the profile is not changed and there is nothing to undo.
+- **One square = one unit** of 4 ends and 4 picks, for both structures (the Schacht page treats a summer and winter block as 4 ends by 4 picks). Larger blocks are made by repeating squares in the profile.
+- **Summer and winter** generalizes the source's two blocks to n blocks on 2 + n shafts: tabby B raises every pattern shaft, and pattern treadle 1 (2) raises shaft 1 (2) with the pattern shafts of the blocks filled in the profile tie-up row.
+- **Twill blocks:** each block threaded straight on its own 4 shafts; pattern raises one shaft a pick, background three, both stepping one shaft a pick.
+- **Treadles or liftplan:** a treadled profile using one treadle a pick gives a treadled draft (summer and winter: 2 tabby treadles plus 2 per profile treadle; twill blocks: 4 per profile treadle); otherwise a liftplan. The loom is a custom rising-shed loom with exactly the shafts and treadles needed; use Change Loom to move it to a real loom.
+- **Colors:** each unit takes its profile end's and pick's colors, tabby picks included.
+- **Left out for lack of a full source:** M's and O's, huck, crackle, Bronson, overshot and other block weaves. The pages found give only their threadings (and M's and O's has restrictions), not tie-ups and treadlings. They can be added when the user supplies or approves a source.

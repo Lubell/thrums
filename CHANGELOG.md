@@ -2,6 +2,13 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 18: Block drafting
+
+- `core/blocks.py`: block substitution. The current draft is read as a profile (shafts are blocks, a filled tie-up square is pattern) and each square becomes a 4-end, 4-pick unit of summer and winter (Schacht) or twill blocks (Handwoven). Treadled profiles give treadled drafts, anything else a liftplan, on a custom loom with exactly the shafts and treadles needed.
+- Draft > Substitute Blocks...: choose the structure, see the shafts and treadles needed and the source, and the full draft opens in a new window with notes in the status bar.
+- `thrums blocks PROFILE --structure summer-and-winter|twill-blocks -o OUT`.
+- Tests: the source's own summer and winter threading, tie-up and treadling; twill blocks are 1/3 and 3/1 twills that turn between squares; shaft and treadle counts and the 64-shaft limit; liftplan and multi-treadle profiles; colors and unthreaded ends; sinking-shed profiles; the dialog and the new window; the error for an unthreaded profile; the CLI. No existing tests or snapshot images changed.
+
 ## Stage 17: Fabric simulation
 
 - `core/fabric.py`: per-thread cover from the yarn's diameter (measured WPI, else Ashenhurst from the count) and the thread spacing (sett, picks per cm), with notes on what had to be guessed.

@@ -235,3 +235,38 @@ def test_other_tools_clear_the_selection(thrums_app: ThrumsApp, qtbot: QtBot) ->
     w.run_dialog = _answer(fill)  # type: ignore[method-assign, assignment]
     assert w.ask_transform(Kind.REVERSE)
     assert w.canvas.selection is None
+
+
+def test_substitute_blocks_opens_the_full_draft(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    from thrums.core.blocks import BlockStructure, num_blocks
+    from thrums.ui.dialogs.blocks import BlocksDialog
+
+    w = open_window(thrums_app, qtbot)
+    chosen: list[str] = []
+
+    def answer(dialog: QDialog) -> bool:
+        assert isinstance(dialog, BlocksDialog)
+        dialog.structure.setCurrentIndex(dialog.structure.findData(BlockStructure.TWILL_BLOCKS))
+        chosen.append(dialog.summary.text())
+        return True
+
+    w.run_dialog = answer  # type: ignore[method-assign]
+    before = len(thrums_app.windows)
+    assert w.ask_substitute_blocks()
+    assert "Source: Handwoven, Turned Twills Defined" in chosen[0]
+    assert len(thrums_app.windows) == before + 1
+    full = thrums_app.windows[-1]
+    assert full.document.draft.loom.num_shafts == 4 * num_blocks(w.document.draft)
+    assert full.document.draft.num_ends == 4 * w.document.draft.num_ends
+    assert "twill blocks" in full.statusBar().currentMessage()
+
+
+def test_substitute_blocks_needs_a_threaded_profile(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    from thrums.core.blocks import BlockStructure
+
+    w = open_window(thrums_app, qtbot)
+    w.document.draft.threading[:] = False
+    errors: list[str] = []
+    w.show_error = lambda title, text: errors.append(text)  # type: ignore[method-assign]
+    assert w.substitute_blocks(BlockStructure.SUMMER_AND_WINTER) is None
+    assert "Thread the profile first" in errors[0]
