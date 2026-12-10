@@ -256,3 +256,48 @@ def test_drafts_with_yarns_save_and_open(
     assert data["version"] == 2
     assert data["cloth"] == {"sett_epcm": 12.0, "ppcm": None, "structure": "TWILL"}
     assert list(data["yarns"]) == [LINEN]
+
+
+def test_colors_menu_links_palette_colors_to_the_yarn(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    w = open_window(thrums_app, qtbot)
+    panel = w.sidebar.yarns_panel
+    _add_from_library(w, LINEN)
+    assert "not linked to a color yet" in panel.rows[0].detail.text()
+    assert "Use Colors in the Yarns section" in w.statusBar().currentMessage()
+    panel.fill_colors_menu()
+    actions = [a for a in panel.colors_menu.actions() if a.isCheckable()]
+    assert [a.text() for a in actions] == [
+        f"{i + 1}  {e.color.name}" for i, e in enumerate(w.document.draft.palette)
+    ]
+    assert not any(a.isChecked() for a in actions)
+    actions[0].setChecked(True)
+    assert w.document.draft.palette[0].yarn_id == LINEN
+    assert w.document.undo_label == "Link color to yarn"
+    assert "4 ends" in panel.rows[0].detail.text()
+    assert "Choose the structure" in w.sidebar.cloth_panel.estimate.text()
+    panel.fill_colors_menu()
+    actions = [a for a in panel.colors_menu.actions() if a.isCheckable()]
+    assert actions[0].isChecked()
+    actions[0].setChecked(False)
+    assert w.document.draft.palette[0].yarn_id is None
+    assert w.document.undo_label == "Unlink color from yarn"
+    w.actions_by_name["undo"].trigger()
+    assert w.document.draft.palette[0].yarn_id == LINEN
+
+
+def test_colors_menu_names_a_color_another_yarn_has(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    d = load_fixture("twill_2_2").draft
+    a = Yarn(id="my-yarns/a", name="A", fiber=Fiber.WOOL)
+    b = Yarn(id="my-yarns/b", name="B", fiber=Fiber.WOOL)
+    d.yarns = {a.id: a, b.id: b}
+    d.palette = [dataclasses.replace(d.palette[0], yarn_id=b.id), d.palette[1]]
+    w = open_window(thrums_app, qtbot, d)
+    panel = w.sidebar.yarns_panel
+    panel.select(a.id)
+    panel.fill_colors_menu()
+    first = next(x for x in panel.colors_menu.actions() if x.isCheckable())
+    assert first.text().endswith("(now B)")
+    first.setChecked(True)  # moves the color from B to A
+    assert w.document.draft.palette[0].yarn_id == a.id
+    panel.select(None)
+    assert not panel.colors_button.isEnabled()

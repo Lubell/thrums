@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QKeyEvent, QMouseEvent, QPainter, QPaintEvent
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QMenu, QPushButton, QVBoxLayout, QWidget
 
 from thrums.core.model import Color, Draft
 from thrums.core.yarn import Yarn
-from thrums.ui.panels.palette import paint_skein
+from thrums.ui.panels.palette import color_name, paint_skein
 from thrums.ui.theme import Theme
 from thrums.ui.widgets import WrappedLabel
 
@@ -42,7 +42,8 @@ def yarn_summary(draft: Draft, yarn: Yarn) -> str:
     if picks:
         parts.append(f"{picks} picks")
     if not ends and not picks:
-        parts.append("not used yet")
+        linked = any(e.yarn_id == yarn.id for e in draft.palette)
+        parts.append("not used yet" if linked else "not linked to a color yet")
     return ", ".join(p for p in parts if p)
 
 
@@ -121,6 +122,7 @@ class YarnsPanel(QWidget):
     new_requested = Signal()
     edit_requested = Signal(str)  # yarn id
     remove_requested = Signal(str)
+    link_requested = Signal(int, object)  # palette index, yarn id or None
 
     def __init__(self, theme: Theme, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -136,7 +138,10 @@ class YarnsPanel(QWidget):
         self.list.setSpacing(2)
         col.addLayout(self.list)
         self.empty = WrappedLabel(
-            self.tr("No yarns yet. Add one from the library, then link palette colors to it.")
+            self.tr(
+                "No yarns yet. Add one from the library, then use Colors to choose "
+                "which palette colors are this yarn."
+            )
         )
         self.empty.setProperty("role", "caption")
         col.addWidget(self.empty)
@@ -149,6 +154,12 @@ class YarnsPanel(QWidget):
         row.addWidget(self.new_button, 1)
         col.addLayout(row)
         row2 = QHBoxLayout()
+        self.colors_button = QPushButton(self.tr("Colors"))
+        self.colors_button.setToolTip(self.tr("Choose which palette colors are the selected yarn"))
+        self.colors_menu = QMenu(self.colors_button)
+        self.colors_menu.aboutToShow.connect(self.fill_colors_menu)
+        self.colors_button.setMenu(self.colors_menu)
+        row2.addWidget(self.colors_button, 1)
         self.edit_button = QPushButton(self.tr("Edit..."))
         self.remove_button = QPushButton(self.tr("Remove"))
         self.edit_button.clicked.connect(self._edit)
@@ -156,6 +167,29 @@ class YarnsPanel(QWidget):
         row2.addWidget(self.edit_button, 1)
         row2.addWidget(self.remove_button, 1)
         col.addLayout(row2)
+
+    def fill_colors_menu(self) -> None:
+        """One checkable entry per palette color; checked means it is the selected yarn."""
+        self.colors_menu.clear()
+        d = self._draft
+        if d is None or self.selected is None or self.selected not in d.yarns:
+            return
+        yarn = d.yarns[self.selected]
+        heading = self.colors_menu.addAction(self.tr("Colors that are {0}:").format(yarn.name))
+        heading.setEnabled(False)
+        self.colors_menu.addSeparator()
+        for i, entry in enumerate(d.palette):
+            text = f"{i + 1}  {color_name(d, i)}"
+            other = d.yarns.get(entry.yarn_id) if entry.yarn_id else None
+            if other is not None and other.id != yarn.id:
+                text += self.tr(" (now {0})").format(other.name)
+            linked = entry.yarn_id == yarn.id
+            action = self.colors_menu.addAction(text)
+            action.setCheckable(True)
+            action.setChecked(linked)
+            action.toggled.connect(
+                lambda on, i=i, yid=yarn.id: self.link_requested.emit(i, yid if on else None)
+            )
 
     def _edit(self) -> None:
         if self.selected:
@@ -201,5 +235,6 @@ class YarnsPanel(QWidget):
         self.selected = yarn_id
         for r in self.rows:
             r.set_selected(r.yarn.id == yarn_id)
+        self.colors_button.setEnabled(yarn_id is not None)
         self.edit_button.setEnabled(yarn_id is not None)
         self.remove_button.setEnabled(yarn_id is not None)

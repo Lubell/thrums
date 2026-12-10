@@ -51,6 +51,7 @@ from thrums.app.commands import (
     Command,
     EditMeta,
     EditPalette,
+    LinkPaletteYarn,
     Region,
     RemovePaletteColor,
     RemoveYarn,
@@ -672,6 +673,13 @@ class MainWindow(QMainWindow):
             return True
         return self._execute_or_report(SetStructure(structure))
 
+    def link_color_to_yarn(self, index: int, yarn_id: str | None) -> bool:
+        """Palette color ``index`` is spun from ``yarn_id`` (None: from no yarn in particular)."""
+        if self.document.draft.palette[index].yarn_id == yarn_id:
+            return True
+        label = "Link color to yarn" if yarn_id else "Unlink color from yarn"
+        return self._execute_or_report(LinkPaletteYarn(index, yarn_id, label=label))
+
     def ask_yarn_library(self) -> None:
         dialog = YarnBrowser(self.app.yarns, self, imperial=self.app.imperial)
         if self.run_dialog(dialog):
@@ -693,9 +701,10 @@ class MainWindow(QMainWindow):
             return False
         self.sidebar.yarns_panel.select(yarn.id)
         self.statusBar().showMessage(
-            self.tr("Added {0}. Link palette colors to it with Edit in the Palette.").format(
-                yarn.name
-            ),
+            self.tr(
+                "Added {0}. Use Colors in the Yarns section to choose which palette "
+                "colors are this yarn."
+            ).format(yarn.name),
             6000,
         )
         return True
@@ -1156,6 +1165,7 @@ class Sidebar(QScrollArea):
         self.yarns_panel.new_requested.connect(window.ask_new_yarn)
         self.yarns_panel.edit_requested.connect(window.ask_edit_yarn)
         self.yarns_panel.remove_requested.connect(window.remove_yarn)
+        self.yarns_panel.link_requested.connect(window.link_color_to_yarn)
         self.yarns_section.form.addRow(self.yarns_panel)
 
         self.palette_section = Section(self.tr("Palette"), inner)

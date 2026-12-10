@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QValidator
 from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
@@ -34,12 +35,20 @@ def length_text(cm: float, imperial: bool) -> str:
     return f"{cm:.1f} cm ({inches:.1f} in)"
 
 
+DECIMALS = 2
+
+
 class DensityBox(QDoubleSpinBox):
-    """A density in the display unit; the lowest value shows "Not set" and means None."""
+    """A density in the display unit; the lowest value shows "Not set" and means None.
+
+    Typing works anywhere in the box: over "Not set", after the last decimal, or into an
+    emptied box (which means "Not set"). Anything but digits and one decimal point is
+    dropped as you type.
+    """
 
     def __init__(self) -> None:
         super().__init__()
-        self.setDecimals(1)
+        self.setDecimals(DECIMALS)
         self.setRange(0.0, 400.0)
         self.setSingleStep(0.5)
         self.setSpecialValueText(self.tr("Not set"))
@@ -55,6 +64,49 @@ class DensityBox(QDoubleSpinBox):
         else:
             self.setValue(per_cm * CM_PER_INCH if imperial else per_cm)
         self.blockSignals(False)
+
+    def _number_part(self, text: str, pos: int) -> tuple[str, int]:
+        """Keep digits and decimal points (a comma counts as one), and the cursor with them."""
+        special = self.specialValueText()
+        if special and special in text:
+            at = text.index(special)
+            if pos > at:
+                pos = max(at, pos - len(special))
+            text = text.replace(special, "", 1)
+        kept: list[str] = []
+        new_pos = 0
+        for i, ch in enumerate(text):
+            if ch.isdigit() or ch in ".,":
+                kept.append("." if ch == "," else ch)
+                if i < pos:
+                    new_pos += 1
+        return "".join(kept), new_pos
+
+    def validate(self, text: str, pos: int) -> tuple[QValidator.State, str, int]:
+        number, pos = self._number_part(text, pos)
+        shown = number + self.suffix() if number else ""
+        if number.count(".") > 1:
+            return QValidator.State.Invalid, text, pos
+        if number in ("", "."):
+            state = QValidator.State.Acceptable if not number else QValidator.State.Intermediate
+            return state, shown, pos
+        if "." in number and len(number.split(".")[1]) > DECIMALS:
+            return QValidator.State.Invalid, text, pos
+        if float(number) > self.maximum():
+            return QValidator.State.Intermediate, shown, pos
+        return QValidator.State.Acceptable, shown, pos
+
+    def valueFromText(self, text: str) -> float:  # noqa: N802 (Qt API)
+        number, _ = self._number_part(text, 0)
+        try:
+            return float(number) if number else self.minimum()
+        except ValueError:
+            return self.minimum()
+
+    def textFromValue(self, value: float) -> str:  # noqa: N802 (Qt API)
+        """At least one decimal, at most two: "10.0", "9.5", "7.25"."""
+        text = f"{value:.{DECIMALS}f}".rstrip("0")
+        return text + "0" if text.endswith(".") else text
 
     def per_cm(self) -> float | None:
         v = self.value()

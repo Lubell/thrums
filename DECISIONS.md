@@ -277,3 +277,9 @@ Affects: SPEC sections 8, 10, 11, 14; stages 7, 8, 10, 11.
 - **Numbers in spin boxes** follow American English ("9.5") whatever the system locale, so they match the rest of the interface.
 - `tests/io/test_native_stage4.py`: three migration scaffolding tests built their "version 1 file" by saving a draft, which now writes version 2. They now read a real version 1 fixture; their assertions are unchanged.
 - The Hypothesis draft strategy now generates yarns, links, sett, picks and structure, and the random command sequences include the stage 9 commands, so the save/load and undo/redo property tests cover them.
+
+## 2026-12-10: Stage 9 review fixes
+
+- The sett and picks boxes accept typing wherever the cursor is: over "Not set", after the last decimal, or in an emptied box (which means "Not set"). Letters are dropped as you type, a comma counts as a decimal point, and values keep up to two decimals ("7.25 per cm").
+- Linking palette colors to a yarn was only possible from the palette's color dialog, which was hard to find. The Yarns section now has a Colors button: a checklist of palette colors for the selected yarn. A color linked to another yarn says so ("(now B)"), and ticking it moves it to the selected yarn. Rows say "not linked to a color yet" until a color is linked.
+- When the Draft section is collapsed, its heading shows the draft title ("Draft - Bob"). The other sections keep plain headings.
