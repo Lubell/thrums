@@ -138,7 +138,7 @@ def test_svg_is_vector_except_for_thread_pictures(qapp: object, mode: DrawdownMo
     assert root.get("viewBox") == f"0 0 {w} {h}"
     assert root.findtext(f"{SVG}title") == draft.meta.title
     images = root.findall(f".//{SVG}image")
-    assert len(images) == (1 if mode is DrawdownMode.THREAD else 0)
+    assert len(images) == (1 if mode in (DrawdownMode.THREAD, DrawdownMode.FABRIC) else 0)
     assert root.findall(f".//{SVG}path"), "the cloth is drawn as shapes"
 
 
@@ -196,7 +196,7 @@ def test_pdf_page_the_size_of_the_picture(qapp: object) -> None:
 def test_pdf_embeds_a_picture_only_for_threads(qapp: object, mode: DrawdownMode) -> None:
     draft = load_fixture("twill_2_2").draft
     pdf = export_bytes(draft, ExportSettings(ImageFormat.PDF, RenderOptions(drawdown=mode)))
-    assert (b"/Subtype /Image" in pdf) == (mode is DrawdownMode.THREAD)
+    assert (b"/Subtype /Image" in pdf) == (mode in (DrawdownMode.THREAD, DrawdownMode.FABRIC))
 
 
 def test_export_image_writes_the_file(qapp: object, tmp_path: Path) -> None:

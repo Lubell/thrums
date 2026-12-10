@@ -645,7 +645,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="american",
         help="drafting convention (default: american)",
     )
-    ren.add_argument("--drawdown", choices=["ink", "color", "thread"], default="ink")
+    ren.add_argument("--drawdown", choices=["ink", "color", "thread", "fabric"], default="ink")
     ren.add_argument("--cell", type=int, default=16, metavar="PX", help="cell size (default 16)")
     ren.add_argument(
         "--scale", type=float, default=1.0, help="pixels per point, e.g. 2 for HiDPI (default 1)"

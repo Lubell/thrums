@@ -72,6 +72,7 @@ class ExportImageDialog(QDialog):
             (DrawdownMode.INK, tr("Ink")),
             (DrawdownMode.COLOR, tr("Color")),
             (DrawdownMode.THREAD, tr("Threads")),
+            (DrawdownMode.FABRIC, tr("Fabric")),
         ):
             self.drawdown.addItem(text, mode)
         self.drawdown.setCurrentIndex(self.drawdown.findData(options.drawdown))

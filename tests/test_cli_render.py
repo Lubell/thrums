@@ -38,6 +38,7 @@ def test_render_writes_a_png(
         ["--theme", "dark"],
         ["--convention", "european"],
         ["--drawdown", "color"],
+        ["--drawdown", "fabric", "--cloth-only"],
         ["--no-header", "--cell", "8"],
     ],
 )
