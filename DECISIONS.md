@@ -289,3 +289,31 @@ Affects: SPEC sections 8, 10, 11, 14; stages 7, 8, 10, 11.
   - `pick_no_interlace` checks drafted picks only. A pick that presses a treadle tied to nothing, or lifts every shaft, is still a warning.
   - On a sinking-shed liftplan loom, an empty liftplan row physically raises every shaft, but it is treated as blank like any other empty row.
   - Tests: five tests used a blank end or pick as their example of the two rules. Each now uses a real mistake (an end threaded on a shaft no treadle lifts; a pick pressing a treadle tied to nothing; all shafts sinking), keeping its purpose; `test_violations_are_cached_and_refreshed` now expects `not_drafted` after unthreading an end. New tests cover the note and the two-pick threshold.
+
+## 2026-12-10: Stage 10 design answers
+
+Decision (user's choices):
+- **Selecting:** a Select tool (S) on the left rail. Dragging across the threading, warp colors or end numbers selects ends; across the treadling (or liftplan), weft colors or pick numbers selects picks. Each transform's dialog is filled in from the selection ("Ends 5-12") and the range can be edited there. With nothing selected, the dialog starts with all ends or picks.
+- **Mirror** is two commands: **Point** adds the reverse after the range without repeating the turning thread (1 2 3 4 becomes 1 2 3 4 3 2; the draft grows), and **Reverse** flips the range in place (4 3 2 1).
+- **Repeat** is two commands: **Repeat N times** inserts copies right after the range (the draft grows), and **Fill** copies the range over the ends or picks after it to the edge of the draft (size unchanged; overwriting content asks first).
+- **Floats:** a sidebar Analysis section shows the longest warp and weft floats (in threads, and in cm or inches once sett and picks are set) and the repeat size, with a wraparound checkbox. The user can set a longest-float limit, off until set: floats over it become a warning and are marked on the drawdown. Thrums suggests no limit of its own (no cited source for one).
+
+## 2026-12-10: Stage 10 implementation choices
+
+- **What analysis looks at:** threaded ends and drafted picks only (the woven part, as for `not_drafted`). A blank end or pick neither ends a float nor breaks a repeat.
+- **Floats** count the threads crossed (a warp float over 3 picks is 3), on both sides of the cloth. The Analysis section shows the longest warp and weft float with where it starts; among floats of the same length it shows one on the face. With wraparound, floats continue from the last thread to the first.
+- **`long_float`** (SOFT, a warning): floats longer than the user's limit. Warp floats mark their ends, weft floats their picks. A thread that never interlaces is left to `end_never_interlaces` / `pick_no_interlace`, not repeated here. The limit and wraparound are app settings, not saved in drafts (no file format change).
+- **Repeat** is the cloth's repeat: the shortest cycle of the drawdown's columns and rows (a trailing partial repeat counts, as for dobby bars). Threading and treadling repeats are computed too, for later use.
+- **What moves with a thread:** an end carries its threading and warp color; a pick carries its treadling (or liftplan row) and weft color. The tie-up, palette, yarns and cloth settings stay. Inserted blank threads take the color of the thread before them (after them at the start).
+- **Fill** asks first only for threads that would lose threading, treadling or color. **Delete** keeps at least one end or pick. **Point** needs at least 3 threads.
+- **Invert Tie-up** swaps tied and untied. In liftplan mode the menu item is Invert Liftplan and inverts the drafted rows (blank picks stay blank).
+- **Treadle as Drawn In** ("tromp as writ"): pick i presses the treadles numbered like end i's shafts, with the current tie-up; the draft gets one pick per end and keeps its weft colors. It needs as many treadles as the highest shaft used, and is not available in liftplan mode. It asks first when it replaces treadling or removes picks.
+- **Select tool (S):** a drag starting in the threading, warp colors or end numbers selects ends; in the treadling or liftplan, weft colors or pick numbers, picks. The drag continues through the drawdown; Shift-click extends; Escape clears; Delete (with the Select tool) deletes the selected threads after the usual confirmation. After a transform the selection follows the result (the inserted threads, the whole point, and so on).
+- **Transform menu:** Insert Ends or Picks (Ctrl+Shift+I), Delete Ends or Picks, Repeat, Fill to Edge, Point, Reverse, Invert Tie-up, Treadle as Drawn In. One dialog serves the range transforms and says what will happen before OK.
+- **Analysis cost:** the Analysis section updates at once for drafts up to 200 x 200 and shortly after edits pause for larger ones (up to about half a second at 2000 x 2000), and does no work while collapsed.
+- `repeat_length` moved from `core/validate.py` to `core/analysis.py` (still importable from validate).
+- Fixed in passing: the Units choice (stage 9) is now saved right away; before, it was only saved if another setting changed later.
+
+## 2026-12-10: Switching tools clears the selection
+
+Decision (user's choice): choosing Draw, Erase or Pick Color clears the selection, so no stale band is left over the grid while drawing. The Transform menu still works with any tool; without a selection its dialog starts with all ends or picks. A transform run while another tool is active leaves no selection behind; with the Select tool on, the selection follows the result as before.

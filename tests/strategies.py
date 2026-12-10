@@ -78,6 +78,7 @@ def commands_for(draft: Draft, draw: Callable[..., Any], stroke: int) -> Command
         kinds += ["thread", "warp"]
     if draft.num_picks:
         kinds += ["weft"]
+    kinds += ["transform", "transform"]
     kind = draw(st.sampled_from(kinds))
 
     def cell(q: Quadrant) -> tuple[int, int]:
@@ -124,6 +125,8 @@ def commands_for(draft: Draft, draw: Callable[..., Any], stroke: int) -> Command
             return c.SetStructure(draw(st.none() | st.sampled_from(Structure)))
         value = draw(st.none() | st.floats(0.5, 40, allow_nan=False))
         return c.SetSett(value) if which == "sett" else c.SetPpcm(value)
+    if kind == "transform":
+        return _transform_for(draft, draw)
     if kind == "resize":
         return c.ResizeDraft(
             num_ends=draw(st.integers(0, 12)),
@@ -258,3 +261,36 @@ def drafts(draw: st.DrawFn, max_ends: int = 16, max_picks: int = 16) -> Draft:
     )
     draft.check_shapes()
     return draft
+
+
+def _transform_for(draft: Draft, draw: Callable[..., Any]) -> Command:
+    """A stage 10 transform; ranges may be out of bounds, so some are refused."""
+    from thrums.app import commands as c
+    from thrums.core.transforms import Axis, Span
+
+    axis = draw(st.sampled_from(Axis))
+    n = draft.num_ends if axis is Axis.ENDS else draft.num_picks
+    which = draw(
+        st.sampled_from(
+            ["insert", "delete", "repeat", "fill", "point", "reverse", "invert", "tromp"]
+        )
+    )
+    start = draw(st.integers(0, max(n - 1, 0)))
+    span = Span(start, draw(st.integers(start + 1, max(n, start + 1))))
+    if which == "insert":
+        return c.InsertThreads(
+            axis=axis, at=draw(st.integers(0, n)), how_many=draw(st.integers(1, 3))
+        )
+    if which == "delete":
+        return c.DeleteThreads(axis=axis, span=span)
+    if which == "repeat":
+        return c.RepeatThreads(axis=axis, span=span, times=draw(st.integers(1, 2)))
+    if which == "fill":
+        return c.FillThreads(axis=axis, span=span)
+    if which == "point":
+        return c.PointThreads(axis=axis, span=span)
+    if which == "reverse":
+        return c.ReverseThreads(axis=axis, span=span)
+    if which == "invert":
+        return c.InvertTieup()
+    return c.TreadleAsDrawnIn()

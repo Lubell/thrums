@@ -19,6 +19,8 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from thrums.core.analysis import drafted_picks, float_analysis, threaded_ends
+from thrums.core.analysis import repeat_length as repeat_length  # moved; still exported
 from thrums.core.drawdown import compute_drawdown, lifted_shafts, selected_shafts
 from thrums.core.loom import LoomProfile, LoomType
 from thrums.core.model import BoolGrid, ControlMode, Draft, Quadrant
@@ -59,6 +61,11 @@ class ValidationConfig:
     # sett_far_from_estimate: warn when the sett differs from the estimate by more
     # than this fraction of the estimate (DECISIONS 2026-12-09).
     sett_margin: float = 0.20
+    # long_float: the user's longest-float limit in threads, or None for no check
+    # (DECISIONS 2026-12-10: off until set; Thrums suggests no limit). ``float_wrap``
+    # treats the draft as one repeat of a larger cloth.
+    float_limit: int | None = None
+    float_wrap: bool = False
 
 
 DEFAULT_CONFIG = ValidationConfig()
@@ -205,42 +212,8 @@ def hard_violations(draft: Draft, loom: LoomProfile | None = None) -> list[Viola
 # ---------------------------------------------------------------- SOFT rules
 
 
-def repeat_length(rows: BoolGrid) -> int:
-    """Length of the shortest cycle that ``rows`` repeats (len(rows) if none).
-
-    A trailing partial repeat counts as repeating: ABCAB has period 3.
-    """
-    n = rows.shape[0]
-    if n == 0:
-        return 0
-    _, ids = np.unique(rows, axis=0, return_inverse=True)
-    seq: list[int] = [int(i) for i in ids.ravel()]
-    # KMP failure function: period = n - longest proper border.
-    fail = [0] * n
-    k = 0
-    for i in range(1, n):
-        while k and seq[i] != seq[k]:
-            k = fail[k - 1]
-        if seq[i] == seq[k]:
-            k += 1
-        fail[i] = k
-    return int(n - fail[-1])
-
-
 def _side_quadrant(draft: Draft) -> Quadrant:
     return Quadrant.TREADLING if draft.control_mode is ControlMode.TREADLE else Quadrant.LIFTPLAN
-
-
-def drafted_picks(draft: Draft) -> NDArray[np.bool_]:
-    """Per pick: does it select anything (a treadle, or a liftplan row)? Blank picks are
-    not drafted yet, which is not a mistake."""
-    grid = draft.treadling if draft.control_mode is ControlMode.TREADLE else draft.liftplan
-    return np.asarray(grid.any(axis=1), dtype=bool)
-
-
-def threaded_ends(draft: Draft) -> NDArray[np.bool_]:
-    """Per end: is it on a shaft? Unthreaded ends are not drafted yet."""
-    return np.asarray(draft.threading.any(axis=1), dtype=bool)
 
 
 def soft_violations(
@@ -359,6 +332,9 @@ def soft_violations(
                     )
                 )
 
+    if config.float_limit is not None:
+        out += _long_floats(draft, config.float_limit, config.float_wrap)
+
     blank_ends = np.flatnonzero(~threaded)
     blank_picks = np.flatnonzero(~drafted)
     if blank_ends.size or blank_picks.size:
@@ -408,6 +384,36 @@ def soft_violations(
                 Location(),
                 "The loom type is not set (Custom). Choosing your loom's type lets Thrums check "
                 "the draft against it.",
+            )
+        )
+    return out
+
+
+def _long_floats(draft: Draft, limit: int, wrap: bool) -> list[Violation]:
+    fa = float_analysis(draft, wrap)
+    out: list[Violation] = []
+    ends = fa.warp_ends_over(limit)
+    if ends:
+        longest = int(fa.warp[:, ends].max())
+        out.append(
+            Violation(
+                "long_float",
+                Severity.SOFT,
+                Location(Quadrant.DRAWDOWN, cols=tuple(ends)),
+                f"Warp floats on {_phrase('end', ends)} are longer than your limit of "
+                f"{limit} (up to {longest} picks).",
+            )
+        )
+    picks = fa.weft_picks_over(limit)
+    if picks:
+        longest = int(fa.weft[picks, :].max())
+        out.append(
+            Violation(
+                "long_float",
+                Severity.SOFT,
+                Location(Quadrant.DRAWDOWN, rows=tuple(picks)),
+                f"Weft floats on {_phrase('pick', picks)} are longer than your limit of "
+                f"{limit} (up to {longest} ends).",
             )
         )
     return out

@@ -229,9 +229,24 @@ class ThrumsApp(QObject):
         self.settings.units = units
         for w in self.windows:
             w.refresh_units()
+        self.save_settings()
+
+    def set_float_check(self, limit: int | None, wrap: bool) -> None:
+        """The longest-float limit (None: off) and wraparound, for every window."""
+        self.settings.float_limit = limit
+        self.settings.float_wrap = wrap
+        for w in self.windows:
+            w.document.set_config(self.validation_config())
+            w.refresh_analysis()
+            w.refresh_warnings()
+        self.save_settings()
 
     def validation_config(self) -> ValidationConfig:
-        return ValidationConfig(sett_margin=self.settings.sett_margin)
+        return ValidationConfig(
+            sett_margin=self.settings.sett_margin,
+            float_limit=self.settings.float_limit,
+            float_wrap=self.settings.float_wrap,
+        )
 
     def toggle_warnings(self) -> None:
         self.settings.show_warnings = not self.settings.show_warnings

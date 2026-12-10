@@ -29,6 +29,7 @@ MIN_CELL, MAX_CELL, DEFAULT_CELL = 4, 64, 16
 MAX_RECENT = 10
 UNITS = ("metric", "imperial")
 DEFAULT_SETT_MARGIN = 0.20  # sett_far_from_estimate (DECISIONS 2026-12-09)
+MAX_FLOAT_LIMIT = 999  # long_float: no default limit (DECISIONS 2026-12-10)
 
 
 @dataclass
@@ -47,6 +48,8 @@ class Settings:
     sett_margin: float = (
         DEFAULT_SETT_MARGIN  # warn when sett is further than this from the estimate
     )
+    float_limit: int | None = None  # longest float allowed, in threads; None: no check
+    float_wrap: bool = False  # floats continue across the edges (the draft is one repeat)
 
     def add_recent(self, path: Path) -> None:
         text = str(path)
@@ -78,6 +81,8 @@ def to_dict(s: Settings) -> dict[str, Any]:
         "last_loom": s.last_loom,
         "units": s.units,
         "sett_margin": s.sett_margin,
+        "float_limit": s.float_limit,
+        "float_wrap": s.float_wrap,
     }
 
 
@@ -121,6 +126,10 @@ def from_dict(data: object) -> tuple[Settings, list[str]]:
         lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0.01 <= v <= 1,
         s.sett_margin,
     )
+    s.float_limit = take(
+        "float_limit", lambda v: v is None or int_in(1, MAX_FLOAT_LIMIT)(v), s.float_limit
+    )
+    s.float_wrap = take("float_wrap", is_bool, s.float_wrap)
     s.convention = _convention(data.get("convention"), warnings)
     return s, warnings
 
