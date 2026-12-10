@@ -334,3 +334,12 @@ Decision (user's choices), adding to the 2026-12-09 draw cloth decision:
 - **Edit Threads** asks first only when the drawing does not fit, because then the drawdown changes to what the last fitting grids weave. Otherwise the cloth stays the same.
 - **Shortcuts:** Draw Cloth Ctrl+Shift+D, Edit Threads Ctrl+Shift+T. The Draft section of the sidebar shows "Editing: Threads" or "Editing: Drawing the cloth".
 - **Undo:** a drag on the drawdown is one undo step, as in the grids. Starting and stopping draw mode are undoable.
+
+## 2026-12-10: Stage 12 is WIF import and export
+
+Decision: with every numbered stage done, the user left the choice of the next "Later" item to Claude. Stage 12 is WIF import and export (SPEC 2 and 9 already plan for it). Source: "Weaving Information File (WIF) Specification, Version 1.1, April 20, 1997" (Ravi Nielsen), read from http://www.tantradharma.com/maplehill/wif/wif1-1.txt (linked from http://www.tantradharma.com/maplehill/wif/wif.html, given by the user; the original mhsoft.com host is down). Its copyright allows using the format in a program that writes the required [WIF] header, but not redistributing the document, so the spec text is not kept in this repository.
+
+User's choices:
+- **Open and Export:** File > Open reads .wif files; the draft opens unsaved, so Save asks for a .thrums name. File > Export WIF writes a copy, and the window stays on its .thrums file.
+- **Private sections:** exports add [PRIVATE THRUMS ...] sections with what WIF cannot hold (loom details, yarns, structure, the draw cloth drawing), which other programs skip and Thrums reads back.
+- **Spacing:** on open, sett and picks per cm come from WIF spacing in inches or centimeters when all threads share one spacing; otherwise they stay unset and Thrums says why. Decipoints are not defined in the spec, so they are not converted. On export, spacing is written in centimeters from the sett and picks per cm.

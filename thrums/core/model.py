@@ -291,6 +291,7 @@ def resize(
         raise ValueError("num_ends and num_picks must be non-negative")
 
     loom = draft.loom
+    last_color = len(draft.palette) - 1
     if num_shafts is not None:
         loom = dataclasses.replace(loom, num_shafts=s)
     if draft.control_mode is ControlMode.TREADLE:
@@ -316,8 +317,10 @@ def resize(
         treadling=treadling,
         liftplan=liftplan,
         palette=list(draft.palette),
-        warp_colors=_fit_colors(draft.warp_colors, e, WARP_PALETTE_INDEX),
-        weft_colors=_fit_colors(draft.weft_colors, p, WEFT_PALETTE_INDEX),
+        # New threads take the last thread's color; with none, the default warp or weft
+        # color if the palette has it, else its last color.
+        warp_colors=_fit_colors(draft.warp_colors, e, min(WARP_PALETTE_INDEX, last_color)),
+        weft_colors=_fit_colors(draft.weft_colors, p, min(WEFT_PALETTE_INDEX, last_color)),
         yarns=dict(draft.yarns),
         drawing=None if draft.drawing is None else _fit(draft.drawing, p, e),
     )

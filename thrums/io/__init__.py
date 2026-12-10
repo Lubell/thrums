@@ -1,4 +1,4 @@
-"""Draft file formats (native JSON now, WIF later)."""
+"""Draft file formats: native JSON and WIF 1.1 (stage 12)."""
 
 from __future__ import annotations
 
@@ -6,8 +6,9 @@ from pathlib import Path
 
 from thrums.io.base import DraftFormat, DraftFormatError
 from thrums.io.native import NativeFormat
+from thrums.io.wif import WifFormat
 
-FORMATS: tuple[DraftFormat, ...] = (NativeFormat(),)
+FORMATS: tuple[DraftFormat, ...] = (NativeFormat(), WifFormat())
 
 
 def format_for_path(path: Path) -> DraftFormat:
