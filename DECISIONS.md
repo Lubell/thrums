@@ -289,3 +289,11 @@ Affects: SPEC sections 8, 10, 11, 14; stages 7, 8, 10, 11.
   - `pick_no_interlace` checks drafted picks only. A pick that presses a treadle tied to nothing, or lifts every shaft, is still a warning.
   - On a sinking-shed liftplan loom, an empty liftplan row physically raises every shaft, but it is treated as blank like any other empty row.
   - Tests: five tests used a blank end or pick as their example of the two rules. Each now uses a real mistake (an end threaded on a shaft no treadle lifts; a pick pressing a treadle tied to nothing; all shafts sinking), keeping its purpose; `test_violations_are_cached_and_refreshed` now expects `not_drafted` after unthreading an end. New tests cover the note and the two-pick threshold.
+
+## 2026-12-10: Stage 10 design answers
+
+Decision (user's choices):
+- **Selecting:** a Select tool (S) on the left rail. Dragging across the threading, warp colors or end numbers selects ends; across the treadling (or liftplan), weft colors or pick numbers selects picks. Each transform's dialog is filled in from the selection ("Ends 5-12") and the range can be edited there. With nothing selected, the dialog starts with all ends or picks.
+- **Mirror** is two commands: **Point** adds the reverse after the range without repeating the turning thread (1 2 3 4 becomes 1 2 3 4 3 2; the draft grows), and **Reverse** flips the range in place (4 3 2 1).
+- **Repeat** is two commands: **Repeat N times** inserts copies right after the range (the draft grows), and **Fill** copies the range over the ends or picks after it to the edge of the draft (size unchanged; overwriting content asks first).
+- **Floats:** a sidebar Analysis section shows the longest warp and weft floats (in threads, and in cm or inches once sett and picks are set) and the repeat size, with a wraparound checkbox. The user can set a longest-float limit, off until set: floats over it become a warning and are marked on the drawdown. Thrums suggests no limit of its own (no cited source for one).
