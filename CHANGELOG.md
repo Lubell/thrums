@@ -2,6 +2,14 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 16: Sett estimates from grist
+
+- `core/sett.py`: when a yarn has no supplier setts or measured WPI, cotton, linen and worsted yarns get a sett estimate from their count by Ashenhurst's rule (1884): the square root of the yards per pound, less 10%, is the threads per inch side by side, and ends per inch = that x ends / (ends + intersections) for the weave. The estimate is labeled as the closest sett, a firm cloth.
+- Satin, lace, basket and other structures now get estimates too (from WPI or the count), from the ends and intersections of the draft's own repeat.
+- The sett warning, for estimates from the count, only fires when the sett is denser than the closest sett.
+- Cloth section and `thrums yarn sett` show the new estimates and say why there is none (no count, or a fiber the rule does not cover).
+- Tests: Ashenhurst's own worked figures (40's and 30's worsted, 80's cotton, 40's linen, his twill example), plied yarns, fibers not covered, WPI before the count, ends and intersections from plain, twill and satin drafts, other structures from the draft, and the warning only when denser. Changed existing tests (they encoded the stage 9 rule "never from grist alone", which this stage replaces): `test_never_from_grist_alone` became `test_no_estimate_without_a_basis` and uses a woollen in metric count and a yarn with no count; `test_no_sett_warning_without_the_inputs` clears the threading for its satin step; `test_sett_with_and_without_a_basis` (CLI) uses the metric-count wool for "no basis" and checks that 16/2 linen now gets Ashenhurst's estimate; `test_adding_a_yarn_and_seeing_the_estimate` expects the estimate from the count before WPI is measured. No snapshot images changed.
+
 ## Stage 15: Warp and weft quantities
 
 - `QuantityPlan` on the draft: finished length per piece, pieces, fringe or hems, loom waste, warp take-up and shrinkage, weft take-up, a put-up (grams or meters per cone or skein) for each yarn, and lengths measured on one finished piece. Warp take-up and shrinkage, weft take-up and loom waste start from Handwoven magazine's rules of thumb (10%, 10%, 27 inches), cited in DECISIONS.md.

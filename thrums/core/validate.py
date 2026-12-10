@@ -461,6 +461,8 @@ def _sett_far_from_estimate(draft: Draft, config: ValidationConfig) -> list[Viol
     diff = (draft.sett_epcm - estimate.epcm) / estimate.epcm
     if abs(diff) <= config.sett_margin:
         return []
+    if estimate.closest and diff < 0:
+        return []  # more open than the closest sett is a choice, not a problem
     how = "denser" if diff > 0 else "more open"
     structure = STRUCTURE_LABELS[draft.structure] if draft.structure else ""
     mixed = " (the yarn most of the warp uses)" if warp.mixed else ""
@@ -470,7 +472,8 @@ def _sett_far_from_estimate(draft: Draft, config: ValidationConfig) -> list[Viol
             Severity.SOFT,
             Location(),
             f"The sett, {draft.sett_epcm:g} ends per cm ({draft.sett_epcm * CM_PER_INCH:.1f} "
-            f"per inch), is {abs(diff):.0%} {how} than the estimate of {estimate.epcm:.1f} "
+            f"per inch), is {abs(diff):.0%} {how} than the "
+            f"{'closest sett' if estimate.closest else 'estimate'} of {estimate.epcm:.1f} "
             f"ends per cm ({estimate.epi:.1f} per inch) for {warp.yarn.name}{mixed} in "
             f"{structure}, from the {estimate.basis}. Weave a sample to check.",
         )

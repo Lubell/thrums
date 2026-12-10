@@ -66,10 +66,16 @@ def test_no_estimate_for_other_structures(structure: Structure) -> None:
     assert "only for plain weave and twill" in why_no_estimate(y, structure)
 
 
-def test_never_from_grist_alone() -> None:
-    y = _yarn()  # a count but no WPI or setts
+def test_no_estimate_without_a_basis() -> None:
+    # Stage 16 estimates from the count when Ashenhurst's rule covers the yarn (cotton,
+    # linen, worsted); a woollen in metric count, or a yarn with no count, has no basis.
+    y = _yarn(fiber=Fiber.WOOL, count=YarnCount(CountSystem.METRIC, 20, 2))
     assert estimate_sett(y, Structure.PLAIN) is None
     assert "Measure its wraps per inch" in why_no_estimate(y, Structure.PLAIN)
+    assert "covers cotton, linen and worsted yarns only" in why_no_estimate(y, Structure.PLAIN)
+    bare = _yarn(count=None)
+    assert estimate_sett(bare, Structure.PLAIN) is None
+    assert "no WPI, count or suggested sett" in why_no_estimate(bare, Structure.PLAIN)
     assert "Link the warp color" in why_no_estimate(None, Structure.PLAIN)
     assert "Choose the structure" in why_no_estimate(y, None)
 
@@ -140,7 +146,8 @@ def test_no_sett_warning_without_the_inputs() -> None:
     d.sett_epcm = 40.0
     assert _sett_warnings(d) == []  # no structure
     d.structure = Structure.SATIN
-    assert _sett_warnings(d) == []  # no estimate for satin
+    d.threading[:] = False
+    assert _sett_warnings(d) == []  # no estimate for satin without a woven repeat
     d.structure = Structure.PLAIN
     d.sett_epcm = None
     assert _sett_warnings(d) == []

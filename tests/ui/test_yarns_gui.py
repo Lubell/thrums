@@ -80,8 +80,11 @@ def test_adding_a_yarn_and_seeing_the_estimate(thrums_app: ThrumsApp, qtbot: QtB
     cloth.structure.setCurrentIndex(cloth.structure.findData(Structure.PLAIN))
     cloth.structure.activated.emit(cloth.structure.currentIndex())
     assert w.document.draft.structure is Structure.PLAIN
-    assert "16/2 linen has no WPI" in cloth.estimate.text()  # never from grist alone
-    assert not cloth.use_estimate.isVisible()
+    # Stage 16: before measuring, the estimate comes from the count (Ashenhurst).
+    text = cloth.estimate.text()
+    assert text.startswith("Estimate for 16/2 linen: 8.7 ends per cm (22.0 per inch)")
+    assert "Ashenhurst" in text
+    assert "closest sett" in text
     _measure(w, LINEN, 20.0)
     text = cloth.estimate.text()
     assert text.startswith("Estimate for 16/2 linen: 3.9 ends per cm (10.0 per inch)")
