@@ -2,6 +2,14 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 14: Loom cards
+
+- `thrums/cards.py` (no Qt): the threading card (the shafts for each end, more than one shown as "2+3", unthreaded as "-"), the treadling card (the treadles for each pick, or on a liftplan loom the shafts to raise or lower), and the tie-up (on countermarch looms, what each treadle raises and lowers). Every end and pick is listed; each card says how its sequence repeats, and repeats of 4 or more are marked where they start. Plain text output.
+- `ui/cards_pdf.py`: the cards as a PDF on Letter or A4, as many pages as needed. Rows flow down columns, every pick has a box to tick, threading lines hold 8 ends and break where a repeat starts, and each page has a footer with the title and "page N of M".
+- Window: File > Export Loom Cards writes the PDF (A4 with metric units, Letter with imperial). In draw cloth mode with a drawing that doesn't fit the loom, the cards say they show the last grids that fit.
+- CLI: `thrums cards FILE` prints the text cards; `-o cards.pdf` or `-o cards.txt` writes a file, with `--paper letter|a4` for PDF.
+- Tests: card contents (several shafts or treadles, blank ends and picks, sheds, countermarch, liftplan, empty drafts, the draw cloth note), repeat marks and summaries, a property test that lines cover every step once with marks at each repeat start, PDF layout (a box per pick, every end and pick listed, within the margins, page count and paper), the window action and errors, and the CLI. No existing tests changed. No snapshot images changed.
+
 ## Stage 13: PNG, SVG and PDF export
 
 - `ui/export.py`: pictures of a draft as PNG, SVG or PDF, drawn by the same renderer as the window, on plain paper in the light theme. SVG and PDF are vector: the cloth is drawn as shapes, and the rules over it get the colors the window's blend modes give (SVG and PDF cannot blend). Thread drawdowns are pictures of threads, so that part is an embedded image. PDF goes on one Letter or A4 page (turned to suit the picture, shrunk to fit if needed, never enlarged) or on a page the size of the picture. PNG exports that would be too large are refused with a suggestion.

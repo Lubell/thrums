@@ -12,6 +12,7 @@ scripts/check.sh
 uv run thrums --help
 uv run thrums render DRAFT.thrums -o draft.png --theme dark
 uv run thrums render DRAFT.thrums -o draft.pdf --paper letter
+uv run thrums cards DRAFT.thrums -o cards.pdf
 uv run thrums gui [DRAFT.thrums]
 ```
 
