@@ -64,7 +64,9 @@ class ValidationConfig:
 DEFAULT_CONFIG = ValidationConfig()
 
 # SOFT rules that are informational only (the UI may group or hide them).
-INFORMATIONAL_RULES = frozenset({"unused_shaft", "unused_treadle", "loom_type_custom"})
+INFORMATIONAL_RULES = frozenset(
+    {"unused_shaft", "unused_treadle", "loom_type_custom", "not_drafted"}
+)
 
 MAX_LISTED = 8
 
@@ -229,6 +231,18 @@ def _side_quadrant(draft: Draft) -> Quadrant:
     return Quadrant.TREADLING if draft.control_mode is ControlMode.TREADLE else Quadrant.LIFTPLAN
 
 
+def drafted_picks(draft: Draft) -> NDArray[np.bool_]:
+    """Per pick: does it select anything (a treadle, or a liftplan row)? Blank picks are
+    not drafted yet, which is not a mistake."""
+    grid = draft.treadling if draft.control_mode is ControlMode.TREADLE else draft.liftplan
+    return np.asarray(grid.any(axis=1), dtype=bool)
+
+
+def threaded_ends(draft: Draft) -> NDArray[np.bool_]:
+    """Per end: is it on a shaft? Unthreaded ends are not drafted yet."""
+    return np.asarray(draft.threading.any(axis=1), dtype=bool)
+
+
 def soft_violations(
     draft: Draft, loom: LoomProfile | None = None, config: ValidationConfig = DEFAULT_CONFIG
 ) -> list[Violation]:
@@ -309,9 +323,13 @@ def soft_violations(
                 )
             )
 
-    if draft.num_picks and draft.num_ends:
-        dd = compute_drawdown(draft)
-        ends = np.flatnonzero(dd.all(axis=0) | ~dd.any(axis=0))
+    drafted = drafted_picks(draft) if draft.num_picks else np.zeros(0, dtype=bool)
+    threaded = threaded_ends(draft) if draft.num_ends else np.zeros(0, dtype=bool)
+    # Interlacing is judged on drafted picks only, and needs two of them: with one pick,
+    # every end is trivially up (or down) on "every" pick.
+    if draft.num_ends and int(drafted.sum()) >= 2:
+        dd = compute_drawdown(draft)[drafted]
+        ends = np.flatnonzero((dd.all(axis=0) | ~dd.any(axis=0)) & threaded)
         if ends.size:
             out.append(
                 Violation(
@@ -327,8 +345,8 @@ def soft_violations(
     if shafts:
         raised = lifted.sum(axis=1)
         for picks, what in (
-            (np.flatnonzero(raised == 0), "no shafts"),
-            (np.flatnonzero(raised == shafts), "every shaft"),
+            (np.flatnonzero((raised == 0) & drafted), "no shafts"),
+            (np.flatnonzero((raised == shafts) & drafted), "every shaft"),
         ):
             if picks.size:
                 out.append(
@@ -340,6 +358,21 @@ def soft_violations(
                         f"{what}, so the weft does not interlace.",
                     )
                 )
+
+    blank_ends = np.flatnonzero(~threaded)
+    blank_picks = np.flatnonzero(~drafted)
+    if blank_ends.size or blank_picks.size:
+        parts = [
+            _phrase(w, idx) for w, idx in (("end", blank_ends), ("pick", blank_picks)) if idx.size
+        ]
+        out.append(
+            Violation(
+                "not_drafted",
+                Severity.SOFT,
+                Location(),
+                f"Not drafted yet: {' and '.join(parts)}.",
+            )
+        )
 
     if draft.num_ends:
         unused = np.flatnonzero(~draft.threading.any(axis=0))
