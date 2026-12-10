@@ -2,6 +2,15 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 11: Draw cloth mode
+
+- `core/drawcloth.py`: derives the threading, tie-up and treadling (or liftplan) from a drawn drawdown, with shafts and treadles in order of first appearance. Handles blank ends and picks, liftplan looms and sinking sheds. Reports how many shafts and treadles a drawing needs, and keeps the last grids that fit when the drawing needs more than the loom has.
+- `Draft.drawing`; the drawdown is the drawing in draw cloth mode. File format version 3 with `migrate_2_to_3`.
+- Validation: `drawing_needs_more`, a warning such as "This drawing needs 6 shafts; the loom has 4."
+- Commands: `PaintDrawing` (a drag merges into one undo step), `StartDrawing` and `StopDrawing`. Grid edits are refused while drawing. Resize, Change Loom and the transforms keep the drawing and rebuild the grids. The random undo/redo property tests include the new commands.
+- Window: Draft > Draw Cloth (Ctrl+Shift+D) and Edit Threads (Ctrl+Shift+T), each asking first when it would renumber the grids or change the cloth. Draw and Erase work on the drawdown while drawing. An Editing row in the Draft section shows the mode, and New Draft has "Start by drawing the cloth".
+- Tests: derived grids weave the drawing (property test over control modes and sheds), first-appearance order, blank threads, misfit warnings, start and stop, transforms, loom changes and resizing with a drawing, format v3 round trip, migration and errors, command undo and merging, and pytest-qt tests for drawing, the menu items and confirmations, and New Draft. Version-pinned tests changed: `test_current_version_is_2` became `test_current_version_is_3`; the saved version check in `test_native_v2.py` and `test_yarns_gui.py` now expects 3. No snapshot images changed.
+
 ## Stage 10: Analysis and transforms
 
 - `core/analysis.py`: float lengths for every cell, warp and weft, face and back, with optional wraparound; the longest floats with where they start; the cloth's repeat (and the threading and treadling repeats). Vectorized with NumPy.
