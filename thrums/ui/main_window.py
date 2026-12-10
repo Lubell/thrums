@@ -49,27 +49,43 @@ from thrums.app.commands import (
     AddYarn,
     ChangeLoom,
     Command,
+    DeleteThreads,
     EditMeta,
     EditPalette,
+    FillThreads,
+    InsertThreads,
+    InvertTieup,
     LinkPaletteYarn,
+    PointThreads,
     Region,
     RemovePaletteColor,
     RemoveYarn,
+    RepeatThreads,
     ResizeDraft,
+    ReverseThreads,
     SetPpcm,
     SetSett,
     SetStructure,
     SetWarpColor,
     SetWeftColor,
+    TreadleAsDrawnIn,
 )
 from thrums.app.document import Document
 from thrums.app.highlights import Highlight, highlights
 from thrums.convention import AMERICAN, EUROPEAN, Convention, ConventionName
+from thrums.core import transforms
 from thrums.core.colors import repeat_to
-from thrums.core.convert import plan_loom_change, plan_resize
+from thrums.core.convert import ChangePlan, plan_loom_change, plan_resize
 from thrums.core.loom import LoomProfile
 from thrums.core.model import Color, ControlMode, PaletteEntry, ShedType
 from thrums.core.sett import Structure
+from thrums.core.transforms import (
+    Axis,
+    Span,
+    plan_delete,
+    plan_fill,
+    plan_treadle_as_drawn_in,
+)
 from thrums.core.validate import Violation
 from thrums.core.yarn import Yarn
 from thrums.io import format_for_path
@@ -83,9 +99,11 @@ from thrums.ui.dialogs.colors import ColorDialog, ReplaceColorDialog, SequenceDi
 from thrums.ui.dialogs.loom_browser import ChooseLoomDialog
 from thrums.ui.dialogs.loom_editor import LoomEditor
 from thrums.ui.dialogs.resize import ResizeDialog
+from thrums.ui.dialogs.transform import Kind, TransformDialog
 from thrums.ui.dialogs.yarn_browser import YarnBrowser
 from thrums.ui.dialogs.yarn_editor import YarnEditor
 from thrums.ui.overlay import ShortcutsOverlay, canvas_keys, key_text
+from thrums.ui.panels.analysis import AnalysisPanel
 from thrums.ui.panels.cloth import ClothPanel
 from thrums.ui.panels.palette import PalettePanel
 from thrums.ui.panels.warnings import WarningsPanel
@@ -125,6 +143,8 @@ class MainWindow(QMainWindow):
         self.canvas.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
         self.canvas.zoom_changed.connect(self._on_zoom)
         self.canvas.color_picked.connect(self._on_color_picked)
+        self.canvas.delete_selection_requested.connect(self.delete_selection)
+        self.canvas.selection_changed.connect(self._on_selection_changed)
 
         self.actions_by_name: dict[str, QAction] = {}
         self._build_menus()
@@ -262,12 +282,32 @@ class MainWindow(QMainWindow):
             menu=draft_menu,
         )
 
+        transform = bar.addMenu(self.tr("&Transform"))
+        for name, text, kind, key in (
+            ("insert_threads", self.tr("&Insert Ends or Picks..."), Kind.INSERT, "Ctrl+Shift+I"),
+            ("delete_threads", self.tr("&Delete Ends or Picks..."), Kind.DELETE, None),
+            ("repeat_threads", self.tr("&Repeat..."), Kind.REPEAT, None),
+            ("fill_threads", self.tr("&Fill to Edge..."), Kind.FILL, None),
+            ("point_threads", self.tr("&Point..."), Kind.POINT, None),
+            ("reverse_threads", self.tr("Re&verse..."), Kind.REVERSE, None),
+        ):
+            self._action(name, text, partial(self.ask_transform, kind), key, menu=transform)
+        transform.addSeparator()
+        self._action("invert_tieup", self.tr("I&nvert Tie-up"), self.invert_tieup, menu=transform)
+        self._action(
+            "treadle_as_drawn_in",
+            self.tr("&Treadle as Drawn In"),
+            self.treadle_as_drawn_in,
+            menu=transform,
+        )
+
         tools = bar.addMenu(self.tr("&Tools"))
         group = QActionGroup(self)
         for name, text, key, tool in (
             ("tool_draw", self.tr("&Draw"), "D", Tool.DRAW),
             ("tool_erase", self.tr("&Erase"), "E", Tool.ERASE),
             ("tool_pick", self.tr("&Pick Color"), "I", Tool.PICK),
+            ("tool_select", self.tr("&Select"), "S", Tool.SELECT),
         ):
             action = self._action(
                 name, text, partial(self.set_tool, tool), key, menu=tools, checkable=True
@@ -421,6 +461,7 @@ class MainWindow(QMainWindow):
             (Tool.DRAW, "pencil-simple", self.tr("Draw (D)")),
             (Tool.ERASE, "eraser", self.tr("Erase (E)")),
             (Tool.PICK, "eyedropper", self.tr("Pick color (I)")),
+            (Tool.SELECT, "selection", self.tr("Select ends or picks (S)")),
         ):
             button = QToolButton(rail)
             button.setCheckable(True)
@@ -648,6 +689,108 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------ yarns, cloth and units
 
+    # ------------------------------------------------------------ transforms (stage 10)
+
+    def ask_transform(self, kind: Kind) -> bool:
+        """Run a range transform from its dialog, confirming first if it removes content."""
+        dialog = TransformDialog(kind, self.document.draft, self.canvas.selection, self)
+        if not self.run_dialog(dialog):
+            return False
+        axis, span = dialog.chosen_axis(), dialog.span()
+        d = self.document.draft
+        title = dialog.windowTitle()
+        cmd: Command
+        if kind is Kind.INSERT:
+            at, k = dialog.at(), dialog.how_many.value()
+            cmd = InsertThreads(axis=axis, at=at, how_many=k)
+            after: tuple[Axis, Span] | None = (axis, Span(at, at + k))
+        elif kind is Kind.DELETE:
+            if not self._confirm_plan(title, plan_delete(d, axis, span)):
+                return False
+            cmd, after = DeleteThreads(axis=axis, span=span), None
+        elif kind is Kind.REPEAT:
+            cmd = RepeatThreads(axis=axis, span=span, times=dialog.times.value())
+            after = (axis, span)
+        elif kind is Kind.FILL:
+            if not self._confirm_plan(title, plan_fill(d, axis, span)):
+                return False
+            cmd, after = FillThreads(axis=axis, span=span), (axis, span)
+        elif kind is Kind.POINT:
+            cmd = PointThreads(axis=axis, span=span)
+            after = (axis, Span(span.start, span.stop + len(span) - 2))
+        else:
+            cmd, after = ReverseThreads(axis=axis, span=span), (axis, span)
+        if not self._execute_or_report(cmd):
+            return False
+        self.canvas.set_selection(after)
+        return True
+
+    def _on_selection_changed(self) -> None:
+        sel = self.canvas.selection
+        if sel is not None:
+            axis, span = sel
+            text = self.tr("{0} selected").format(span.describe(axis))
+            self.position_label.setText(text[:1].upper() + text[1:])
+
+    def _confirm_plan(self, title: str, plan: ChangePlan) -> bool:
+        return not plan.removals or self.confirm_removal(title, list(plan.removals))
+
+    def delete_selection(self) -> bool:
+        """Delete key with the Select tool: delete the selected ends or picks."""
+        if self.canvas.selection is None:
+            return False
+        axis, span = self.canvas.selection
+        d = self.document.draft
+        if len(span) == transforms.count(d, axis):
+            self.statusBar().showMessage(self.tr("Keep at least one {0}.").format(axis.word), 4000)
+            return False
+        if not self._confirm_plan(self.tr("Delete"), plan_delete(d, axis, span)):
+            return False
+        if not self._execute_or_report(DeleteThreads(axis=axis, span=span)):
+            return False
+        self.canvas.set_selection(None)
+        return True
+
+    def invert_tieup(self) -> bool:
+        label = (
+            "Invert tie-up"
+            if self.document.draft.control_mode is ControlMode.TREADLE
+            else "Invert liftplan"
+        )
+        return self._execute_or_report(InvertTieup(label=label))
+
+    def treadle_as_drawn_in(self) -> bool:
+        d = self.document.draft
+        title = self.tr("Treadle as Drawn In")
+        if d.control_mode is not ControlMode.TREADLE:
+            self.statusBar().showMessage(
+                self.tr(
+                    "Treadle as Drawn In needs a tie-up and treadling; this draft uses a liftplan."
+                ),
+                6000,
+            )
+            return False
+        if not self._confirm_plan(title, plan_treadle_as_drawn_in(d)):
+            return False
+        return self._execute_or_report(TreadleAsDrawnIn())
+
+    def _sync_transform_actions(self) -> None:
+        treadle = self.document.draft.control_mode is ControlMode.TREADLE
+        a = self.actions_by_name
+        a["invert_tieup"].setText(
+            self.tr("I&nvert Tie-up") if treadle else self.tr("I&nvert Liftplan")
+        )
+        a["treadle_as_drawn_in"].setEnabled(treadle)
+
+    def refresh_analysis(self) -> None:
+        """Analysis runs only while its section is open."""
+        if not hasattr(self, "sidebar") or not self.sidebar.analysis_section.header.isChecked():
+            return
+        s = self.app.settings
+        self.sidebar.analysis_panel.set_draft(
+            self.document.draft, self.app.imperial, s.float_limit, s.float_wrap
+        )
+
     def refresh_units(self) -> None:
         self._sync_view_actions()
         self.sidebar.refresh()
@@ -820,6 +963,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(self.tr("{0}[*] · Thrums").format(name))
         self.setWindowModified(doc.dirty)
         a = self.actions_by_name
+        self._sync_transform_actions()
         a["undo"].setEnabled(doc.can_undo)
         a["redo"].setEnabled(doc.can_redo)
         a["undo"].setText(
@@ -1176,6 +1320,12 @@ class Sidebar(QScrollArea):
         self.palette_panel.remove_requested.connect(window.remove_color)
         self.palette_section.form.addRow(self.palette_panel)
 
+        self.analysis_section = Section(self.tr("Analysis"), inner)
+        self.analysis_panel = AnalysisPanel()
+        self.analysis_panel.float_check_changed.connect(window.app.set_float_check)
+        self.analysis_section.form.addRow(self.analysis_panel)
+        self.analysis_section.header.toggled.connect(lambda _on: window.refresh_analysis())
+
         self.warnings_section = Section(self.tr("Warnings"), inner)
         self.warnings = WarningsPanel(window.app.theme)
         self.warnings.chosen.connect(window.reveal_violation)
@@ -1186,6 +1336,7 @@ class Sidebar(QScrollArea):
         col.addWidget(self.cloth_section)
         col.addWidget(self.yarns_section)
         col.addWidget(self.palette_section)
+        col.addWidget(self.analysis_section)
         col.addWidget(self.warnings_section)
         col.addStretch(1)
         self.setWidget(inner)
@@ -1202,6 +1353,7 @@ class Sidebar(QScrollArea):
         self.palette_panel.set_draft(d)
         self.cloth_panel.set_draft(d, self.window_.app.imperial)
         self.yarns_panel.set_draft(d)
+        self.window_.refresh_analysis()
         self.yarns_section.set_title(
             self.tr("Yarns ({0})").format(len(d.yarns)) if d.yarns else self.tr("Yarns")
         )

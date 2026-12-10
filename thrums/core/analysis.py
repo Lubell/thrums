@@ -133,10 +133,13 @@ def _over(lengths: IntGrid, limit: int, axis: int) -> list[int]:
 def _longest(
     lengths: IntGrid, starts: IntGrid, face: BoolGrid, threads: IntGrid, cross: IntGrid
 ) -> Float | None:
-    """The longest run in ``lengths`` (rows are threads, columns are crossings)."""
+    """The longest run in ``lengths`` (rows are threads, columns are crossings), the first
+    one on the face if any of the longest is."""
     if lengths.size == 0:
         return None
-    r, c = np.unravel_index(int(np.argmax(lengths)), lengths.shape)
+    # Among the longest, prefer a float on the face: it is the one a weaver sees.
+    score = lengths.astype(np.int64) * 2 + face.astype(np.int64)
+    r, c = np.unravel_index(int(np.argmax(score)), lengths.shape)
     return Float(
         length=int(lengths[r, c]),
         thread=int(threads[r]),

@@ -49,6 +49,7 @@ from thrums.app.document import Document
 from thrums.app.highlights import Highlight
 from thrums.app.settings import MAX_CELL, MIN_CELL
 from thrums.core.model import Quadrant
+from thrums.core.transforms import Axis, Span
 from thrums.ui.assets import paper_tile, qcolor
 from thrums.ui.layout import QUADRANT_AREAS, Area, Block, Layout
 from thrums.ui.render import (
@@ -88,6 +89,21 @@ class Tool(Enum):
     DRAW = "draw"
     ERASE = "erase"
     PICK = "pick"  # eyedropper: make a thread's color the current color
+    SELECT = "select"  # choose a range of ends or picks for the transforms
+
+
+# Where a drag selects ends, and where it selects picks (DECISIONS 2026-12-10). The
+# drawdown carries a selection along while dragging but does not start one.
+END_AREAS = (Area.THREADING, Area.WARP_COLORS, Area.END_NUMBERS)
+PICK_AREAS = (Area.TREADLING, Area.LIFTPLAN, Area.WEFT_COLORS, Area.PICK_NUMBERS)
+
+
+def thread_of(cell: tuple[Area, int, int], axis: Axis) -> int | None:
+    """The end or pick a cell belongs to, or None if it is not on that axis."""
+    area, r, c = cell
+    if area is Area.DRAWDOWN:
+        return c if axis is Axis.ENDS else r
+    return r if area in (END_AREAS if axis is Axis.ENDS else PICK_AREAS) else None
 
 
 Cell = tuple[Area, int, int]  # area and data (row, col)
@@ -98,6 +114,8 @@ class DraftCanvas(QAbstractScrollArea):
     message = Signal(str)  # a short notice for the status bar (for example a refused edit)
     zoom_changed = Signal(int)
     color_picked = Signal(int)  # the eyedropper chose this palette index
+    selection_changed = Signal()
+    delete_selection_requested = Signal()
 
     def __init__(
         self,
@@ -133,6 +151,8 @@ class DraftCanvas(QAbstractScrollArea):
         self._flash_anim.setEndValue(0.0)
         self._flash_anim.valueChanged.connect(self._on_flash_step)
         self._highlights: list[Highlight] = []
+        self.selection: tuple[Axis, Span] | None = None
+        self._select_anchor: int | None = None  # thread where the selection drag began
         self._pulse: tuple[list[QRectF], float] | None = None  # revealed shapes and opacity
         self._pulse_anim = QVariantAnimation(self)
         self._pulse_anim.setDuration(PULSE_MS)
@@ -246,6 +266,7 @@ class DraftCanvas(QAbstractScrollArea):
 
     def _relayout(self) -> None:
         self._layout = layout_for(self._document.draft, self._options)
+        self._clamp_selection()
         for attr in ("cursor_cell", "hover_cell"):
             cell = getattr(self, attr)
             if cell is not None and not self._valid(cell):
@@ -390,6 +411,13 @@ class DraftCanvas(QAbstractScrollArea):
             cell, opacity = self._flash
             if self._valid(cell):
                 painter.fillRect(self.cell_rect(cell), qcolor(c.error, 0.55 * opacity))
+        if self.selection is not None:
+            painter.setPen(QPen(qcolor(c.accent), 1.5))
+            painter.setBrush(qcolor(c.accent, 0.16))
+            for r in self.selection_rects():
+                painter.drawRect(r.adjusted(0.75, 0.75, -0.75, -0.75))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(Qt.PenStyle.NoPen)
         if self._pulse is not None:
             rects, opacity = self._pulse
             painter.setPen(QPen(qcolor(c.accent_warm, opacity), 2.5))
@@ -459,6 +487,9 @@ class DraftCanvas(QAbstractScrollArea):
         tool = tool or self.tool
         if tool is Tool.PICK:
             self.pick_color(cell)
+            return
+        if tool is Tool.SELECT:
+            self.begin_selection(cell)
             return
         if area in COLOR_BANDS:
             if tool is Tool.ERASE:
@@ -654,6 +685,96 @@ class DraftCanvas(QAbstractScrollArea):
         self._flash = (cell, value) if value > 0 else None
         self._update_cell(cell)
 
+    # ------------------------------------------------------------ selection
+
+    def begin_selection(self, cell: Cell, *, extend: bool = False) -> None:
+        """Start selecting at ``cell``; with ``extend``, grow the current selection."""
+        area = cell[0]
+        axis = Axis.ENDS if area in END_AREAS else Axis.PICKS if area in PICK_AREAS else None
+        if axis is None:
+            self.message.emit(
+                self.tr(
+                    "Select ends in the threading or warp colors, and picks in the "
+                    "treadling or weft colors."
+                )
+            )
+            return
+        t = thread_of(cell, axis)
+        assert t is not None
+        if extend and self.selection is not None and self.selection[0] is axis:
+            span = self.selection[1]
+            anchor = span.start if t >= span.start else span.stop - 1
+        else:
+            anchor = t
+        self._select_anchor = anchor
+        self.set_selection((axis, Span(min(anchor, t), max(anchor, t) + 1)))
+
+    def extend_selection(self, cell: Cell) -> None:
+        if self._select_anchor is None or self.selection is None:
+            return
+        axis = self.selection[0]
+        t = thread_of(cell, axis)
+        if t is None:
+            return
+        a = self._select_anchor
+        self.set_selection((axis, Span(min(a, t), max(a, t) + 1)))
+
+    def set_selection(self, selection: tuple[Axis, Span] | None) -> None:
+        if selection == self.selection:
+            return
+        self.selection = selection
+        self._clamp_selection()
+        self.viewport().update()
+        self.selection_changed.emit()
+
+    def _clamp_selection(self) -> None:
+        if self.selection is None:
+            return
+        axis, span = self.selection
+        d = self._document.draft
+        n = d.num_ends if axis is Axis.ENDS else d.num_picks
+        if span.start >= n:
+            self.selection = None
+        elif span.stop > n:
+            self.selection = (axis, Span(span.start, n))
+
+    def selection_rects(self) -> list[QRectF]:
+        """The selection's band in each area along its axis, in viewport pixels."""
+        if self.selection is None:
+            return []
+        axis, span = self.selection
+        areas = (*(END_AREAS if axis is Axis.ENDS else PICK_AREAS), Area.DRAWDOWN)
+        out: list[QRectF] = []
+        for area in areas:
+            if area not in self._layout:
+                continue
+            block = self._layout[area]
+            if block.rows == 0 or block.cols == 0:
+                continue
+
+            def at(t: int, area: Area = area) -> tuple[int, int]:
+                if area is Area.DRAWDOWN:
+                    return (0, t) if axis is Axis.ENDS else (t, 0)
+                return (t, 0)
+
+            (r1, c1), (r2, c2) = (
+                block.to_display(*at(span.start)),
+                block.to_display(*at(span.stop - 1)),
+            )
+            if axis is Axis.ENDS:
+                out.append(
+                    self._display_rect(
+                        block, 0, min(c1, c2), rows=block.rows, cols=abs(c2 - c1) + 1
+                    )
+                )
+            else:
+                out.append(
+                    self._display_rect(
+                        block, min(r1, r2), 0, rows=abs(r2 - r1) + 1, cols=block.cols
+                    )
+                )
+        return out
+
     # ------------------------------------------------------------ mouse
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
@@ -665,6 +786,10 @@ class DraftCanvas(QAbstractScrollArea):
             return
         cell = self.cell_at(event.position())
         if cell is None:
+            return
+        if self.tool is Tool.SELECT:
+            extend = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+            self.begin_selection(cell, extend=extend)
             return
         if cell[0] in EDITABLE_AREAS:
             self._move_cursor_to(cell)
@@ -681,6 +806,8 @@ class DraftCanvas(QAbstractScrollArea):
             return
         cell = self.cell_at(pos)
         self._set_hover(cell)
+        if self._select_anchor is not None and cell is not None:
+            self.extend_selection(cell)
         if self._stroke is not None and cell is not None:
             self.continue_stroke(cell)
             if cell[0] is self._stroke.area:
@@ -693,6 +820,8 @@ class DraftCanvas(QAbstractScrollArea):
             return
         if event.button() == Qt.MouseButton.LeftButton and self._stroke is not None:
             self.end_stroke()
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._select_anchor = None
 
     def leaveEvent(self, event: object) -> None:  # noqa: N802
         self._set_hover(None)
@@ -789,6 +918,13 @@ class DraftCanvas(QAbstractScrollArea):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         key = event.key()
+        if self.selection is not None:
+            if key == Qt.Key.Key_Escape:
+                self.set_selection(None)
+                return
+            if key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace) and self.tool is Tool.SELECT:
+                self.delete_selection_requested.emit()
+                return
         areas = self.editable_areas()
         if not areas:
             super().keyPressEvent(event)

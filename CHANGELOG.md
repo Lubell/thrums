@@ -2,6 +2,16 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 10: Analysis and transforms
+
+- `core/analysis.py`: float lengths for every cell, warp and weft, face and back, with optional wraparound; the longest floats with where they start; the cloth's repeat (and the threading and treadling repeats). Vectorized with NumPy.
+- Validation: `long_float`, a warning for floats longer than the user's limit (off until set; Thrums suggests no limit).
+- `core/transforms.py`: insert, delete, repeat N times, fill to edge, point, reverse (on ranges of ends or picks), invert tie-up (or liftplan), treadle as drawn in; `plan_*` functions list exactly what would be removed, for the confirm step.
+- Commands for every transform, all undoable; the random undo/redo property tests now include them.
+- Window: Select tool (S) for ranges of ends or picks, with Shift to extend, Escape to clear and Delete to delete; a Transform menu with one dialog that is filled in from the selection and says what will happen; an Analysis section (repeat, longest warp and weft floats in threads and in cm or inches, a longest-float limit, wraparound).
+- Fixed: the Units choice is saved right away.
+- Tests: float lengths against a brute-force count on random drafts, wraparound, blank threads, repeats, the `long_float` rule, each transform and its removal plan, transforms keeping everything else, every transform command applying and undoing, refused transforms changing nothing, and pytest-qt tests for selecting, the Transform menu, Delete, the dialog checks, Invert Tie-up, Treadle as Drawn In, and the Analysis section. No existing tests changed. No snapshot images changed.
+
 ## Stage 9: Yarns and sett
 
 - `core/yarn.py`: count systems (cotton, linen, worsted, metric, tex, denier, direct) with exact grist in m/kg and yd/lb; lenient count parsing ("8/2" with a system, "Nm 16/2", "tex 30x2", "3360 ypp", "420 m/100g") that never guesses an unnamed system; fibers; `Yarn`; yarn files and the library (built-in, then `$XDG_CONFIG_HOME/thrums/yarns/`, user entries override built-ins, broken files skipped with a warning).
