@@ -76,6 +76,7 @@ from thrums.app.commands import (
 )
 from thrums.app.document import Document
 from thrums.app.highlights import Highlight, highlights
+from thrums.cards import loom_cards
 from thrums.convention import AMERICAN, EUROPEAN, Convention, ConventionName
 from thrums.core import transforms
 from thrums.core.colors import repeat_to
@@ -95,12 +96,13 @@ from thrums.core.validate import Violation
 from thrums.core.yarn import Yarn
 from thrums.io import format_for_path
 from thrums.io.base import DraftFormatError, SaveRefusedError
-from thrums.io.native import EXTENSION
+from thrums.io.native import EXTENSION, atomic_write_bytes
 from thrums.io.wif import EXTENSION as WIF_EXTENSION
 from thrums.io.wif import save_wif, wif_path
 from thrums.textview import describe_loom
 from thrums.ui.assets import icon_image
 from thrums.ui.canvas import DraftCanvas, Tool
+from thrums.ui.cards_pdf import cards_pdf_bytes
 from thrums.ui.dialogs import common as dialogs
 from thrums.ui.dialogs.colors import ColorDialog, ReplaceColorDialog, SequenceDialog
 from thrums.ui.dialogs.export_image import ExportImageDialog
@@ -114,6 +116,7 @@ from thrums.ui.export import (
     ExportError,
     ExportSettings,
     ImageFormat,
+    Paper,
     export_image,
     with_extension,
 )
@@ -249,6 +252,9 @@ class MainWindow(QMainWindow):
         self._action("export_wif", self.tr("&Export WIF..."), self.export_wif, None, menu=file)
         self._action(
             "export_image", self.tr("Export &Image..."), self.ask_export_image, None, menu=file
+        )
+        self._action(
+            "export_cards", self.tr("Export Loom &Cards..."), self.export_cards, None, menu=file
         )
         file.addSeparator()
         self._action("close", self.tr("&Close Window"), self.close, "Ctrl+W", menu=file)
@@ -1191,6 +1197,49 @@ class MainWindow(QMainWindow):
         finally:
             QApplication.restoreOverrideCursor()
         self.statusBar().showMessage(self.tr("Exported {0}").format(path.name), 8000)
+        return True
+
+    def ask_cards_path(self) -> Path | None:
+        """Where to write loom cards (replaceable in tests)."""
+        doc = self.document
+        if doc.path is not None:
+            stem = Path(doc.path).stem
+        else:
+            stem = (doc.draft.meta.title or self.tr("Untitled draft")).strip() or "draft"
+        suggestion = stem + self.tr(" loom cards") + ImageFormat.PDF.extension
+        if doc.path is not None:
+            suggestion = str(Path(doc.path).with_name(suggestion))
+        path, _ = QFileDialog.getSaveFileName(
+            self, self.tr("Export Loom Cards"), suggestion, self.tr("PDF documents (*.pdf)")
+        )
+        return with_extension(Path(path), ImageFormat.PDF) if path else None
+
+    def export_cards(self) -> bool:
+        """File > Export Loom Cards: threading, tie-up and treadling to read at the loom."""
+        path = self.ask_cards_path()
+        if path is None:
+            return False
+        paper = Paper.A4 if self.app.settings.units == "metric" else Paper.LETTER
+        QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
+        try:
+            data = cards_pdf_bytes(loom_cards(self.document.draft), paper)
+            atomic_write_bytes(path, data)
+        except OSError as exc:
+            log.warning("could not export %s: %s", path, exc)
+            self.show_error(
+                self.tr("Could Not Export"),
+                self.tr("Thrums could not write {0}: {1}").format(path, _reason(exc)),
+            )
+            return False
+        finally:
+            QApplication.restoreOverrideCursor()
+        message = self.tr("Exported {0}").format(path.name)
+        if misfit(self.document.draft) is not None:
+            message = self.tr(
+                "Exported {0}, with the threading, tie-up and treadling of the last drawing "
+                "that fit the loom"
+            ).format(path.name)
+        self.statusBar().showMessage(message, 8000)
         return True
 
     def show_notes(self, title: str, text: str) -> None:

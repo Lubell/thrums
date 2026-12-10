@@ -378,3 +378,21 @@ User's choices:
 - **`thrums render`** keeps its stage 5 PNG output (the theme chosen with `--theme`, paper grain included), since stage 5's reference renders came from it; SVG and PDF from the command have plain paper.
 - **Fonts in SVG:** text names the fonts Thrums uses, which a viewer that lacks them replaces with its own. PDF embeds the fonts.
 - **Large drafts:** a 2000 by 2000 draft takes about 15 seconds as SVG (about 200 MB) and 20 as PDF; the window shows a busy cursor meanwhile.
+
+## 2026-12-10: Stage 14 is printable loom cards
+
+Decision: after stage 13 the user approved going on with loom cards, the next item on the "Later" list.
+
+User's choices:
+- **Threading and treadling cards:** a threading card (the shafts for each end), a treadling card (the treadles for each pick, or the shafts on a liftplan loom) and the tie-up, in one document with as many pages as needed.
+- **Every thread, repeats marked:** one numbered line per pick and per group of ends, so the weaver can tick them off; where the sequence repeats, the start of each repeat is marked.
+- **PDF and plain text:** the window writes a PDF; the CLI command `thrums cards` writes PDF or plain text.
+
+## 2026-12-10: Stage 14 implementation choices
+
+- **Order:** ends and picks are listed from 1, whatever the drafting convention, because that is the order of threading and weaving by number.
+- **Repeats** are the shortest cycle of each sequence, counting a partial last repeat (as the Analysis section does). Each card states it once ("Repeats every 6 picks, 50 times."). Repeat starts are marked in the list only for repeats of 4 or more, so plain weave and other short repeats do not double the length of the card. A blank pick or end that breaks the cycle means no repeat is shown.
+- **Threading lines** hold 8 ends and also break where a repeat starts.
+- **Tie-up wording:** "the shafts each treadle raises" (rising shed) or "lowers" (sinking shed). On a countermarch loom each treadle line lists both: "raises 1, 2; lowers 3, 4" (the other way round on a sinking shed). Computed from the tie-up, not from loom references.
+- **Paper:** Letter or A4 portrait, half-inch margins; A4 when the units are metric, Letter when imperial. The window does not ask; the CLI takes `--paper`.
+- **Not included:** the draft picture tiled across pages (stage 13 left it for this stage, but the user chose threading and treadling cards only), and a print dialog (the user chose PDF and text).

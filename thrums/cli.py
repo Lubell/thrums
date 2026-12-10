@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from thrums import __version__
+from thrums.cards import cards_text, loom_cards
 from thrums.core.convert import change_loom, to_liftplan
 from thrums.core.loom import (
     LoomPreset,
@@ -550,6 +551,33 @@ def cmd_render(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_cards(args: argparse.Namespace) -> int:
+    out: Path | None = args.output
+    suffix = out.suffix.lower() if out is not None else ".txt"
+    if suffix not in (".txt", ".pdf"):
+        raise CliError(f"{out}: loom cards are written as .txt or .pdf")
+    if args.paper is not None and suffix != ".pdf":
+        raise CliError("--paper is only for .pdf output")
+    draft = _load_draft(args.file)
+    cards = loom_cards(draft)
+    for note in cards.notes:
+        print(f"thrums: note: {note}", file=sys.stderr)
+    if out is None:
+        sys.stdout.write(cards_text(cards))
+        return EXIT_OK
+    _write_output(out, args.force)
+    if suffix == ".txt":
+        atomic_write_text(out, cards_text(cards))
+    else:
+        # Qt is imported here so the other commands start quickly and work without it.
+        from thrums.ui.cards_pdf import cards_pdf_bytes
+        from thrums.ui.export import Paper
+
+        atomic_write_bytes(out, cards_pdf_bytes(cards, Paper(args.paper or "letter")))
+    print(f"Wrote {out}")
+    return EXIT_OK
+
+
 # ---------------------------------------------------------------- parser
 
 
@@ -627,6 +655,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ren.add_argument("--force", action="store_true", help="replace OUT if it exists")
     ren.set_defaults(func=cmd_render)
+
+    cards = sub.add_parser(
+        "cards", help="loom cards: the threading, tie-up and treadling to read at the loom"
+    )
+    cards.add_argument("file", type=Path, metavar="FILE", help="a .thrums or .wif draft")
+    cards.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        default=None,
+        metavar="OUT",
+        help="a .pdf or .txt file (default: print the text)",
+    )
+    cards.add_argument(
+        "--paper", choices=["letter", "a4"], default=None, help="PDF paper (default: letter)"
+    )
+    cards.add_argument("--force", action="store_true", help="replace OUT if it exists")
+    cards.set_defaults(func=cmd_cards)
 
     gui = sub.add_parser("gui", help="open the Thrums window")
     gui.add_argument("files", type=Path, nargs="*", metavar="FILE", help="drafts to open")
