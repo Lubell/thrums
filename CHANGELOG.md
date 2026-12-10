@@ -2,6 +2,16 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 15: Warp and weft quantities
+
+- `QuantityPlan` on the draft: finished length per piece, pieces, fringe or hems, loom waste, warp take-up and shrinkage, weft take-up, a put-up (grams or meters per cone or skein) for each yarn, and lengths measured on one finished piece. Warp take-up and shrinkage, weft take-up and loom waste start from Handwoven magazine's rules of thumb (10%, 10%, 27 inches), cited in DECISIONS.md.
+- `core/quantities.py`: on-loom length per piece, warp length, width in reed, weft per pick and picks woven; for each yarn (or each color without a yarn) the warp and weft lengths, the weight from the yarn's count, and how many cones or skeins to buy, rounded up. Says what is missing (finished length, sett, picks per cm). From measured lengths: the actual take-up, shrinkage and both together.
+- File format version 4 adds `quantities`, with `migrate_3_to_4` giving older files the starting plan. Removing a yarn also removes its put-up.
+- `SetQuantityPlan` command; the random undo/redo property tests include it, and random drafts in the round-trip tests carry random plans.
+- Window: a Quantities section in the sidebar, in cm or inches, grams or ounces, meters or yards as the units setting says, with put-up rows for the yarns in use, the measured piece, and "Use for Next Piece", which copies the measured take-up and shrinkage into the plan.
+- CLI: `thrums quantities FILE [--units metric|imperial]`.
+- Tests: the worked example, missing inputs, yarns shared by several colors, weights and rounding up, put-ups without a count, the weft shared as in the draft, measured comparisons, plan limits, the text report, format version 4 (round trip, migration, errors), the command and undo, yarn removal, the sidebar (every field, put-ups, imperial units, measured piece, reopening a saved plan) and the CLI. Changed existing tests: `test_current_version_is_3` became `test_current_version_is_4`, and the saved version check in `test_yarns_gui.py` now expects 4. `tests/strategies.py` now gives random drafts a plan and adds `SetQuantityPlan` to the random commands. No snapshot images changed.
+
 ## Stage 14: Loom cards
 
 - `thrums/cards.py` (no Qt): the threading card (the shafts for each end, more than one shown as "2+3", unthreaded as "-"), the treadling card (the treadles for each pick, or on a liftplan loom the shafts to raise or lower), and the tie-up (on countermarch looms, what each treadle raises and lowers). Every end and pick is listed; each card says how its sequence repeats, and repeats of 4 or more are marked where they start. Plain text output.

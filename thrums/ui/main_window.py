@@ -66,6 +66,7 @@ from thrums.app.commands import (
     ResizeDraft,
     ReverseThreads,
     SetPpcm,
+    SetQuantityPlan,
     SetSett,
     SetStructure,
     SetWarpColor,
@@ -83,7 +84,7 @@ from thrums.core.colors import repeat_to
 from thrums.core.convert import ChangePlan, plan_loom_change, plan_resize
 from thrums.core.drawcloth import grids_change_on_start, misfit
 from thrums.core.loom import LoomProfile
-from thrums.core.model import Color, ControlMode, PaletteEntry, ShedType
+from thrums.core.model import Color, ControlMode, PaletteEntry, QuantityPlan, ShedType
 from thrums.core.sett import Structure
 from thrums.core.transforms import (
     Axis,
@@ -124,6 +125,7 @@ from thrums.ui.overlay import ShortcutsOverlay, canvas_keys, key_text
 from thrums.ui.panels.analysis import AnalysisPanel
 from thrums.ui.panels.cloth import ClothPanel
 from thrums.ui.panels.palette import PalettePanel
+from thrums.ui.panels.quantities import QuantitiesPanel
 from thrums.ui.panels.warnings import WarningsPanel
 from thrums.ui.panels.yarns import YarnsPanel
 from thrums.ui.render import DrawdownMode
@@ -896,6 +898,12 @@ class MainWindow(QMainWindow):
             return True
         return self._execute_or_report(SetSett(epcm))
 
+    def set_plan(self, plan: QuantityPlan) -> bool:
+        """The Quantities section's plan, as one undoable step."""
+        if plan == self.document.draft.plan:
+            return True
+        return self._execute_or_report(SetQuantityPlan(plan))
+
     def set_ppcm(self, ppcm: float | None) -> bool:
         if ppcm == self.document.draft.ppcm:
             return True
@@ -1548,6 +1556,11 @@ class Sidebar(QScrollArea):
         self.yarns_panel.link_requested.connect(window.link_color_to_yarn)
         self.yarns_section.form.addRow(self.yarns_panel)
 
+        self.quantities_section = Section(self.tr("Quantities"), inner)
+        self.quantities_panel = QuantitiesPanel()
+        self.quantities_panel.plan_changed.connect(window.set_plan)
+        self.quantities_section.form.addRow(self.quantities_panel)
+
         self.palette_section = Section(self.tr("Palette"), inner)
         self.palette_panel = PalettePanel(window.app.theme)
         self.palette_panel.current_changed.connect(window.set_current_color)
@@ -1571,6 +1584,7 @@ class Sidebar(QScrollArea):
         col.addWidget(self.loom_section)
         col.addWidget(self.cloth_section)
         col.addWidget(self.yarns_section)
+        col.addWidget(self.quantities_section)
         col.addWidget(self.palette_section)
         col.addWidget(self.analysis_section)
         col.addWidget(self.warnings_section)
@@ -1591,6 +1605,7 @@ class Sidebar(QScrollArea):
         )
         self.palette_panel.set_draft(d)
         self.cloth_panel.set_draft(d, self.window_.app.imperial)
+        self.quantities_panel.set_draft(d, self.window_.app.imperial)
         self.yarns_panel.set_draft(d)
         self.window_.refresh_analysis()
         self.yarns_section.set_title(

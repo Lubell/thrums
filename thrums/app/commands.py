@@ -32,6 +32,7 @@ from thrums.core.model import (
     IndexArray,
     PaletteEntry,
     Quadrant,
+    QuantityPlan,
     resize,
 )
 from thrums.core.sett import Structure
@@ -665,7 +666,7 @@ class RemoveYarn:
 
     yarn_id: str
     label: str = "Remove yarn"
-    _old: tuple[dict[str, Yarn], list[PaletteEntry]] | None = field(
+    _old: tuple[dict[str, Yarn], list[PaletteEntry], QuantityPlan] | None = field(
         default=None, init=False, repr=False
     )
 
@@ -676,8 +677,11 @@ class RemoveYarn:
     def apply(self, draft: Draft) -> None:
         if self.yarn_id not in draft.yarns:
             raise CommandRejectedError(f"the draft has no yarn {self.yarn_id}")
-        self._old = (dict(draft.yarns), list(draft.palette))
+        self._old = (dict(draft.yarns), list(draft.palette), draft.plan)
         draft.yarns = {k: v for k, v in draft.yarns.items() if k != self.yarn_id}
+        if self.yarn_id in draft.plan.put_ups:
+            put_ups = {k: v for k, v in draft.plan.put_ups.items() if k != self.yarn_id}
+            draft.plan = dataclasses.replace(draft.plan, put_ups=put_ups)
         draft.palette = [
             dataclasses.replace(e, yarn_id=None) if e.yarn_id == self.yarn_id else e
             for e in draft.palette
@@ -685,8 +689,8 @@ class RemoveYarn:
 
     def revert(self, draft: Draft) -> None:
         assert self._old is not None, "revert before apply"
-        yarns, palette = self._old
-        draft.yarns, draft.palette = dict(yarns), list(palette)
+        yarns, palette, plan = self._old
+        draft.yarns, draft.palette, draft.plan = dict(yarns), list(palette), plan
 
     def merge(self, other: Command) -> bool:
         return False
@@ -790,6 +794,36 @@ class SetStructure:
 
     def merge(self, other: Command) -> bool:
         return False
+
+
+@dataclass
+class SetQuantityPlan:
+    """Replace the quantity plan (stage 15)."""
+
+    plan: QuantityPlan
+    label: str = "Change quantities"
+    _old: QuantityPlan | None = field(default=None, init=False, repr=False)
+
+    @property
+    def regions(self) -> frozenset[Region]:
+        return frozenset({Region.CLOTH})
+
+    def apply(self, draft: Draft) -> None:
+        problems = self.plan.problems()
+        if problems:
+            raise CommandRejectedError(problems[0][0].upper() + problems[0][1:] + ".")
+        for yarn_id in self.plan.put_ups:
+            if yarn_id not in draft.yarns:
+                raise CommandRejectedError(f"the draft has no yarn {yarn_id}; add it first")
+        self._old = draft.plan
+        draft.plan = self.plan
+
+    def revert(self, draft: Draft) -> None:
+        assert self._old is not None, "revert before apply"
+        draft.plan = self._old
+
+    def merge(self, other: Command) -> bool:
+        return False  # the sidebar applies a value once editing finishes
 
 
 # ---------------------------------------------------------------- transforms (stage 10)

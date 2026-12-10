@@ -10,7 +10,15 @@ import numpy as np
 from hypothesis import strategies as st
 
 from thrums.core.loom import LoomProfile, LoomType
-from thrums.core.model import BoolGrid, ControlMode, Draft, ShedType
+from thrums.core.model import (
+    BoolGrid,
+    ControlMode,
+    Draft,
+    PutUp,
+    PutUpUnit,
+    QuantityPlan,
+    ShedType,
+)
 from thrums.core.sett import Structure
 from thrums.core.yarn import DIRECT_UNITS, CountSystem, Fiber, Yarn, YarnCount
 
@@ -58,6 +66,27 @@ def treadle_drafts(draw: st.DrawFn, max_ends: int = 24, max_picks: int = 24) -> 
 # ---------------------------------------------------------------- commands (stage 3)
 
 
+@st.composite
+def plans(draw: Callable[..., Any], yarn_ids: list[str]) -> QuantityPlan:
+    """A valid quantity plan, with put-ups for some of ``yarn_ids``."""
+    length = st.floats(0.5, 5000, allow_nan=False)
+    maybe = st.none() | length
+    put_up = st.builds(PutUp, st.floats(1, 5000, allow_nan=False), st.sampled_from(PutUpUnit))
+    chosen = draw(st.lists(st.sampled_from(yarn_ids), unique=True)) if yarn_ids else []
+    return QuantityPlan(
+        finished_length_cm=draw(maybe),
+        pieces=draw(st.integers(1, 20)),
+        extra_per_piece_cm=draw(st.floats(0, 100, allow_nan=False)),
+        loom_waste_cm=draw(st.floats(0, 200, allow_nan=False)),
+        warp_allowance_pct=draw(st.floats(0, 60, allow_nan=False)),
+        weft_takeup_pct=draw(st.floats(0, 60, allow_nan=False)),
+        put_ups={y: draw(put_up) for y in chosen},
+        measured_on_loom_cm=draw(maybe),
+        measured_off_loom_cm=draw(maybe),
+        measured_finished_cm=draw(maybe),
+    )
+
+
 def commands_for(draft: Draft, draw: Callable[..., Any], stroke: int) -> Command:
     """One random command that makes sense for the current ``draft`` (it may still be
     refused, for example by treadles_per_pick or a smaller loom)."""
@@ -69,7 +98,7 @@ def commands_for(draft: Draft, draw: Callable[..., Any], stroke: int) -> Command
         [Quadrant.TIEUP, Quadrant.TREADLING] if treadle else [Quadrant.LIFTPLAN]
     )
     nonempty = [q for q in grids if min(getattr(draft, q.value.lower()).shape) > 0]
-    kinds = ["meta", "resize", "loom", "palette", "yarn", "cloth"]
+    kinds = ["meta", "resize", "loom", "palette", "yarn", "cloth", "plan"]
     if draft.yarns:
         kinds += ["unyarn", "link"]
     if nonempty:
@@ -127,6 +156,8 @@ def commands_for(draft: Draft, draw: Callable[..., Any], stroke: int) -> Command
             return c.SetStructure(draw(st.none() | st.sampled_from(Structure)))
         value = draw(st.none() | st.floats(0.5, 40, allow_nan=False))
         return c.SetSett(value) if which == "sett" else c.SetPpcm(value)
+    if kind == "plan":
+        return c.SetQuantityPlan(draw(plans(sorted(draft.yarns))))
     if kind == "transform":
         return _transform_for(draft, draw)
     if kind == "draw":
@@ -269,6 +300,7 @@ def drafts(draw: st.DrawFn, max_ends: int = 16, max_picks: int = 16) -> Draft:
     density = st.none() | st.floats(0.5, 80, allow_nan=False)
     draft.sett_epcm, draft.ppcm = draw(density), draw(density)
     draft.structure = draw(st.none() | st.sampled_from(Structure))
+    draft.plan = draw(plans(sorted(draft.yarns)))
     index = st.integers(0, len(draft.palette) - 1)
     draft.warp_colors = np.array(draw(st.lists(index, min_size=ends, max_size=ends)), dtype=np.intp)
     draft.weft_colors = np.array(

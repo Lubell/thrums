@@ -60,6 +60,75 @@ class PaletteEntry:
     yarn_id: str | None = None  # links to a Yarn in draft.yarns (stage 9)
 
 
+class PutUpUnit(Enum):
+    GRAMS = "g"
+    METERS = "m"
+
+
+@dataclass(frozen=True)
+class PutUp:
+    """How much one cone, tube or skein of a yarn holds."""
+
+    amount: float  # > 0
+    unit: PutUpUnit
+
+
+# Starting values for the quantity plan, from Handwoven magazine (Madelyn van der
+# Hoogt, "Ask Madelyn" columns; see DECISIONS.md, stage 15). Starting points only:
+# weavers adjust them from their own samples.
+DEFAULT_WARP_ALLOWANCE_PCT = 10.0  # warp take-up and shrinkage, of the on-loom length
+DEFAULT_WEFT_TAKEUP_PCT = 10.0
+DEFAULT_LOOM_WASTE_CM = 27 * 2.54  # 27 inches
+
+
+@dataclass(frozen=True)
+class QuantityPlan:
+    """What the weaver plans to weave, for warp and weft quantities (stage 15).
+
+    Lengths are in cm and per piece. The measured lengths describe one finished
+    piece, for comparing the actual take-up and shrinkage with the plan.
+    """
+
+    finished_length_cm: float | None = None
+    pieces: int = 1
+    extra_per_piece_cm: float = 0.0  # fringe or hems
+    loom_waste_cm: float = DEFAULT_LOOM_WASTE_CM
+    warp_allowance_pct: float = DEFAULT_WARP_ALLOWANCE_PCT
+    weft_takeup_pct: float = DEFAULT_WEFT_TAKEUP_PCT
+    put_ups: dict[str, PutUp] = field(default_factory=dict)  # yarn id -> put-up
+    measured_on_loom_cm: float | None = None
+    measured_off_loom_cm: float | None = None
+    measured_finished_cm: float | None = None
+
+    def problems(self) -> list[str]:
+        """What is out of range, in words; empty when the plan is usable."""
+        out = []
+        if self.finished_length_cm is not None and not self.finished_length_cm > 0:
+            out.append("the finished length must be greater than 0")
+        if self.pieces < 1:
+            out.append("there must be at least 1 piece")
+        if self.extra_per_piece_cm < 0:
+            out.append("fringe and hems cannot be negative")
+        if self.loom_waste_cm < 0:
+            out.append("loom waste cannot be negative")
+        if not 0 <= self.warp_allowance_pct < 100:
+            out.append("warp take-up and shrinkage must be at least 0% and under 100%")
+        if not 0 <= self.weft_takeup_pct < 1000:
+            out.append("weft take-up must be at least 0% and under 1000%")
+        for yarn_id, put_up in self.put_ups.items():
+            if not put_up.amount > 0:
+                out.append(f"the put-up of {yarn_id} must be greater than 0")
+        for value in (
+            self.measured_on_loom_cm,
+            self.measured_off_loom_cm,
+            self.measured_finished_cm,
+        ):
+            if value is not None and not value > 0:
+                out.append("measured lengths must be greater than 0")
+                break
+        return out
+
+
 @dataclass
 class DraftMeta:
     title: str = ""
@@ -118,6 +187,8 @@ class Draft:
     # the warp is on top. When set it is the source of truth and the grids follow it
     # (core/drawcloth.py); None in the thread editor.
     drawing: BoolGrid | None = None
+    # Warp and weft quantities (stage 15).
+    plan: QuantityPlan = field(default_factory=QuantityPlan)
 
     __hash__ = None  # type: ignore[assignment]  # mutable, compared by value
 
@@ -239,6 +310,7 @@ class Draft:
             and self.yarns == other.yarns
             and self.structure == other.structure
             and _same_drawing(self.drawing, other.drawing)
+            and self.plan == other.plan
         )
 
 
