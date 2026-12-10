@@ -70,7 +70,7 @@ def test_render_will_not_overwrite_without_force(
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (["-o", "out.jpg"], "the output must be a .png file"),
+        (["-o", "out.jpg"], "the output must be a .png, .svg or .pdf file"),
         (["-o", "out.png", "--cell", "2"], "--cell must be between 4 and 64 pixels"),
         (["-o", "out.png", "--scale", "9"], "--scale must be between 0.5 and 4"),
     ],
@@ -93,3 +93,37 @@ def test_render_bad_draft(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     assert main(["render", str(bad), "-o", str(tmp_path / "x.png")]) == 2
     assert "not valid JSON" in capsys.readouterr().err
     assert not (tmp_path / "x.png").exists()
+
+
+# ---------------------------------------------------------------- stage 13: SVG and PDF
+
+
+def test_render_writes_svg_and_pdf(
+    qapp: object, twill: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    svg, pdf = tmp_path / "out.svg", tmp_path / "out.pdf"
+    assert main(["render", str(twill), "-o", str(svg), "--drawdown", "color"]) == 0
+    assert svg.read_text(encoding="utf-8").lstrip().startswith("<?xml")
+    assert main(["render", str(twill), "-o", str(pdf), "--paper", "a4", "--cloth-only"]) == 0
+    assert pdf.read_bytes().startswith(b"%PDF")
+    out = capsys.readouterr().out
+    assert f"Wrote {svg}" in out
+    assert f"Wrote {pdf}" in out
+
+
+def test_cloth_only_png_is_smaller(qapp: object, twill: Path, tmp_path: Path) -> None:
+    whole, cloth = tmp_path / "whole.png", tmp_path / "cloth.png"
+    main(["render", str(twill), "-o", str(whole)])
+    main(["render", str(twill), "-o", str(cloth), "--cloth-only", "--no-header"])
+    a, b = QImage(str(whole)), QImage(str(cloth))
+    assert b.width() < a.width()
+    assert b.height() < a.height()
+
+
+def test_paper_is_only_for_pdf(
+    qapp: object, twill: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "out.svg"
+    assert main(["render", str(twill), "-o", str(out), "--paper", "a4"]) == 2
+    assert "--paper is only for .pdf output" in capsys.readouterr().err
+    assert not out.exists()

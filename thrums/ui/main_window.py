@@ -19,12 +19,14 @@ from PySide6.QtGui import (
     QAction,
     QActionGroup,
     QCloseEvent,
+    QCursor,
     QIcon,
     QKeySequence,
     QPixmap,
     QResizeEvent,
 )
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QDialog,
     QFileDialog,
@@ -101,12 +103,20 @@ from thrums.ui.assets import icon_image
 from thrums.ui.canvas import DraftCanvas, Tool
 from thrums.ui.dialogs import common as dialogs
 from thrums.ui.dialogs.colors import ColorDialog, ReplaceColorDialog, SequenceDialog
+from thrums.ui.dialogs.export_image import ExportImageDialog
 from thrums.ui.dialogs.loom_browser import ChooseLoomDialog
 from thrums.ui.dialogs.loom_editor import LoomEditor
 from thrums.ui.dialogs.resize import ResizeDialog
 from thrums.ui.dialogs.transform import Kind, TransformDialog
 from thrums.ui.dialogs.yarn_browser import YarnBrowser
 from thrums.ui.dialogs.yarn_editor import YarnEditor
+from thrums.ui.export import (
+    ExportError,
+    ExportSettings,
+    ImageFormat,
+    export_image,
+    with_extension,
+)
 from thrums.ui.overlay import ShortcutsOverlay, canvas_keys, key_text
 from thrums.ui.panels.analysis import AnalysisPanel
 from thrums.ui.panels.cloth import ClothPanel
@@ -237,6 +247,9 @@ class MainWindow(QMainWindow):
         self._action("save", self.tr("&Save"), self.save, QKeySequence.StandardKey.Save, menu=file)
         self._action("save_as", self.tr("Save &As..."), self.save_as, "Ctrl+Shift+S", menu=file)
         self._action("export_wif", self.tr("&Export WIF..."), self.export_wif, None, menu=file)
+        self._action(
+            "export_image", self.tr("Export &Image..."), self.ask_export_image, None, menu=file
+        )
         file.addSeparator()
         self._action("close", self.tr("&Close Window"), self.close, "Ctrl+W", menu=file)
         self._action("quit", self.tr("&Quit"), self.app.quit, "Ctrl+Q", menu=file)
@@ -1126,6 +1139,58 @@ class MainWindow(QMainWindow):
                 "that fit the loom"
             ).format(path.name)
         self.statusBar().showMessage(message, 8000)
+        return True
+
+    def ask_export_image(self) -> bool:
+        """File > Export Image: choose how the picture looks, then where it goes."""
+        dialog = ExportImageDialog(
+            self.document.draft,
+            self.canvas.options,
+            metric=self.app.settings.units == "metric",
+            parent=self,
+        )
+        if not self.run_dialog(dialog):
+            return False
+        return self.export_image(dialog.settings())
+
+    def ask_image_path(self, fmt: ImageFormat) -> Path | None:
+        """Where to write an exported picture (replaceable in tests)."""
+        doc = self.document
+        if doc.path is not None:
+            suggestion = str(Path(doc.path).with_suffix(fmt.extension))
+        else:
+            stem = (doc.draft.meta.title or self.tr("Untitled draft")).strip() or "draft"
+            suggestion = stem + fmt.extension
+        filters = {
+            ImageFormat.PNG: self.tr("PNG images (*.png)"),
+            ImageFormat.SVG: self.tr("SVG drawings (*.svg)"),
+            ImageFormat.PDF: self.tr("PDF documents (*.pdf)"),
+        }
+        path, _ = QFileDialog.getSaveFileName(
+            self, self.tr("Export Image"), suggestion, filters[fmt]
+        )
+        return with_extension(Path(path), fmt) if path else None
+
+    def export_image(self, settings: ExportSettings) -> bool:
+        """Write the picture; the window keeps its own file."""
+        path = self.ask_image_path(settings.format)
+        if path is None:
+            return False
+        QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
+        try:
+            export_image(self.document.draft, path, settings)
+        except (OSError, ExportError) as exc:
+            log.warning("could not export %s: %s", path, exc)
+            self.show_error(
+                self.tr("Could Not Export"),
+                self.tr("Thrums could not write {0}: {1}").format(
+                    path, _reason(exc) if isinstance(exc, OSError) else str(exc)
+                ),
+            )
+            return False
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.statusBar().showMessage(self.tr("Exported {0}").format(path.name), 8000)
         return True
 
     def show_notes(self, title: str, text: str) -> None:

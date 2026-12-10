@@ -503,11 +503,23 @@ def cmd_yarn_import(args: argparse.Namespace) -> int:
 def cmd_render(args: argparse.Namespace) -> int:
     # Qt is imported here so the other commands start quickly and work without it.
     from thrums.convention import PRESETS, ConventionName
+    from thrums.ui.export import (
+        ExportError,
+        ExportSettings,
+        ImageFormat,
+        Paper,
+        export_bytes,
+        format_for,
+    )
     from thrums.ui.render import DrawdownMode, RenderOptions, png_bytes, render_image
     from thrums.ui.theme import THEMES
 
-    if args.output.suffix.lower() != ".png":
-        raise CliError(f"{args.output}: the output must be a .png file")
+    try:
+        fmt = format_for(args.output)
+    except ExportError:
+        raise CliError(f"{args.output}: the output must be a .png, .svg or .pdf file") from None
+    if args.paper is not None and fmt is not ImageFormat.PDF:
+        raise CliError("--paper is only for .pdf output")
     if not 4 <= args.cell <= 64:
         raise CliError("--cell must be between 4 and 64 pixels")
     if not 0.5 <= args.scale <= 4:
@@ -519,10 +531,22 @@ def cmd_render(args: argparse.Namespace) -> int:
         cell=float(args.cell),
         drawdown=DrawdownMode(args.drawdown),
         header=not args.no_header,
+        cloth_only=args.cloth_only,
     )
-    image = render_image(draft, THEMES[args.theme], options, dpr=args.scale)
-    atomic_write_bytes(args.output, png_bytes(image))
-    print(f"Wrote {args.output} ({image.width()} x {image.height()} pixels)")
+    theme = THEMES[args.theme]
+    if fmt is ImageFormat.PNG:
+        # Unchanged since stage 5: the window's look, paper grain included.
+        image = render_image(draft, theme, options, dpr=args.scale)
+        atomic_write_bytes(args.output, png_bytes(image))
+        print(f"Wrote {args.output} ({image.width()} x {image.height()} pixels)")
+        return EXIT_OK
+    settings = ExportSettings(fmt, options, paper=Paper(args.paper or "letter"))
+    try:
+        data = export_bytes(draft, settings, theme)
+    except ExportError as exc:
+        raise CliError(f"{args.output}: {exc}") from None
+    atomic_write_bytes(args.output, data)
+    print(f"Wrote {args.output}")
     return EXIT_OK
 
 
@@ -569,9 +593,16 @@ def build_parser() -> argparse.ArgumentParser:
     conv.add_argument("--force", action="store_true", help="replace OUT if it exists")
     conv.set_defaults(func=cmd_convert)
 
-    ren = sub.add_parser("render", help="draw a draft to a PNG image")
-    ren.add_argument("file", type=Path, metavar="FILE", help="a .thrums draft")
-    ren.add_argument("-o", "--output", type=Path, required=True, metavar="OUT.png")
+    ren = sub.add_parser("render", help="draw a draft to a PNG, SVG or PDF file")
+    ren.add_argument("file", type=Path, metavar="FILE", help="a .thrums or .wif draft")
+    ren.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        required=True,
+        metavar="OUT",
+        help="the picture to write; .png, .svg or .pdf picks the format",
+    )
     ren.add_argument("--theme", choices=["light", "dark"], default="light")
     ren.add_argument(
         "--convention",
@@ -585,6 +616,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--scale", type=float, default=1.0, help="pixels per point, e.g. 2 for HiDPI (default 1)"
     )
     ren.add_argument("--no-header", action="store_true", help="leave out the title and loom line")
+    ren.add_argument(
+        "--cloth-only", action="store_true", help="draw the drawdown alone, without the grids"
+    )
+    ren.add_argument(
+        "--paper",
+        choices=["letter", "a4", "fit"],
+        default=None,
+        help="PDF page: letter (default), a4, or fit (a page the size of the picture)",
+    )
     ren.add_argument("--force", action="store_true", help="replace OUT if it exists")
     ren.set_defaults(func=cmd_render)
 

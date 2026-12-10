@@ -2,6 +2,14 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage 13: PNG, SVG and PDF export
+
+- `ui/export.py`: pictures of a draft as PNG, SVG or PDF, drawn by the same renderer as the window, on plain paper in the light theme. SVG and PDF are vector: the cloth is drawn as shapes, and the rules over it get the colors the window's blend modes give (SVG and PDF cannot blend). Thread drawdowns are pictures of threads, so that part is an embedded image. PDF goes on one Letter or A4 page (turned to suit the picture, shrunk to fit if needed, never enlarged) or on a page the size of the picture. PNG exports that would be too large are refused with a suggestion.
+- `ui/render.py`: a cloth-only layout (the drawdown alone), and `RenderOptions.vector`.
+- Window: File > Export Image opens a dialog that starts from the window's drawdown mode, convention, rule spacing and zoom: format, the whole draft or the cloth only, drawdown, title and loom, numbers, thread colors, cell size, PNG scale and PDF paper (A4 with metric units, Letter with imperial). It shows the size of the result before asking where to save. The window stays on its own file.
+- CLI: `thrums render` also writes .svg and .pdf, with `--cloth-only` and `--paper letter|a4|fit`. PNGs from `render` are unchanged.
+- Tests: the vector cloth matches the window's painting pixel for pixel across fixtures, themes, drawdown modes, conventions and cell sizes; SVG has no embedded images except for thread drawdowns; PDF page sizes, orientation and shrinking; plain paper; PNG size limit; the dialog's defaults, rows and size note; exporting and errors from the window; the CLI. Changed existing test: `test_render_rejects_bad_options` expected "the output must be a .png file" for a .jpg and now expects "the output must be a .png, .svg or .pdf file". No snapshot images changed.
+
 ## Stage 12: WIF import and export
 
 - `io/wif.py`: reads and writes WIF 1.1 (Weaving Information File), following the 1997 specification. It reads threading (including more than one shaft per end), tie-up, treadling (including several treadles per pick) or liftplan, rising or sinking shed, the color table with any palette range, warp and weft colors, title, author and notes, and sett and picks per cm from spacing in inches or centimeters. Sparse data, comments, mixed-case names and unordered lines are handled. Anything not read as-is gives a note, and broken files give clear errors naming the line.

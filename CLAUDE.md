@@ -10,7 +10,7 @@ Standing instructions for Claude Code in this repository. Read this file and the
 
 ## Current stage
 
-Current stage: **12** (update this line when a stage is approved and the next one starts)
+Current stage: **13** (update this line when a stage is approved and the next one starts)
 
 ## Workflow
 
