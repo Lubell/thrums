@@ -133,6 +133,7 @@ def test_dialog_checks_the_range(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
 
 def test_fill_point_insert_reverse(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
     w = open_window(thrums_app, qtbot, _wide(6))
+    w.set_tool(Tool.SELECT)  # the selection follows each result only with the Select tool
     w.canvas.set_selection((Axis.ENDS, Span(0, 2)))
     w.confirm_removal = lambda title, items: True  # type: ignore[method-assign]
     w.run_dialog = _answer()  # type: ignore[method-assign, assignment]
@@ -210,3 +211,27 @@ def test_units_choice_is_saved(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
     w = open_window(thrums_app, qtbot)
     w.actions_by_name["units_imperial"].trigger()
     assert json.loads(settings_path().read_text(encoding="utf-8"))["units"] == "imperial"
+
+
+def test_other_tools_clear_the_selection(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    """DECISIONS 2026-12-10: switching away from Select clears the selection."""
+    w = open_window(thrums_app, qtbot, _wide(6))
+    w.set_tool(Tool.SELECT)
+    drag(qtbot, w.canvas, [(Area.THREADING, 0, 0), (Area.THREADING, 2, 2)])
+    assert w.canvas.selection == (Axis.ENDS, Span(0, 3))
+    for name in ("tool_draw", "tool_erase", "tool_pick"):
+        w.set_tool(Tool.SELECT)
+        w.canvas.set_selection((Axis.ENDS, Span(0, 3)))
+        w.actions_by_name[name].trigger()
+        assert w.canvas.selection is None
+        assert w.canvas.selection_rects() == []
+    # With Draw on, a transform from the menu leaves no selection behind.
+    w.set_tool(Tool.DRAW)
+
+    def fill(d: TransformDialog) -> None:
+        assert (d.first.value(), d.last.value()) == (1, 6)  # nothing selected: all ends
+        d.last.setValue(2)
+
+    w.run_dialog = _answer(fill)  # type: ignore[method-assign, assignment]
+    assert w.ask_transform(Kind.REVERSE)
+    assert w.canvas.selection is None

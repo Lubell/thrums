@@ -313,3 +313,7 @@ Decision (user's choices):
 - **Analysis cost:** the Analysis section updates at once for drafts up to 200 x 200 and shortly after edits pause for larger ones (up to about half a second at 2000 x 2000), and does no work while collapsed.
 - `repeat_length` moved from `core/validate.py` to `core/analysis.py` (still importable from validate).
 - Fixed in passing: the Units choice (stage 9) is now saved right away; before, it was only saved if another setting changed later.
+
+## 2026-12-10: Switching tools clears the selection
+
+Decision (user's choice): choosing Draw, Erase or Pick Color clears the selection, so no stale band is left over the grid while drawing. The Transform menu still works with any tool; without a selection its dialog starts with all ends or picks. A transform run while another tool is active leaves no selection behind; with the Select tool on, the selection follows the result as before.

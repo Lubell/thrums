@@ -9,6 +9,7 @@ One entry per completed stage (see `SPEC.md` section 12).
 - `core/transforms.py`: insert, delete, repeat N times, fill to edge, point, reverse (on ranges of ends or picks), invert tie-up (or liftplan), treadle as drawn in; `plan_*` functions list exactly what would be removed, for the confirm step.
 - Commands for every transform, all undoable; the random undo/redo property tests now include them.
 - Window: Select tool (S) for ranges of ends or picks, with Shift to extend, Escape to clear and Delete to delete; a Transform menu with one dialog that is filled in from the selection and says what will happen; an Analysis section (repeat, longest warp and weft floats in threads and in cm or inches, a longest-float limit, wraparound).
+- Switching to Draw, Erase or Pick Color clears the selection.
 - Fixed: the Units choice is saved right away.
 - Tests: float lengths against a brute-force count on random drafts, wraparound, blank threads, repeats, the `long_float` rule, each transform and its removal plan, transforms keeping everything else, every transform command applying and undoing, refused transforms changing nothing, and pytest-qt tests for selecting, the Transform menu, Delete, the dialog checks, Invert Tie-up, Treadle as Drawn In, and the Analysis section. No existing tests changed. No snapshot images changed.
 

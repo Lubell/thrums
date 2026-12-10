@@ -569,6 +569,8 @@ class MainWindow(QMainWindow):
 
     def set_tool(self, tool: Tool) -> None:
         self.canvas.tool = tool
+        if tool is not Tool.SELECT:
+            self.canvas.set_selection(None)  # no stale band over the grid while drawing
         self.canvas.show_color_tip(self.canvas.hover_cell)  # the eyedropper names colors
         self.tool_buttons[tool].setChecked(True)
         self.actions_by_name[f"tool_{tool.value}"].setChecked(True)
@@ -722,7 +724,8 @@ class MainWindow(QMainWindow):
             cmd, after = ReverseThreads(axis=axis, span=span), (axis, span)
         if not self._execute_or_report(cmd):
             return False
-        self.canvas.set_selection(after)
+        # The selection follows the result, but only exists while the Select tool is on.
+        self.canvas.set_selection(after if self.canvas.tool is Tool.SELECT else None)
         return True
 
     def _on_selection_changed(self) -> None:
