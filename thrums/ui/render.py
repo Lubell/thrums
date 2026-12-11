@@ -126,14 +126,27 @@ def fabric_pixels(
     k: int,
     warp_width: NDArray[np.float32],
     weft_width: NDArray[np.float32],
-    hole: tuple[int, int, int],
+    warp_sized: NDArray[np.bool_] | None = None,
+    weft_sized: NDArray[np.bool_] | None = None,
 ) -> NDArray[np.uint32]:
     """Like ``thread_pixels``, but each end and pick has its own width (a fraction of its
-    cell), and where neither thread covers a pixel the ``hole`` color shows through."""
+    cell), and where neither thread covers a pixel it is transparent, so whatever is behind
+    the cloth (the canvas paper, its grain) shows through the holes.
+
+    A thread whose width is a guess (``*_sized`` False) fills its whole space beneath the
+    other thread, as in the thread drawdown, so guesses never open holes.
+    """
     h, w = part.shape
     _, along, _ = _thread_profiles(k)
     wa, won = _width_profiles(warp_width, k)  # (w, k) across x
     fa, fon = _width_profiles(weft_width, k)  # (h, k) across y
+    # Beneath the top thread, a guessed width fills the cell (no hole).
+    wbelow = won.copy()
+    fbelow = fon.copy()
+    if warp_sized is not None:
+        wbelow[~warp_sized] = True
+    if weft_sized is not None:
+        fbelow[~weft_sized] = True
     top_warp = part[:, None, :, None]  # (h, 1, w, 1)
     # Warp at pixel (y, x) of cell (r, c): across x from wa[c], along y.
     warp_shade = along[None, :, None, None] * wa[None, None, :, :]  # (1, k, w, k)
@@ -142,17 +155,19 @@ def fabric_pixels(
     weft_on = np.broadcast_to(fon[:, :, None, None], (h, k, 1, k))
     wc = warp[None, None, :, None, :]
     fc = weft[:, None, None, None, :]
+    warp_below = np.broadcast_to(wbelow[None, None, :, :], (1, k, w, k))
+    weft_below = np.broadcast_to(fbelow[:, :, None, None], (h, k, 1, k))
     top_on = np.where(top_warp, warp_on, weft_on)
-    under_on = np.where(top_warp, weft_on, warp_on)
+    under_on = np.where(top_warp, weft_below, warp_below)
     top = np.where(top_warp[..., None], wc * warp_shade[..., None], fc * weft_shade[..., None])
     under = np.where(top_warp[..., None], fc, wc) * THREAD_GAP_SHADE
-    hole_rgb = np.array(hole, dtype=np.float32)
-    color = np.where(
-        top_on[..., None], top, np.where(under_on[..., None], under, hole_rgb)
-    )  # (h, k, w, k, 3)
+    color = np.where(top_on[..., None], top, under)  # (h, k, w, k, 3)
     c = np.clip(color, 0, 255).astype(np.uint32).reshape(h * k, w * k, 3)
-    out: NDArray[np.uint32] = (
-        np.uint32(0xFF000000) | (c[..., 0] << 16) | (c[..., 1] << 8) | c[..., 2]
+    covered = (top_on | under_on).reshape(h * k, w * k)
+    out: NDArray[np.uint32] = np.where(
+        covered,
+        np.uint32(0xFF000000) | (c[..., 0] << 16) | (c[..., 1] << 8) | c[..., 2],
+        np.uint32(0),  # transparent (premultiplied)
     ).astype(np.uint32)
     return out
 
@@ -727,19 +742,18 @@ class _Painter:
             cover = thread_cover(draft)
             warp_w = cover.warp[c0 : c0 + w]
             weft_w = cover.weft[r0 : r0 + h]
+            warp_s = cover.warp_sized[c0 : c0 + w]
+            weft_s = cover.weft_sized[r0 : r0 + h]
         if block.flip_rows:
             part, weft = part[::-1], weft[::-1]
             if self.opt.drawdown is DrawdownMode.FABRIC:
-                weft_w = weft_w[::-1]
+                weft_w, weft_s = weft_w[::-1], weft_s[::-1]
         if block.flip_cols:
             part, warp = part[:, ::-1], warp[::-1]
             if self.opt.drawdown is DrawdownMode.FABRIC:
-                warp_w = warp_w[::-1]
+                warp_w, warp_s = warp_w[::-1], warp_s[::-1]
         if self.opt.drawdown is DrawdownMode.FABRIC:
-            bg = qcolor(self.c.paper)
-            pixels = fabric_pixels(
-                part, warp, weft, k, warp_w, weft_w, (bg.red(), bg.green(), bg.blue())
-            )
+            pixels = fabric_pixels(part, warp, weft, k, warp_w, weft_w, warp_s, weft_s)
         else:
             pixels = thread_pixels(part, warp, weft, k)
         image = _image_from_argb(pixels)

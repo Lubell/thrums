@@ -2,6 +2,12 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Fix after stage 18: fabric simulation holes
+
+- Holes in the fabric simulation are now transparent, so the canvas paper and its grain (and the theme) show through, instead of a flat paper color painted over them.
+- Threads whose size is a guess (no sizable yarn, or no sett or picks per cm) now fill their space beneath the crossing thread, so with nothing known the fabric simulation matches the thread drawdown exactly, as DECISIONS 2026-12-10 says. Before, guessed widths opened small holes at every crossing.
+- Tests: guessed widths match `thread_pixels` exactly; holes are left unpainted when drawn the canvas way (both fail on the old code). Changed existing test: `test_fabric_pixels_widths_and_holes` no longer passes a hole color (the parameter is gone); it now checks that a hole is transparent and that full cover leaves no transparent pixel, with its other assertions unchanged. No snapshot images changed.
+
 ## Stage 18: Block drafting
 
 - `core/blocks.py`: block substitution. The current draft is read as a profile (shafts are blocks, a filled tie-up square is pattern) and each square becomes a 4-end, 4-pick unit of summer and winter (Schacht) or twill blocks (Handwoven). Treadled profiles give treadled drafts, anything else a liftplan, on a custom loom with exactly the shafts and treadles needed.

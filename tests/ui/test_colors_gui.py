@@ -239,19 +239,65 @@ def test_fabric_pixels_widths_and_holes() -> None:
     part = np.array([[True]])
     warp = np.array([[200, 0, 0]], np.float32)
     weft = np.array([[0, 0, 200]], np.float32)
-    hole = (1, 2, 3)
     narrow = np.array([0.4], np.float32)
-    px = fabric_pixels(part, warp, weft, 10, narrow, narrow, hole)
+    px = fabric_pixels(part, warp, weft, 10, narrow, narrow)
     assert px.shape == (10, 10)
 
     def rgb(v: int) -> tuple[int, int, int]:
         return (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF
 
+    def alpha(v: int) -> int:
+        return (v >> 24) & 0xFF
+
     assert rgb(int(px[5, 5]))[0] > 100  # the warp, on top, in the middle
-    assert rgb(int(px[0, 0])) == hole  # a corner neither thread covers
+    assert int(px[0, 0]) == 0  # a corner neither thread covers: transparent
+    assert alpha(int(px[5, 0])) == 255
     assert rgb(int(px[5, 0]))[2] > 0  # the weft beneath, beside the narrow warp
     assert rgb(int(px[0, 5]))[0] > 0  # the warp runs the cell's full length
-    # At the thread drawdown's width with full cover, fabric shows no holes.
+    # With full cover, fabric shows no holes.
     full = np.array([1.0], np.float32)
-    px = fabric_pixels(part, warp, weft, 10, full, full, hole)
-    assert hole not in {rgb(int(v)) for v in px.ravel()}
+    px = fabric_pixels(part, warp, weft, 10, full, full)
+    assert all(alpha(int(v)) == 255 for v in px.ravel())
+
+
+def test_fabric_with_guessed_widths_matches_the_thread_drawdown() -> None:
+    part = np.array([[True, False], [False, True]])
+    warp = np.array([[200, 0, 0], [0, 150, 0]], np.float32)
+    weft = np.array([[0, 0, 200], [90, 90, 90]], np.float32)
+    usual = np.full(2, 0.84, np.float32)
+    guessed = np.zeros(2, np.bool_)
+    fabric = fabric_pixels(part, warp, weft, 12, usual, usual, guessed, guessed)
+    assert np.array_equal(fabric, thread_pixels(part, warp, weft, 12))
+
+
+def test_fabric_holes_show_what_is_behind(qapp: object) -> None:
+    """The canvas paints its paper (and grain) first, then the draft without a background:
+    fabric holes must be left unpainted so that paper shows through, not a flat color."""
+    from PySide6.QtGui import QImage, QPainter
+
+    from thrums.core.yarn import Fiber, Yarn
+    from thrums.ui.render import RenderOptions, image_size, paint_draft
+    from thrums.ui.theme import LIGHT
+
+    d = load_fixture("plain_weave").draft
+    y = Yarn("t/m", "Thin", Fiber.COTTON, wpi=40.0, source="measured")
+    d.yarns = {y.id: y}
+    d.palette = [PaletteEntry(e.color, y.id) for e in d.palette]
+    d.sett_epcm = d.ppcm = 4.0  # cover 0.25: wide holes
+
+    def transparent_pixels(mode: DrawdownMode) -> int:
+        options = RenderOptions(
+            drawdown=mode, cloth_only=True, cell=40, header=False, background=False
+        )
+        width, height = image_size(d, options)
+        image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(0)
+        painter = QPainter(image)
+        paint_draft(painter, d, LIGHT, options)
+        painter.end()
+        alpha = np.frombuffer(image.constBits(), np.uint32).reshape(height, width) >> 24
+        return int((alpha == 0).sum())
+
+    thread = transparent_pixels(DrawdownMode.THREAD)  # only the margin around the cloth
+    fabric = transparent_pixels(DrawdownMode.FABRIC)
+    assert fabric > thread + 4 * 40 * 40 * 0.3  # the holes, about half of every cell
