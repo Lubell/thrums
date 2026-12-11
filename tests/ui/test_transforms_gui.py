@@ -169,6 +169,7 @@ def test_invert_and_treadle_as_drawn_in(thrums_app: ThrumsApp, qtbot: QtBot) -> 
 
 def test_analysis_section(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
     w = open_window(thrums_app, qtbot)
+    w.sidebar.analysis_section.header.click()  # starts collapsed: open it
     a = w.sidebar.analysis_panel
     assert a.repeat.text() == "4 ends x 4 picks (the whole draft)"
     # The first face float of the longest length (2/2 twill: back floats are as long).
@@ -194,6 +195,7 @@ def test_analysis_skips_work_while_collapsed_and_defers_big_drafts(
 ) -> None:
     w = open_window(thrums_app, qtbot, _wide(4))
     a = w.sidebar.analysis_panel
+    w.sidebar.analysis_section.header.click()  # starts collapsed: open it
     w.sidebar.analysis_section.header.click()  # collapse
     w.canvas.set_selection((Axis.ENDS, Span(0, 4)))
     w.run_dialog = _answer(lambda d: d.times.setValue(1))  # type: ignore[method-assign, assignment]

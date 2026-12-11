@@ -2,6 +2,11 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## After stage 18: sidebar starts with Draft and Loom only
+
+- New windows show only the Draft and Loom sections expanded; the others start collapsed (DECISIONS 2026-12-11).
+- Tests: a new test checks which sections start expanded. Changed existing tests (they assumed every section starts open): `test_analysis_section`, `test_analysis_skips_work_while_collapsed_and_defers_big_drafts`, `test_adding_a_yarn_and_seeing_the_estimate` and `test_removing_a_yarn_unlinks_and_undoes` now open their section first, as a user would; their assertions are unchanged. No snapshot images changed.
+
 ## Fix after stage 18: fabric simulation holes
 
 - Holes in the fabric simulation are now transparent, so the canvas paper and its grain (and the theme) show through, instead of a flat paper color painted over them.
