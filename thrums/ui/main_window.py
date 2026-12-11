@@ -1481,7 +1481,7 @@ def _reason(exc: BaseException) -> str:
 class Section(QFrame):
     """A collapsible sidebar section with a serif heading."""
 
-    def __init__(self, title: str, parent: QWidget | None = None) -> None:
+    def __init__(self, title: str, parent: QWidget | None = None, *, expanded: bool = True) -> None:
         super().__init__(parent)
         self.setObjectName("Section")
         col = QVBoxLayout(self)
@@ -1505,6 +1505,8 @@ class Section(QFrame):
         self.summary = ""
         self.header.toggled.connect(self.body.setVisible)
         self.header.toggled.connect(self._show_title)
+        if not expanded:
+            self.header.setChecked(False)
 
     def set_title(self, title: str) -> None:
         self.title = title
@@ -1529,7 +1531,8 @@ class Section(QFrame):
 
 
 class Sidebar(QScrollArea):
-    """Right-hand panels. Stage 6 shows the draft and its loom; later stages add more."""
+    """Right-hand panels. Only Draft and Loom start expanded; the others start collapsed,
+    with their headings (and counts) still showing (DECISIONS 2026-12-11)."""
 
     def __init__(self, window: MainWindow) -> None:
         super().__init__(window)
@@ -1575,14 +1578,14 @@ class Sidebar(QScrollArea):
         buttons.addWidget(self.edit_loom_button)
         g.addRow(buttons)
 
-        self.cloth_section = Section(self.tr("Cloth"), inner)
+        self.cloth_section = Section(self.tr("Cloth"), inner, expanded=False)
         self.cloth_panel = ClothPanel()
         self.cloth_panel.sett_changed.connect(window.set_sett)
         self.cloth_panel.ppcm_changed.connect(window.set_ppcm)
         self.cloth_panel.structure_changed.connect(window.set_structure)
         self.cloth_section.form.addRow(self.cloth_panel)
 
-        self.yarns_section = Section(self.tr("Yarns"), inner)
+        self.yarns_section = Section(self.tr("Yarns"), inner, expanded=False)
         self.yarns_panel = YarnsPanel(window.app.theme)
         self.yarns_panel.library_requested.connect(window.ask_yarn_library)
         self.yarns_panel.new_requested.connect(window.ask_new_yarn)
@@ -1591,12 +1594,12 @@ class Sidebar(QScrollArea):
         self.yarns_panel.link_requested.connect(window.link_color_to_yarn)
         self.yarns_section.form.addRow(self.yarns_panel)
 
-        self.quantities_section = Section(self.tr("Quantities"), inner)
+        self.quantities_section = Section(self.tr("Quantities"), inner, expanded=False)
         self.quantities_panel = QuantitiesPanel()
         self.quantities_panel.plan_changed.connect(window.set_plan)
         self.quantities_section.form.addRow(self.quantities_panel)
 
-        self.palette_section = Section(self.tr("Palette"), inner)
+        self.palette_section = Section(self.tr("Palette"), inner, expanded=False)
         self.palette_panel = PalettePanel(window.app.theme)
         self.palette_panel.current_changed.connect(window.set_current_color)
         self.palette_panel.add_requested.connect(window.add_color)
@@ -1604,13 +1607,13 @@ class Sidebar(QScrollArea):
         self.palette_panel.remove_requested.connect(window.remove_color)
         self.palette_section.form.addRow(self.palette_panel)
 
-        self.analysis_section = Section(self.tr("Analysis"), inner)
+        self.analysis_section = Section(self.tr("Analysis"), inner, expanded=False)
         self.analysis_panel = AnalysisPanel()
         self.analysis_panel.float_check_changed.connect(window.app.set_float_check)
         self.analysis_section.form.addRow(self.analysis_panel)
         self.analysis_section.header.toggled.connect(lambda _on: window.refresh_analysis())
 
-        self.warnings_section = Section(self.tr("Warnings"), inner)
+        self.warnings_section = Section(self.tr("Warnings"), inner, expanded=False)
         self.warnings = WarningsPanel(window.app.theme)
         self.warnings.chosen.connect(window.reveal_violation)
         self.warnings_section.form.addRow(self.warnings)

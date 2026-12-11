@@ -488,3 +488,26 @@ def test_window_title(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
     w = open_window(thrums_app, qtbot)
     assert w.windowTitle().startswith("2/2 twill")
     assert np.array_equal(w.document.draft.threading, load_fixture("twill_2_2").draft.threading)
+
+
+def test_only_draft_and_loom_start_expanded(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    w = open_window(thrums_app, qtbot)
+    s = w.sidebar
+    expanded = {
+        sec.title: sec.header.isChecked()
+        for sec in (
+            s.draft_section,
+            s.loom_section,
+            s.cloth_section,
+            s.yarns_section,
+            s.quantities_section,
+            s.palette_section,
+            s.analysis_section,
+            s.warnings_section,
+        )
+    }
+    assert [t for t, on in expanded.items() if on] == ["Draft", "Loom"]
+    assert s.draft_section.body.isVisible()
+    assert not s.cloth_section.body.isVisible()
+    s.cloth_section.header.click()
+    assert s.cloth_section.body.isVisible()

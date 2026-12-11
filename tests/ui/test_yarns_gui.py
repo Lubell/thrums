@@ -68,6 +68,7 @@ def _link_warp(w: MainWindow, yarn_id: str) -> None:
 def test_adding_a_yarn_and_seeing_the_estimate(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
     """Stage 9 acceptance: add a yarn, then see the sett estimate."""
     w = open_window(thrums_app, qtbot)
+    w.sidebar.cloth_section.header.click()  # starts collapsed: open it
     cloth = w.sidebar.cloth_panel
     assert "Link the warp color to a yarn" in cloth.estimate.text()
     _add_from_library(w, LINEN)
@@ -210,6 +211,7 @@ def test_removing_a_yarn_unlinks_and_undoes(thrums_app: ThrumsApp, qtbot: QtBot)
     d.yarns = {y.id: y}
     d.palette = [dataclasses.replace(d.palette[0], yarn_id=y.id), d.palette[1]]
     w = open_window(thrums_app, qtbot, d)
+    w.sidebar.yarns_section.header.click()  # starts collapsed: open it
     before = w.document.draft.copy()
     w.sidebar.yarns_panel.select(y.id)
     w.sidebar.yarns_panel.remove_button.click()

@@ -462,3 +462,7 @@ Choices (Claude, under the hand-over above):
 - **Treadles or liftplan:** a treadled profile using one treadle a pick gives a treadled draft (summer and winter: 2 tabby treadles plus 2 per profile treadle; twill blocks: 4 per profile treadle); otherwise a liftplan. The loom is a custom rising-shed loom with exactly the shafts and treadles needed; use Change Loom to move it to a real loom.
 - **Colors:** each unit takes its profile end's and pick's colors, tabby picks included.
 - **Left out for lack of a full source:** M's and O's, huck, crackle, Bronson, overshot and other block weaves. The pages found give only their threadings (and M's and O's has restrictions), not tie-ups and treadlings. They can be added when the user supplies or approves a source.
+
+## 2026-12-11: Sidebar sections at start
+
+Decision (user request): only the Draft and Loom sections start expanded in a new window. Cloth, Yarns, Quantities, Palette, Analysis and Warnings start collapsed; their headings, and the counts in them ("Yarns (1)", "Warnings (2)"), still show. Each window starts this way; the open or closed state is not saved between sessions.
