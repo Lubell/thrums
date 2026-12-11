@@ -5,7 +5,8 @@ the warp is spaced by the sett, the weft by the picks per cm. The diameter is
 1 / WPI when the weaver measured the yarn, else Ashenhurst's threads per inch
 from its count (``core/sett.py``). Cover 1 means the threads touch; less shows
 gaps between them. Threads whose yarn size or spacing is unknown get
-``DEFAULT_COVER``, the look of the thread drawdown.
+``DEFAULT_COVER`` and are marked unsized: beneath another thread they fill their
+whole space, so with nothing known the picture matches the thread drawdown.
 """
 
 from __future__ import annotations
@@ -29,6 +30,8 @@ class FabricCover:
     warp: NDArray[np.float32]  # (num_ends,), 0 to 1
     weft: NDArray[np.float32]  # (num_picks,)
     notes: tuple[str, ...]  # what is guessed, in words
+    warp_sized: NDArray[np.bool_]  # (num_ends,): False where the width is a guess
+    weft_sized: NDArray[np.bool_]  # (num_picks,)
 
     @property
     def known(self) -> bool:
@@ -55,13 +58,14 @@ def thread_cover(draft: Draft) -> FabricCover:
 
     def side(
         colors: NDArray[np.intp], per_cm: float | None, what: str, density: str
-    ) -> NDArray[np.float32]:
+    ) -> tuple[NDArray[np.float32], NDArray[np.bool_]]:
         out = np.full(len(colors), DEFAULT_COVER, dtype=np.float32)
+        sized = np.zeros(len(colors), dtype=np.bool_)
         if len(colors) == 0:
-            return out
+            return out, sized
         if per_cm is None:
             notes.append(f"Set the {density} in the Cloth section to see the {what} spacing.")
-            return out
+            return out, sized
         d = diameters[colors]
         sized = ~np.isnan(d)
         out[sized] = np.clip(d[sized] * per_cm, MIN_COVER, 1.0)
@@ -71,11 +75,11 @@ def thread_cover(draft: Draft) -> FabricCover:
                 f"{unknown} {what} {'thread has' if unknown == 1 else 'threads have'} no yarn "
                 "with a WPI or a count Thrums can size, so they are drawn at a usual width."
             )
-        return out
+        return out, sized
 
-    warp = side(draft.warp_colors, draft.sett_epcm, "warp", "sett")
-    weft = side(draft.weft_colors, draft.ppcm, "weft", "picks per cm")
-    return FabricCover(warp, weft, tuple(notes))
+    warp, warp_sized = side(draft.warp_colors, draft.sett_epcm, "warp", "sett")
+    weft, weft_sized = side(draft.weft_colors, draft.ppcm, "weft", "picks per cm")
+    return FabricCover(warp, weft, tuple(notes), warp_sized, weft_sized)
 
 
 def cover_text(cover: FabricCover) -> str:
