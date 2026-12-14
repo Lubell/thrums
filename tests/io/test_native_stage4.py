@@ -300,7 +300,7 @@ def test_missing_migration_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
     data = _version_1_document()
     monkeypatch.setattr(native, "CURRENT_VERSION", 2)
     monkeypatch.setattr(native, "MIGRATIONS", {})
-    with pytest.raises(DraftFormatError, match="cannot upgrade a version 1 file"):
+    with pytest.raises(DraftFormatError, match="cannot open drafts saved in file version 1"):
         migrate(data)
 
 
@@ -347,9 +347,9 @@ def test_missing_version() -> None:
         (b"", "the file is empty"),
         (b"  \n\t", "the file is empty"),
         (b"\xff\xfe\x00garbage", "not a text file"),
-        (b"[" * 100_000 + b"]" * 100_000, "not valid JSON"),
-        (b'{"format": "thrums", "version": 1', "not valid JSON (line 1, column 34"),
-        (b"null", "the file does not contain a JSON object"),
+        (b"[" * 100_000 + b"]" * 100_000, "the file is damaged and cannot be read"),
+        (b'{"format": "thrums", "version": 1', "damaged and cannot be read (line 1, column 34"),
+        (b"null", "the file is not a Thrums draft"),
     ],
 )
 def test_corrupt_files_give_clear_errors(tmp_path: Path, content: bytes, message: str) -> None:
@@ -371,7 +371,7 @@ def test_truncated_file(tmp_path: Path) -> None:
     save(_twill(), path)
     text = path.read_text(encoding="utf-8")
     path.write_text(text[: len(text) // 2], encoding="utf-8")
-    with pytest.raises(DraftFormatError, match="not valid JSON"):
+    with pytest.raises(DraftFormatError, match="the file is damaged and cannot be read"):
         load(path)
 
 

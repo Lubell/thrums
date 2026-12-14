@@ -85,7 +85,7 @@ class LoomProfile:
             if self.num_treadles is None or self.num_treadles < 1:
                 raise ValueError("a treadle loom needs at least 1 treadle")
         elif self.num_treadles is not None:
-            raise ValueError("a liftplan loom has no treadles (num_treadles must be None)")
+            raise ValueError("a liftplan loom has no treadles")
         if self.max_treadles_per_pick < 1:
             raise ValueError("max_treadles_per_pick must be at least 1")
 
@@ -203,7 +203,7 @@ def _profile(fields: Mapping[str, Any], preset_id: str, name: str) -> LoomProfil
             f"heddles_per_shaft lists {len(heddles)} shafts, but the loom has {profile.num_shafts}"
         )
     if profile.max_dobby_bars is not None and loom_type is not LoomType.DOBBY_MECHANICAL:
-        raise PresetError("max_dobby_bars applies to mechanical dobby looms only")
+        raise PresetError("only a mechanical dobby loom has a bar limit")
     return profile
 
 
@@ -250,7 +250,7 @@ def presets_from_dict(
         fields = {**data, **{k: v for k, v in variant.items() if k != "suffix"}}
         variant_id = f"{base_id}-{slugify(suffix)}"
         if variant_id in seen:
-            raise PresetError(f"variant '{suffix}' produces duplicate id {variant_id}")
+            raise PresetError(f"two variants would both be called {variant_id}")
         seen.add(variant_id)
         name = variant.get("display_name") or f"{data['display_name']} ({suffix})"
         presets.append(make(fields, variant_id, name, suffix))
@@ -267,7 +267,8 @@ def load_preset_file(path: Path, *, builtin: bool = False) -> list[LoomPreset]:
         raise PresetError(f"{path}: not a text file") from None
     except json.JSONDecodeError as exc:
         raise PresetError(
-            f"{path}: not valid JSON (line {exc.lineno}, column {exc.colno}: {exc.msg})"
+            f"{path}: the file is damaged and cannot be read (line {exc.lineno}, "
+            f"column {exc.colno})"
         ) from None
     try:
         return presets_from_dict(data, source_path=path, builtin=builtin)

@@ -147,7 +147,7 @@ def grid_of(draft: Draft, quadrant: Quadrant) -> BoolGrid:
     and every grid in draw cloth mode (the drawing is the source of truth)."""
     _not_drawing(draft)
     if quadrant not in EDITABLE:
-        raise CommandRejectedError(f"the {quadrant.value.lower()} cannot be edited directly")
+        raise CommandRejectedError(f"the {quadrant.value.lower()} can't be changed by clicking it")
     treadle_only = quadrant in (Quadrant.TIEUP, Quadrant.TREADLING)
     if treadle_only and draft.control_mode is ControlMode.LIFTPLAN:
         raise CommandRejectedError("this draft uses a liftplan; it has no tie-up or treadling")

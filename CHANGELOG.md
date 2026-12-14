@@ -2,6 +2,26 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## After stage 18: usability safeguards
+
+- Novice-behavior scenario tests for the core tasks (open, edit the threading, change a color, save, make a loom card). They cover double-clicks, near misses, repeated clicks, Cancel at every question, undo and redo past the ends, unsaved work, quitting and crashing mid-task, unexpected order, the keyboard alone, and 200% scale (DECISIONS 2026-12-14).
+- Text and interface checks in `check.sh`: a jargon list, messages at grade 8 or below, every action in a menu, tooltips, text at least 14 px, click targets at least 24 px, unique menu access keys, and loom card text at least 10 pt. Click budgets per core task (`tests/ui/click_budgets.py`).
+- Fixes found by the checks:
+  - Messages rewritten in plainer words.
+  - Default cell size 24 px (was 16).
+  - Tab reaches the thread color bands.
+  - New Tools > Next Color and Previous Color.
+  - Six menu access-key clashes removed.
+  - Shortcuts sheet and loom card text made larger.
+  - A liftplan loom shows "0 (liftplan)" treadles instead of "None".
+- `scripts/persona_walkthrough.py`: an agent drives Thrums from screenshots as one of three personas and writes a findings report. The first run's report and screenshots are in `thrums-review/persona-walkthrough/` next to the repository, not in it.
+- Tests:
+  - New: `tests/ui/test_interface_rules.py` (27 tests), `tests/ui/test_novice_scenarios.py` (21, one of which reruns 37 tests at 200% scale), and their helpers `tests/user_text.py`, `tests/ui/novice.py` and `tests/ui/click_budgets.py`.
+  - Changed existing tests, for the rewritten messages (only the expected text changed): `test_cli_show.py`, `test_cli_render.py`, `io/test_native_read.py`, `io/test_native_v4.py`, `io/test_native_stage4.py`, `app/test_commands.py`, `core/test_model.py`, `core/test_presets.py` and `core/test_yarn.py`.
+  - Changed existing tests, for the 24 px default: `test_hover_reports_end_and_pick` and `test_animated_zoom_lands_on_the_target` set 16 px first, to keep their old geometry. `test_zoom_is_remembered` now starts at "Zoom 100%" and expects 28 px and "Zoom 117%" after one Zoom In.
+  - Changed existing tests, for other reasons: `test_keyboard_moves_cursor_and_toggles` now expects Tab to visit the color bands. `test_a_damaged_copy_is_kept_and_the_rest_restored` replaces `show_warning` with the new optional parent argument.
+  - No snapshot images changed.
+
 ## After stage 18: WIF shed default, Flip Shed, recovery safeguards
 
 - A WIF file with no Rising Shed line now opens as a rising shed, with a plain note pointing to Draft > Flip Shed (DECISIONS 2026-12-14). The corpus expectation for `weavedreamer-dummy.wif` changed accordingly.

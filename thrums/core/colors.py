@@ -175,5 +175,5 @@ def parse_sequence(text: str, names: Sequence[str]) -> list[int]:
 def repeat_to(sequence: Sequence[int], length: int) -> list[int]:
     """``sequence`` repeated (and cut) to exactly ``length`` threads."""
     if not sequence:
-        raise ValueError("empty sequence")
+        raise ValueError("the color order is empty")
     return [sequence[i % len(sequence)] for i in range(length)]

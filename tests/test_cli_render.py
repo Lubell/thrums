@@ -92,7 +92,7 @@ def test_render_bad_draft(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     bad = tmp_path / "bad.thrums"
     bad.write_text("{", encoding="utf-8")
     assert main(["render", str(bad), "-o", str(tmp_path / "x.png")]) == 2
-    assert "not valid JSON" in capsys.readouterr().err
+    assert "the file is damaged and cannot be read" in capsys.readouterr().err
     assert not (tmp_path / "x.png").exists()
 
 

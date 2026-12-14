@@ -17,6 +17,9 @@ from PySide6.QtWidgets import QWidget
 from thrums.ui.assets import font, qcolor
 from thrums.ui.theme import Theme
 
+# Text sizes in pixels; nothing smaller than the interface's body text.
+OVERLAY_FONT_PX = {"title": 24, "heading": 14, "key": 14, "text": 14}
+
 
 def canvas_keys() -> list[tuple[str, str]]:
     """Keys handled inside the canvas (not menu actions)."""
@@ -68,10 +71,11 @@ class ShortcutsOverlay(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.fillRect(self.rect(), qcolor(c.paper_shade, 0.82))
-        title_font = font(self.theme.fonts.heading, 24, QFont.Weight.DemiBold)
-        head_font = font(self.theme.fonts.ui, 13, QFont.Weight.DemiBold)
-        key_font = font(self.theme.fonts.numerals, 13, QFont.Weight.Medium)
-        text_font = font(self.theme.fonts.ui, 14)
+        px = OVERLAY_FONT_PX
+        title_font = font(self.theme.fonts.heading, px["title"], QFont.Weight.DemiBold)
+        head_font = font(self.theme.fonts.ui, px["heading"], QFont.Weight.DemiBold)
+        key_font = font(self.theme.fonts.numerals, px["key"], QFont.Weight.Medium)
+        text_font = font(self.theme.fonts.ui, px["text"])
         line = 24.0
         col_w = 400.0
         columns = 2 if self.width() > 2 * col_w + 120 else 1

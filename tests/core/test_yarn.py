@@ -251,7 +251,7 @@ def test_user_entries_override_builtins_and_bad_files_are_skipped(tmp_path: Path
     assert not library.is_builtin("generic/a")
     assert library.is_builtin("generic/b")
     text = "\n".join(library.warnings)
-    assert "broken.json: not valid JSON" in text
+    assert "broken.json: the file is damaged and cannot be read" in text
     assert "invalid.json" in text
     assert "Skipped yarn generic/a in" in text
     assert len(library.warnings) == 3

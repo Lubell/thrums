@@ -278,13 +278,12 @@ class ThrumsApp(QObject):
                 draft = format_for_path(path).load(path)
         except (DraftFormatError, OSError) as exc:
             log.warning("could not open %s: %s", path, exc)
-            parent = from_window or self._active()
-            QMessageBox.warning(
-                parent,
+            self.show_warning(
                 self.tr("Could Not Open"),
                 str(exc)
                 if isinstance(exc, DraftFormatError)
                 else self.tr("Thrums could not open {0}: {1}").format(path, exc.strerror or exc),
+                from_window or self._active(),
             )
             return None
         # A WIF file opens as a new, unsaved draft: Save asks for a .thrums name, so the
@@ -366,9 +365,9 @@ class ThrumsApp(QObject):
             opened.append(self.new_window(document, recovery_id=e.id))
         return opened
 
-    def show_warning(self, title: str, text: str) -> None:
-        """A warning with no window to belong to. Replaced in tests."""
-        QMessageBox.warning(None, title, text)
+    def show_warning(self, title: str, text: str, parent: QWidget | None = None) -> None:
+        """A warning, over ``parent`` if given. Replaced in tests."""
+        QMessageBox.warning(parent, title, text)
 
     def ask_recovery(self, entries: list[recovery.RecoveryEntry]) -> str:
         """'restore', 'discard', or 'keep'. Replaced in tests."""

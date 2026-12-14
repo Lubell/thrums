@@ -439,10 +439,11 @@ def test_view_choices_are_saved(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
 
 def test_zoom_is_remembered(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
     w = open_window(thrums_app, qtbot)
+    assert w.zoom_label.text() == "Zoom 100%"  # 24 px cells (DECISIONS 2026-12-14)
     w.actions_by_name["zoom_in"].trigger()
-    assert w.canvas.cell == 20
-    assert settings_mod.load().cell == 20
-    assert w.zoom_label.text() == "Zoom 125%"
+    assert w.canvas.cell == 28
+    assert settings_mod.load().cell == 28
+    assert w.zoom_label.text() == "Zoom 117%"
 
 
 def test_sidebar_shows_draft_and_loom(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
@@ -523,7 +524,7 @@ def test_a_damaged_copy_is_kept_and_the_rest_restored(
     meta = recovery.recovery_dir() / "broken.json"
     meta.write_text(meta.read_text().replace(f'"pid": {_pid()}', '"pid": 0'), encoding="utf-8")
     warnings: list[tuple[str, str]] = []
-    thrums_app.show_warning = lambda title, text: warnings.append((title, text))  # type: ignore[method-assign]
+    thrums_app.show_warning = lambda title, text, parent=None: warnings.append((title, text))  # type: ignore[method-assign]
     thrums_app.ask_recovery = lambda entries: "restore"  # type: ignore[method-assign]
     (w,) = thrums_app.offer_recovery()
     assert w.recovery_id == good.id

@@ -70,18 +70,40 @@ Op = Text | Box | Rule
 RowPainter = Callable[[float, float], list[Op]]
 
 
+# Text sizes in points. Nothing below 10 pt: the cards are read at the loom, often at
+# arm's length (DECISIONS 2026-12-14).
+CARD_FONT_SIZES: dict[str, float] = {
+    "title": 18,
+    "meta": 10,
+    "heading": 11,
+    "note": 10,
+    "mark": 10,
+    "label": 10,
+    "number": 10.5,
+    "footer": 10,
+}
+
+
+def _card_font(name: str, family: str, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
+    return font(family, CARD_FONT_SIZES[name], weight)
+
+
 @dataclass
 class _Fonts:
     title: QFont = field(
-        default_factory=lambda: font(LIGHT.fonts.heading, 18, QFont.Weight.DemiBold)
+        default_factory=lambda: _card_font("title", LIGHT.fonts.heading, QFont.Weight.DemiBold)
     )
-    meta: QFont = field(default_factory=lambda: font(LIGHT.fonts.ui, 10))
-    heading: QFont = field(default_factory=lambda: font(LIGHT.fonts.ui, 11, QFont.Weight.DemiBold))
-    note: QFont = field(default_factory=lambda: font(LIGHT.fonts.ui, 9.5))
-    mark: QFont = field(default_factory=lambda: font(LIGHT.fonts.ui, 9, QFont.Weight.DemiBold))
-    label: QFont = field(default_factory=lambda: font(LIGHT.fonts.ui, 9.5))
-    number: QFont = field(default_factory=lambda: font(LIGHT.fonts.numerals, 10.5))
-    footer: QFont = field(default_factory=lambda: font(LIGHT.fonts.ui, 8))
+    meta: QFont = field(default_factory=lambda: _card_font("meta", LIGHT.fonts.ui))
+    heading: QFont = field(
+        default_factory=lambda: _card_font("heading", LIGHT.fonts.ui, QFont.Weight.DemiBold)
+    )
+    note: QFont = field(default_factory=lambda: _card_font("note", LIGHT.fonts.ui))
+    mark: QFont = field(
+        default_factory=lambda: _card_font("mark", LIGHT.fonts.ui, QFont.Weight.DemiBold)
+    )
+    label: QFont = field(default_factory=lambda: _card_font("label", LIGHT.fonts.ui))
+    number: QFont = field(default_factory=lambda: _card_font("number", LIGHT.fonts.numerals))
+    footer: QFont = field(default_factory=lambda: _card_font("footer", LIGHT.fonts.ui))
 
 
 def page_points(paper: Paper) -> tuple[float, float]:

@@ -438,7 +438,8 @@ def load_yarn_file(path: Path) -> list[Yarn]:
         raise YarnFileError(f"{path}: not a text file") from None
     except json.JSONDecodeError as exc:
         raise YarnFileError(
-            f"{path}: not valid JSON (line {exc.lineno}, column {exc.colno}: {exc.msg})"
+            f"{path}: the file is damaged and cannot be read (line {exc.lineno}, "
+            f"column {exc.colno})"
         ) from None
     return yarns_from_document(data, str(path))
 

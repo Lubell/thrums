@@ -25,7 +25,9 @@ log = logging.getLogger(__name__)
 SETTINGS_VERSION = 1
 THEMES = ("light", "dark")
 DRAWDOWN_MODES = ("ink", "color", "thread", "fabric")
-MIN_CELL, MAX_CELL, DEFAULT_CELL = 4, 64, 16
+# 24 px cells by default: a comfortable click target and 16 px grid numbers
+# (DECISIONS 2026-12-14). Saved zoom levels are kept.
+MIN_CELL, MAX_CELL, DEFAULT_CELL = 4, 64, 24
 MAX_RECENT = 10
 UNITS = ("metric", "imperial")
 DEFAULT_SETT_MARGIN = 0.20  # sett_far_from_estimate (DECISIONS 2026-12-09)
@@ -149,7 +151,7 @@ def _convention(value: object, warnings: list[str]) -> Convention:
             picks_top_down=value["picks_top_down"],
             filled_means=ShedType(value["filled_means"]),
         )
-    warnings.append("setting 'convention' is not usable; using the American layout")
+    warnings.append("The saved drafting layout could not be read, so the American layout is used.")
     return DEFAULT_CONVENTION
 
 

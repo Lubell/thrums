@@ -919,7 +919,10 @@ class DraftCanvas(QAbstractScrollArea):
     # ------------------------------------------------------------ keyboard
 
     def editable_areas(self) -> list[Area]:
+        """Areas the cell cursor visits with Tab, in order. The color bands come last, so
+        thread colors can be painted from the keyboard too (DECISIONS 2026-12-14)."""
         areas = [Area.DRAWDOWN] if self.drawing_mode else list(EDITABLE_AREAS)
+        areas += COLOR_BANDS
         return [a for a in areas if a in self._layout and self._block_size(a) > 0]
 
     def _block_size(self, area: Area) -> int:

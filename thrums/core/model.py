@@ -201,7 +201,7 @@ class Draft:
     def new(cls, loom: LoomProfile, num_ends: int, num_picks: int) -> Draft:
         """Create an empty draft for ``loom``."""
         if num_ends < 0 or num_picks < 0:
-            raise ValueError("num_ends and num_picks must be non-negative")
+            raise ValueError("the number of ends and picks cannot be negative")
         shafts = loom.num_shafts
         if loom.control_mode is ControlMode.TREADLE:
             treadles = loom.num_treadles or 0
@@ -264,7 +264,7 @@ class Draft:
         if self.control_mode is ControlMode.TREADLE:
             t = self.loom.num_treadles
             if t is None:
-                raise ValueError("a TREADLE loom must define num_treadles")
+                raise ValueError("a treadle loom needs a number of treadles")
             expected |= {"tieup": (t, s), "treadling": (p, t), "liftplan": (0, s)}
         else:
             expected |= {"tieup": (0, s), "treadling": (p, 0), "liftplan": (p, s)}
@@ -279,7 +279,7 @@ class Draft:
             if colors.shape != (length,):
                 raise ValueError(f"{name} has shape {colors.shape}, expected ({length},)")
             if not np.issubdtype(colors.dtype, np.integer):
-                raise ValueError(f"{name} must be an integer array, got {colors.dtype}")
+                raise ValueError(f"the {name.replace('_', ' ')} must be whole numbers")
             if length and (colors.min() < 0 or colors.max() >= len(self.palette)):
                 raise ValueError(f"{name} refers to a palette entry that does not exist")
         if self.drawing is not None:
@@ -360,7 +360,7 @@ def resize(
     p = draft.num_picks if num_picks is None else num_picks
     s = draft.num_shafts if num_shafts is None else num_shafts
     if e < 0 or p < 0:
-        raise ValueError("num_ends and num_picks must be non-negative")
+        raise ValueError("the number of ends and picks cannot be negative")
 
     loom = draft.loom
     last_color = len(draft.palette) - 1

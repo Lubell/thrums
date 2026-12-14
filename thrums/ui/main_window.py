@@ -78,6 +78,7 @@ from thrums.app.commands import (
 )
 from thrums.app.document import Document
 from thrums.app.highlights import Highlight, highlights
+from thrums.app.settings import DEFAULT_CELL
 from thrums.cards import loom_cards
 from thrums.convention import AMERICAN, EUROPEAN, Convention, ConventionName
 from thrums.core import transforms
@@ -128,7 +129,7 @@ from thrums.ui.export import (
 from thrums.ui.overlay import ShortcutsOverlay, canvas_keys, key_text
 from thrums.ui.panels.analysis import AnalysisPanel
 from thrums.ui.panels.cloth import ClothPanel
-from thrums.ui.panels.palette import PalettePanel
+from thrums.ui.panels.palette import PalettePanel, color_name
 from thrums.ui.panels.quantities import QuantitiesPanel
 from thrums.ui.panels.warnings import WarningsPanel
 from thrums.ui.panels.yarns import YarnsPanel
@@ -263,7 +264,7 @@ class MainWindow(QMainWindow):
             "export_cards", self.tr("Export Loom &Cards..."), self.export_cards, None, menu=file
         )
         file.addSeparator()
-        self._action("close", self.tr("&Close Window"), self.close, "Ctrl+W", menu=file)
+        self._action("close", self.tr("Close &Window"), self.close, "Ctrl+W", menu=file)
         self._action("quit", self.tr("&Quit"), self.app.quit, "Ctrl+Q", menu=file)
 
         edit = bar.addMenu(self.tr("&Edit"))
@@ -329,7 +330,7 @@ class MainWindow(QMainWindow):
         )
         self._action(
             "weft_as_warp",
-            self.tr("&Weft Colors as Warp"),
+            self.tr("Weft Colors &as Warp"),
             self.weft_colors_as_warp,
             "Ctrl+Shift+Y",
             menu=draft_menu,
@@ -354,7 +355,7 @@ class MainWindow(QMainWindow):
             menu=transform,
         )
 
-        tools = bar.addMenu(self.tr("&Tools"))
+        tools = bar.addMenu(self.tr("T&ools"))
         group = QActionGroup(self)
         for name, text, key, tool in (
             ("tool_draw", self.tr("&Draw"), "D", Tool.DRAW),
@@ -367,6 +368,17 @@ class MainWindow(QMainWindow):
             )
             group.addAction(action)
         self.actions_by_name["tool_draw"].setChecked(True)
+        tools.addSeparator()
+        self._action(
+            "next_color", self.tr("&Next Color"), partial(self.step_color, 1), "]", menu=tools
+        )
+        self._action(
+            "previous_color",
+            self.tr("Pre&vious Color"),
+            partial(self.step_color, -1),
+            "[",
+            menu=tools,
+        )
 
         view = bar.addMenu(self.tr("&View"))
         self._action(
@@ -387,7 +399,7 @@ class MainWindow(QMainWindow):
         self._action(
             "zoom_reset",
             self.tr("&Actual Size"),
-            lambda: self.canvas.set_zoom(16, animate=True),
+            lambda: self.canvas.set_zoom(DEFAULT_CELL, animate=True),
             "Ctrl+0",
             menu=view,
         )
@@ -415,7 +427,7 @@ class MainWindow(QMainWindow):
             )
             presets.addAction(action)
         custom = self._action(
-            "layout_custom", self.tr("Custom"), lambda: None, menu=layout_menu, checkable=True
+            "layout_custom", self.tr("&Custom"), lambda: None, menu=layout_menu, checkable=True
         )
         custom.setEnabled(False)
         presets.addAction(custom)
@@ -423,7 +435,7 @@ class MainWindow(QMainWindow):
         for name, text in (
             ("threading_below", self.tr("Threading &Below the Drawdown")),
             ("end1_left", self.tr("End 1 on the &Left")),
-            ("picks_bottom_up", self.tr("Treadling Read &Bottom Up")),
+            ("picks_bottom_up", self.tr("Treadling Read Bottom &Up")),
             ("filled_sinks", self.tr("Filled Cell Means the Shaft &Sinks")),
         ):
             self._action(
@@ -472,7 +484,7 @@ class MainWindow(QMainWindow):
             )
             themes.addAction(action)
         self._action(
-            "grain", self.tr("Paper &Texture"), self.app.toggle_grain, menu=view, checkable=True
+            "grain", self.tr("&Paper Texture"), self.app.toggle_grain, menu=view, checkable=True
         )
         self._action(
             "show_warnings",
@@ -663,6 +675,19 @@ class MainWindow(QMainWindow):
     def set_current_color(self, index: int) -> None:
         self.canvas.current_color = index
         self.sidebar.palette_panel.set_current(index)
+
+    def step_color(self, step: int) -> None:
+        """Tools > Next Color / Previous Color: choose the color to paint without the
+        mouse. Wraps around the palette."""
+        d = self.document.draft
+        index = (self.canvas.current_color + step) % len(d.palette)
+        self.set_current_color(index)
+        self.statusBar().showMessage(
+            self.tr("Painting with {0} (color {1} of {2})").format(
+                color_name(d, index), index + 1, len(d.palette)
+            ),
+            6000,
+        )
 
     def add_color(self, color: Color | None) -> bool:
         """Add a swatch (or, for None, a color chosen in the color dialog)."""
@@ -1135,7 +1160,7 @@ class MainWindow(QMainWindow):
         self.position_label.setText(text)
 
     def _on_zoom(self, cell: int) -> None:
-        self.zoom_label.setText(self.tr("Zoom {0}%").format(round(cell * 100 / 16)))
+        self.zoom_label.setText(self.tr("Zoom {0}%").format(round(cell * 100 / DEFAULT_CELL)))
         if self.app.settings.cell != cell:
             self.app.settings.cell = cell
             self.app.save_settings()
@@ -1302,7 +1327,7 @@ class MainWindow(QMainWindow):
         return True
 
     def show_notes(self, title: str, text: str) -> None:
-        """Information after opening a file (replaceable in tests)."""
+        """Information for the weaver, with an OK button (replaceable in tests)."""
         QMessageBox.information(self, title, text)
 
     def ask_save_path(self) -> Path | None:
@@ -1462,8 +1487,7 @@ class MainWindow(QMainWindow):
     def show_about(self) -> None:
         from thrums import __version__
 
-        QMessageBox.about(
-            self,
+        self.show_notes(
             self.tr("About Thrums"),
             self.tr(
                 "Thrums {0}\n\nA desktop editor for handweaving drafts.\n"
@@ -1668,7 +1692,9 @@ class Sidebar(QScrollArea):
         loom = d.loom
         self.loom_name.setText(loom.name or describe_loom(d))
         self.loom_shafts.setText(str(loom.num_shafts))
-        self.loom_treadles.setText(str(loom.num_treadles) if loom.num_treadles else self.tr("None"))
+        self.loom_treadles.setText(
+            str(loom.num_treadles) if loom.num_treadles else self.tr("0 (liftplan)")
+        )
         self.loom_shed.setText(
             self.tr("Rising") if loom.shed_type is ShedType.RISING else self.tr("Sinking")
         )
