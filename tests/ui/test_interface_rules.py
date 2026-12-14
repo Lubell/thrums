@@ -610,3 +610,26 @@ def test_no_sidebar_heading_is_cut_off(
             problems.append(f"{section.title}: cannot be scrolled into view")
     thrums_app.set_text_size("normal")
     assert problems == []
+
+
+@pytest.mark.parametrize("size", ["normal", "large", "larger"])
+@pytest.mark.parametrize("window", SMALL_WINDOWS, ids=lambda s: f"{s[0]}x{s[1]}")
+def test_every_shortcut_can_be_reached_on_the_sheet(
+    window: tuple[int, int], size: str, thrums_app: ThrumsApp, qtbot: QtBot
+) -> None:
+    """The shortcuts sheet fits the window, or scrolls to its last line with the keys."""
+    thrums_app.set_text_size(size)
+    w = open_window(thrums_app, qtbot)
+    w.resize(*window)
+    w.show_shortcuts()
+    sheet = w.overlay
+    card = sheet.card_rect()
+    assert card.top() >= 0
+    assert card.bottom() <= sheet.height()
+    if sheet.max_offset() > 0:
+        QTest.keyClick(sheet, Qt.Key.Key_End)
+        assert sheet.isVisible()
+        assert sheet.offset == sheet.max_offset()
+    QTest.keyClick(sheet, Qt.Key.Key_Escape)
+    assert not sheet.isVisible()
+    thrums_app.set_text_size("normal")
