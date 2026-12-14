@@ -1,0 +1,22 @@
+{
+  "schema": "thrums-loom-preset",
+  "schema_version": 1,
+  "id": "my-looms/my-countermarch",
+  "display_name": "My countermarch",
+  "manufacturer": "My Looms",
+  "model": "My countermarch",
+  "loom_type": "FLOOR_COUNTERMARCH",
+  "shed_type": "RISING",
+  "num_shafts": 8,
+  "num_treadles": 10,
+  "max_treadles_per_pick": 1,
+  "max_dobby_bars": null,
+  "weaving_width_cm": 100.0,
+  "heddles_per_shaft": null,
+  "upgradable_to": {},
+  "source_url": null,
+  "verified": false,
+  "contributed_by": "",
+  "notes": "",
+  "discontinued": false
+}

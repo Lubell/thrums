@@ -1,0 +1,90 @@
+[WIF]
+Version=1.1
+Source Program=Example
+Date=March 3, 1996
+
+[CONTENTS]
+COLOR PALETTE=1
+COLOR TABLE=1
+WEAVING=1
+WARP=1
+WEFT=1
+THREADING=1
+TIEUP=1
+TREADLING=1
+LIFTPLAN=1
+WARP COLORS=1
+WEFT COLORS=1
+
+[COLOR PALETTE]
+Entries=2
+Range=0,255
+
+[COLOR TABLE]
+1=32,32,32       ;dark
+2=240,240,240    ;light
+
+[WEAVING]
+Shafts=4
+Treadles=4
+Rising Shed=1
+
+[WARP]
+Threads=8
+Color=1          ;default: dark
+Units=Inches
+Spacing=0.05     ;20 ends per inch
+
+[WEFT]
+Threads=8
+Color=2          ;default: light
+Units=Inches
+Spacing=0.05
+
+[THREADING]
+1=1
+2=2
+3=3
+4=4
+5=1
+6=2
+7=3
+8=4
+
+[TIEUP]
+1=1,2            ;a 2-2 twill: each treadle lifts two adjacent shafts
+2=2,3
+3=3,4
+4=1,4
+
+[TREADLING]
+1=1
+2=2
+3=3
+4=4
+5=1
+6=2
+7=3
+8=4
+
+[LIFTPLAN]
+1=1,2            ;the same lifts as the tie-up and treadling, for programs
+2=2,3            ;that read only the lift plan
+3=3,4
+4=1,4
+5=1,2
+6=2,3
+7=3,4
+8=1,4
+
+[WARP COLORS]
+2=2             ;ends 2, 4, 6, 8 are light; the rest stay dark
+4=2
+6=2
+8=2
+
+[WEFT COLORS]
+1=1             ;picks 1, 3, 5, 7 are dark; the rest stay light
+3=1
+5=1
+7=1

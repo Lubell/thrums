@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "theme": "dark",
+  "convention": {
+    "threading_above": false,
+    "end1_right": true,
+    "picks_top_down": false,
+    "filled_means": "SINKING"
+  },
+  "drawdown": "color",
+  "grain": false,
+  "cell": 24,
+  "strong_every": 8,
+  "sidebar": false,
+  "recent": [
+    "/home/weaver/scarf.thrums"
+  ]
+}

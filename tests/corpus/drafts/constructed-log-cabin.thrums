@@ -1,0 +1,108 @@
+{
+  "format": "thrums",
+  "version": 4,
+  "meta": {
+    "title": "Log cabin, plain weave color-and-weave",
+    "author": "",
+    "notes": "Constructed by Thrums from the structure's definition: plain weave with alternating dark and light threads that change phase every 8 threads.",
+    "created": "",
+    "modified": ""
+  },
+  "loom": {
+    "name": "2-shaft loom",
+    "loom_type": "CUSTOM",
+    "num_shafts": 2,
+    "num_treadles": 2,
+    "control_mode": "TREADLE",
+    "shed_type": "RISING",
+    "max_treadles_per_pick": 1,
+    "max_dobby_bars": null,
+    "weaving_width_cm": null,
+    "heddles_per_shaft": null,
+    "preset_id": null
+  },
+  "num_ends": 16,
+  "num_picks": 16,
+  "threading": [
+    [1],
+    [2],
+    [1],
+    [2],
+    [1],
+    [2],
+    [1],
+    [2],
+    [1],
+    [2],
+    [1],
+    [2],
+    [1],
+    [2],
+    [1],
+    [2]
+  ],
+  "tieup": [
+    [1],
+    [2]
+  ],
+  "treadling": [
+    [1],
+    [2],
+    [1],
+    [2],
+    [1],
+    [2],
+    [1],
+    [2],
+    [1],
+    [2],
+    [1],
+    [2],
+    [1],
+    [2],
+    [1],
+    [2]
+  ],
+  "liftplan": null,
+  "palette": [
+    {
+      "color": {
+        "r": 47,
+        "g": 42,
+        "b": 38,
+        "name": null
+      },
+      "yarn_id": null
+    },
+    {
+      "color": {
+        "r": 244,
+        "g": 237,
+        "b": 225,
+        "name": null
+      },
+      "yarn_id": null
+    }
+  ],
+  "warp_colors": [0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0],
+  "weft_colors": [0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0],
+  "yarns": {},
+  "cloth": {
+    "sett_epcm": null,
+    "ppcm": null,
+    "structure": null
+  },
+  "drawing": null,
+  "quantities": {
+    "finished_length_cm": null,
+    "pieces": 1,
+    "extra_per_piece_cm": 0.0,
+    "loom_waste_cm": 68.58,
+    "warp_allowance_pct": 10.0,
+    "weft_takeup_pct": 10.0,
+    "put_ups": {},
+    "measured_on_loom_cm": null,
+    "measured_off_loom_cm": null,
+    "measured_finished_cm": null
+  }
+}

@@ -1,0 +1,149 @@
+{
+  "format": "thrums",
+  "version": 4,
+  "meta": {
+    "title": "2/2 twill with yarns, sett and picks per cm",
+    "author": "",
+    "notes": "Constructed by Thrums from the structure's definition: 2/2 straight twill. Yarns are Thrums's built-in 10/2 pearl cotton and 16/2 linen.",
+    "created": "",
+    "modified": ""
+  },
+  "loom": {
+    "name": "4-shaft loom",
+    "loom_type": "CUSTOM",
+    "num_shafts": 4,
+    "num_treadles": 4,
+    "control_mode": "TREADLE",
+    "shed_type": "RISING",
+    "max_treadles_per_pick": 1,
+    "max_dobby_bars": null,
+    "weaving_width_cm": null,
+    "heddles_per_shaft": null,
+    "preset_id": null
+  },
+  "num_ends": 16,
+  "num_picks": 16,
+  "threading": [
+    [1],
+    [2],
+    [3],
+    [4],
+    [1],
+    [2],
+    [3],
+    [4],
+    [1],
+    [2],
+    [3],
+    [4],
+    [1],
+    [2],
+    [3],
+    [4]
+  ],
+  "tieup": [
+    [1, 2],
+    [2, 3],
+    [3, 4],
+    [1, 4]
+  ],
+  "treadling": [
+    [1],
+    [2],
+    [3],
+    [4],
+    [1],
+    [2],
+    [3],
+    [4],
+    [1],
+    [2],
+    [3],
+    [4],
+    [1],
+    [2],
+    [3],
+    [4]
+  ],
+  "liftplan": null,
+  "palette": [
+    {
+      "color": {
+        "r": 47,
+        "g": 42,
+        "b": 38,
+        "name": null
+      },
+      "yarn_id": "generic/pearl-cotton-10-2"
+    },
+    {
+      "color": {
+        "r": 244,
+        "g": 237,
+        "b": 225,
+        "name": null
+      },
+      "yarn_id": "generic/linen-16-2"
+    }
+  ],
+  "warp_colors": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  "weft_colors": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  "yarns": {
+    "generic/linen-16-2": {
+      "id": "generic/linen-16-2",
+      "name": "16/2 linen",
+      "brand": null,
+      "fiber": "LINEN",
+      "fiber_detail": null,
+      "count": {
+        "system": "LINEN",
+        "singles": 16.0,
+        "ply": 2
+      },
+      "wpi": null,
+      "colors": [],
+      "suggested_sett_epcm": null,
+      "mercerized": null,
+      "notes": "",
+      "source": "Grist computed from the count system's definition; no WPI or setts given (measure WPI yourself).",
+      "contributed_by": null
+    },
+    "generic/pearl-cotton-10-2": {
+      "id": "generic/pearl-cotton-10-2",
+      "name": "10/2 pearl cotton",
+      "brand": null,
+      "fiber": "COTTON",
+      "fiber_detail": null,
+      "count": {
+        "system": "COTTON",
+        "singles": 10.0,
+        "ply": 2
+      },
+      "wpi": null,
+      "colors": [],
+      "suggested_sett_epcm": null,
+      "mercerized": true,
+      "notes": "Pearl (perle) cotton is mercerized.",
+      "source": "Grist computed from the count system's definition; no WPI or setts given (measure WPI yourself).",
+      "contributed_by": null
+    }
+  },
+  "cloth": {
+    "sett_epcm": 9.5,
+    "ppcm": 9.0,
+    "structure": "TWILL"
+  },
+  "drawing": null,
+  "quantities": {
+    "finished_length_cm": null,
+    "pieces": 1,
+    "extra_per_piece_cm": 0.0,
+    "loom_waste_cm": 68.58,
+    "warp_allowance_pct": 10.0,
+    "weft_takeup_pct": 10.0,
+    "put_ups": {},
+    "measured_on_loom_cm": null,
+    "measured_off_loom_cm": null,
+    "measured_finished_cm": null
+  }
+}
