@@ -44,7 +44,7 @@ def main() -> None:
     data = np.ascontiguousarray(make())
     image = QImage(data.data, SIZE, SIZE, SIZE, QImage.Format.Format_Grayscale8).copy()
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    if not image.save(str(OUT), "PNG"):
+    if not image.save(str(OUT), b"PNG"):
         raise SystemExit(f"could not write {OUT}")
     print(f"wrote {OUT}")
 

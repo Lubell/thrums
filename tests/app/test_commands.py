@@ -44,6 +44,11 @@ CASES: list[tuple[str, str, Callable[[Draft], Command]]] = [
     ("change color", TWILL, lambda d: EditPalette.replace(d, 0, RED)),
     ("grow", TWILL, lambda d: ResizeDraft(num_ends=8, num_picks=6, num_shafts=6, num_treadles=6)),
     ("shrink", TWILL, lambda d: ResizeDraft(num_ends=2, num_picks=1)),
+    (
+        "grow, continuing the pattern",
+        TWILL,
+        lambda d: ResizeDraft(num_ends=11, num_picks=9, continue_pattern=True),
+    ),
     ("change loom", TWILL, lambda d: ChangeLoom(loom=LoomProfile.of_type(LoomType.TABLE, 8))),
     ("meta", TWILL, lambda d: EditMeta(title="New", notes="n")),
 ]

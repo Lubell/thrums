@@ -14,6 +14,7 @@ from thrums.app.commands import (
     InvertTieup,
     PointThreads,
     RepeatThreads,
+    ResizeDraft,
     ReverseThreads,
     TreadleAsDrawnIn,
 )
@@ -70,3 +71,22 @@ def test_hard_violations_refuse_treadle_as_drawn_in() -> None:
     assert problems
     assert problems[0].rule == "treadles_per_pick"
     assert doc.draft == d
+
+
+def test_resize_continuing_the_pattern_is_one_undo_step() -> None:
+    """Persona fixes: Resize Draft can fill the new threads; Undo goes straight back."""
+    doc = Document(load_fixture("twill_2_2").draft)
+    before = doc.draft.copy()
+    n_ends, n_picks = before.num_ends, before.num_picks
+    assert (
+        doc.execute(ResizeDraft(num_ends=n_ends * 2, num_picks=n_picks + 3, continue_pattern=True))
+        == []
+    )
+    d = doc.draft
+    assert (d.threading[n_ends:] == before.threading).all()
+    assert (d.warp_colors[n_ends:] == before.warp_colors).all()
+    assert d.treadling[n_picks:].any(axis=1).all()  # no empty picks
+    assert doc.undo_label == "Resize draft"
+    doc.undo()
+    assert doc.draft == before
+    assert not doc.can_undo

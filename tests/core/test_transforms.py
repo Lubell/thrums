@@ -11,13 +11,16 @@ from tests.helpers import load_fixture, make_draft
 from tests.strategies import drafts
 from thrums.core.drawdown import compute_drawdown
 from thrums.core.loom import LoomProfile, LoomType
-from thrums.core.model import Draft
+from thrums.core.model import Draft, resize
 from thrums.core.transforms import (
     Axis,
     Span,
     TransformError,
+    continue_pattern,
     delete,
     fill,
+    fill_changes_nothing,
+    fill_suggestion,
     insert,
     invert_tieup,
     plan_delete,
@@ -206,3 +209,62 @@ def test_range_transforms_keep_everything_else(draft: Draft, data: st.DataObject
     assert moved.palette == draft.palette
     assert moved.yarns == draft.yarns
     assert moved.sett_epcm == draft.sett_epcm
+
+
+# ---------------------------------------------------------------- persona fixes (2026-12-14)
+
+
+def test_continue_pattern_repeats_the_shortest_repeat_into_new_threads() -> None:
+    d = resize(straight(ends=6, picks=4), num_ends=12, num_picks=9)
+    assert shafts(d) == [1, 2, 3, 4, 1, 2] + [0] * 6
+    ends = continue_pattern(d, Axis.ENDS, 6)
+    assert shafts(ends) == [1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4]
+    assert list(ends.warp_colors) == [0, 1] * 6
+    picks = continue_pattern(ends, Axis.PICKS, 4)
+    assert treadles(picks) == [1, 2, 3, 4, 1, 2, 3, 4, 1]
+    assert shafts(picks) == shafts(ends)  # the other axis is untouched
+
+
+def test_continue_pattern_repeats_everything_when_there_is_no_shorter_repeat() -> None:
+    d = make_draft(JACK4, [[1], [3], [2], [2], []], tieup=TWILL, treadling=[[1]])
+    d = continue_pattern(resize(d, num_ends=11), Axis.ENDS, 5)
+    assert shafts(d) == [1, 3, 2, 2, 0, 1, 3, 2, 2, 0, 1]
+
+
+def test_continue_pattern_counts_color_as_part_of_the_pattern() -> None:
+    d = straight(ends=8)
+    d.warp_colors = np.array([0, 0, 0, 0, 1, 1, 1, 1], dtype=np.intp)
+    d = continue_pattern(resize(d, num_ends=12), Axis.ENDS, 8)
+    assert shafts(d)[8:] == [1, 2, 3, 4]
+    assert list(d.warp_colors[8:]) == [0, 0, 0, 0]  # the 8-end color repeat continues
+
+
+def test_continue_pattern_without_new_threads_changes_nothing() -> None:
+    d = straight()
+    assert continue_pattern(d, Axis.ENDS, 4) is d
+    assert continue_pattern(d, Axis.ENDS, 0) is d
+
+
+def test_fill_suggestion_is_the_repeat_before_the_first_blank_thread() -> None:
+    d = resize(straight(ends=6), num_ends=16)
+    assert fill_suggestion(d, Axis.ENDS) == Span(0, 4)
+    filled = fill(d, Axis.ENDS, Span(0, 4))
+    assert shafts(filled) == [1, 2, 3, 4] * 4
+
+
+def test_fill_suggestion_without_a_shorter_repeat_is_all_the_drafted_threads() -> None:
+    d = make_draft(JACK4, [[1], [3], [2], [], [], []], tieup=TWILL, treadling=[[1]])
+    assert fill_suggestion(d, Axis.ENDS) == Span(0, 3)
+
+
+def test_fill_suggestion_is_none_when_the_first_thread_is_blank() -> None:
+    d = make_draft(JACK4, [[], [1], [2]], tieup=TWILL, treadling=[[1]])
+    assert fill_suggestion(d, Axis.ENDS) is None
+
+
+def test_fill_changes_nothing_when_the_threads_already_repeat() -> None:
+    d = straight(ends=8)
+    assert fill_changes_nothing(d, Axis.ENDS, Span(0, 4))
+    assert fill_changes_nothing(d, Axis.ENDS, Span(0, 8))
+    assert not fill_changes_nothing(d, Axis.ENDS, Span(0, 3))
+    assert not fill_changes_nothing(resize(d, num_ends=10), Axis.ENDS, Span(0, 4))

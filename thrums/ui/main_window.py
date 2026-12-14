@@ -1091,7 +1091,7 @@ class MainWindow(QMainWindow):
     def ask_resize(self) -> None:
         dialog = ResizeDialog(self.document.draft, self)
         if self.run_dialog(dialog):
-            self.resize_draft(*dialog.values())
+            self.resize_draft(*dialog.values(), continue_pattern=dialog.continue_pattern())
 
     def ask_substitute_blocks(self) -> bool:
         """Draft > Substitute Blocks: expand this draft, read as a profile, in a new window."""
@@ -1110,7 +1110,9 @@ class MainWindow(QMainWindow):
         window.statusBar().showMessage(" ".join(expansion.notes), 12000)
         return window
 
-    def resize_draft(self, ends: int, picks: int) -> bool:
+    def resize_draft(self, ends: int, picks: int, *, continue_pattern: bool = False) -> bool:
+        """New ends and picks are empty, or with ``continue_pattern`` continue the
+        pattern; one undo step either way."""
         doc = self.document
         d = doc.draft
         if (ends, picks) == (d.num_ends, d.num_picks):
@@ -1118,7 +1120,9 @@ class MainWindow(QMainWindow):
         plan = plan_resize(d, num_ends=ends, num_picks=picks)
         if plan.removals and not self.confirm_removal(self.tr("Resize Draft"), list(plan.removals)):
             return False
-        problems = doc.execute(ResizeDraft(num_ends=ends, num_picks=picks))
+        problems = doc.execute(
+            ResizeDraft(num_ends=ends, num_picks=picks, continue_pattern=continue_pattern)
+        )
         if problems:
             self.statusBar().showMessage(problems[0].message, 6000)
             return False
