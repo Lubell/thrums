@@ -2,6 +2,15 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## After stage 18: test infrastructure
+
+- Reference corpus (`tests/corpus/`): 24 drafts with expected drawdowns and thread colors worked out independently of Thrums. 13 are real WIF files from WIFViewer, WeaveDreamer and the WIFStandard example; 11 are constructed (2 to 32 shafts, treadles and liftplans, rising and sinking sheds, colors, yarns, draw cloth, skeleton tie-ups, unthreaded and doubled ends). Each draft is also checked as rendered in the American and European conventions. Sources and licenses are in `corpus.json` and `licenses/` (DECISIONS 2026-12-14).
+- Permanent format fixtures (`tests/fixtures/formats/`) written by the stages that first wrote each version: draft formats 1 to 4, settings, loom preset and yarn files, and a stage 12 WIF. A test fails if a format version has no fixture.
+- Performance budgets take the best of 7 runs through one helper and run as their own step in `scripts/check.sh`.
+- `scripts/check.sh` prints a branch coverage report for core, io and app (pytest-cov, new dev dependency). The report is for information and is not a gate.
+- Hypothesis: `check.sh` prints its seed (repeat a run with `THRUMS_HYPOTHESIS_SEED`), and failures print `@reproduce_failure`.
+- Changed existing tests: the three performance test files now time through `tests/budgets.best_time`. Their budgets and checks are unchanged; the open and load budgets now take the best of 7 runs instead of 3. No snapshot images changed.
+
 ## After stage 18: sidebar starts with Draft and Loom only
 
 - New windows show only the Draft and Loom sections expanded; the others start collapsed (DECISIONS 2026-12-11).

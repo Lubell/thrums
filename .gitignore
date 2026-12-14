@@ -27,3 +27,4 @@ tests/ui/snapshots/_failed/
 
 # Local Claude Code settings
 .claude/settings.local.json
+.coverage.*
