@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import re
 from pathlib import Path
@@ -51,10 +52,10 @@ BASE = {
 
 
 def test_a_hand_written_file_follows_the_spec() -> None:
-    draft, notes = load_wif(WIF_DIR / "handwritten_sinking.wif")
+    draft, notes = load_wif(WIF_DIR / "handwritten_no_shed.wif")
     assert (draft.num_ends, draft.num_picks, draft.num_shafts, draft.num_treadles) == (6, 4, 4, 4)
     assert draft.control_mode is ControlMode.TREADLE
-    assert draft.loom.shed_type is ShedType.SINKING  # no Rising Shed key: false
+    assert draft.loom.shed_type is ShedType.RISING  # no Rising Shed key (DECISIONS 2026-12-14)
     assert _rows(draft.threading) == [[1], [2], [3], [4], [1, 3], []]  # first duplicate wins
     assert _rows(draft.tieup) == [[1, 2], [2, 3], [3, 4], [1, 4]]
     assert _rows(draft.treadling) == [[1], [2], [], [4]]  # treadle 0 is unused
@@ -74,8 +75,8 @@ def test_a_hand_written_file_follows_the_spec() -> None:
         "The file has a [WARP THICKNESS] section that [CONTENTS] does not list, so it was "
         "not used.",
         "Some lines appear twice (1); the first of each was used.",
-        "The file does not say whether the shed rises, which in WIF means a sinking shed "
-        "(the shafts tied to a treadle go down).",
+        "This file doesn't say whether shafts rise or sink. Thrums assumed they rise. "
+        "If the cloth looks inverted, use Draft > Flip Shed.",
         "The weft threads have different spacings, so the picks per cm was not set.",
     ]
 
@@ -143,6 +144,48 @@ def test_clear_errors(change: object, message: str, tmp_path: Path) -> None:
     with pytest.raises(DraftFormatError, match=message) as info:
         load_wif(path)
     assert str(info.value).startswith(f"{path} could not be read as a WIF file: ")
+
+
+@pytest.mark.parametrize(
+    ("value", "shed"),
+    [
+        ("true", ShedType.RISING),
+        ("1", ShedType.RISING),
+        ("false", ShedType.SINKING),
+        ("no", ShedType.SINKING),
+        ("off", ShedType.SINKING),
+    ],
+)
+def test_an_explicit_rising_shed_line_is_followed(value: str, shed: ShedType) -> None:
+    weaving = BASE["WEAVING"].replace("Rising Shed=true", f"Rising Shed={value}")
+    draft, notes = read_wif(_minimal(**{**BASE, "WEAVING": weaving}))
+    assert draft.loom.shed_type is shed
+    assert notes == []
+
+
+def test_a_missing_rising_shed_line_means_rising_with_a_plain_note() -> None:
+    weaving = BASE["WEAVING"].replace("\nRising Shed=true", "")
+    draft, notes = read_wif(_minimal(**{**BASE, "WEAVING": weaving}))
+    assert draft.loom.shed_type is ShedType.RISING
+    assert notes == [
+        "This file doesn't say whether shafts rise or sink. Thrums assumed they rise. "
+        "If the cloth looks inverted, use Draft > Flip Shed."
+    ]
+
+
+@pytest.mark.parametrize("shed", list(ShedType))
+@pytest.mark.parametrize("name", DRAWDOWN_FIXTURES)
+def test_export_always_writes_the_rising_shed_line(name: str, shed: ShedType) -> None:
+    draft = load_fixture(name).draft
+    draft.loom = dataclasses.replace(draft.loom, shed_type=shed)
+    weaving = write_wif(draft).split("[WEAVING]\r\n")[1].split("\r\n\r\n")[0].split("\r\n")
+    expected = "Rising Shed=true" if shed is ShedType.RISING else "Rising Shed=false"
+    assert weaving.count(expected) == 1
+    assert sum(line.lower().startswith("rising shed") for line in weaving) == 1
+    # A program that drops our private section still gets the shed right.
+    back, _ = read_wif(_without_private(write_wif(draft)))
+    assert back.loom.shed_type is shed
+    assert np.array_equal(compute_drawdown(back), compute_drawdown(draft))
 
 
 def test_the_header_and_contents_follow_the_spec() -> None:

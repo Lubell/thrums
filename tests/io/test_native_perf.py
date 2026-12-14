@@ -6,7 +6,6 @@ and stage 5 adds its own end-to-end check.
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 
 import pytest
@@ -23,12 +22,8 @@ def test_load_2000x2000_within_open_budget(mode: ControlMode, tmp_path: Path) ->
     draft = big_draft(mode)
     path = tmp_path / "big.thrums"
     save(draft, path)
-    best = float("inf")
-    for _ in range(3):
-        start = time.perf_counter()
-        loaded = load(path)
-        best = min(best, time.perf_counter() - start)
-    assert loaded == draft
+    assert load(path) == draft
+    best = budgets.best_time(lambda: load(path))
     assert best < budgets.OPEN_2000X2000_TO_FIRST_PAINT, (
         f"loading took {best * 1000:.0f} ms "
         f"(budget for open to first paint {budgets.OPEN_2000X2000_TO_FIRST_PAINT * 1000:.0f} ms)"

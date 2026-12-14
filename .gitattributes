@@ -1,0 +1,3 @@
+# Keep test files byte for byte (some WIF files from other programs use CRLF line ends).
+tests/corpus/drafts/** -text
+tests/fixtures/formats/** -text

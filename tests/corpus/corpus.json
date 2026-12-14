@@ -1,0 +1,224 @@
+{
+  "about": "Reference corpus (tests/corpus/README.md). Every entry may be redistributed under the license named; expected drawdowns are in expected/<name>.json, made by build.py.",
+  "drafts": [
+    {
+      "name": "wifviewer-basket-weave",
+      "file": "wifviewer-basket-weave.wif",
+      "source": "WIFViewer sample drafts, written by the project's samples/generate.js (twill.wif by hand)",
+      "url": "https://github.com/JGalego/WIFViewer/tree/09cd7f8464e46b2f8e438eb54cf0c00ee8022557/samples",
+      "license": "MIT",
+      "license_file": "licenses/WIFViewer-MIT.txt",
+      "program": "WIFViewer"
+    },
+    {
+      "name": "wifviewer-dobby-liftplan",
+      "file": "wifviewer-dobby-liftplan.wif",
+      "source": "WIFViewer sample drafts, written by the project's samples/generate.js (twill.wif by hand)",
+      "url": "https://github.com/JGalego/WIFViewer/tree/09cd7f8464e46b2f8e438eb54cf0c00ee8022557/samples",
+      "license": "MIT",
+      "license_file": "licenses/WIFViewer-MIT.txt",
+      "program": "WIFViewer"
+    },
+    {
+      "name": "wifviewer-herringbone",
+      "file": "wifviewer-herringbone.wif",
+      "source": "WIFViewer sample drafts, written by the project's samples/generate.js (twill.wif by hand)",
+      "url": "https://github.com/JGalego/WIFViewer/tree/09cd7f8464e46b2f8e438eb54cf0c00ee8022557/samples",
+      "license": "MIT",
+      "license_file": "licenses/WIFViewer-MIT.txt",
+      "program": "WIFViewer"
+    },
+    {
+      "name": "wifviewer-houndstooth",
+      "file": "wifviewer-houndstooth.wif",
+      "source": "WIFViewer sample drafts, written by the project's samples/generate.js (twill.wif by hand)",
+      "url": "https://github.com/JGalego/WIFViewer/tree/09cd7f8464e46b2f8e438eb54cf0c00ee8022557/samples",
+      "license": "MIT",
+      "license_file": "licenses/WIFViewer-MIT.txt",
+      "program": "WIFViewer"
+    },
+    {
+      "name": "wifviewer-plain-weave",
+      "file": "wifviewer-plain-weave.wif",
+      "source": "WIFViewer sample drafts, written by the project's samples/generate.js (twill.wif by hand)",
+      "url": "https://github.com/JGalego/WIFViewer/tree/09cd7f8464e46b2f8e438eb54cf0c00ee8022557/samples",
+      "license": "MIT",
+      "license_file": "licenses/WIFViewer-MIT.txt",
+      "program": "WIFViewer"
+    },
+    {
+      "name": "wifviewer-point-twill-diamond",
+      "file": "wifviewer-point-twill-diamond.wif",
+      "source": "WIFViewer sample drafts, written by the project's samples/generate.js (twill.wif by hand)",
+      "url": "https://github.com/JGalego/WIFViewer/tree/09cd7f8464e46b2f8e438eb54cf0c00ee8022557/samples",
+      "license": "MIT",
+      "license_file": "licenses/WIFViewer-MIT.txt",
+      "program": "WIFViewer"
+    },
+    {
+      "name": "wifviewer-rainbow-stripes",
+      "file": "wifviewer-rainbow-stripes.wif",
+      "source": "WIFViewer sample drafts, written by the project's samples/generate.js (twill.wif by hand)",
+      "url": "https://github.com/JGalego/WIFViewer/tree/09cd7f8464e46b2f8e438eb54cf0c00ee8022557/samples",
+      "license": "MIT",
+      "license_file": "licenses/WIFViewer-MIT.txt",
+      "program": "WIFViewer"
+    },
+    {
+      "name": "wifviewer-satin-5",
+      "file": "wifviewer-satin-5.wif",
+      "source": "WIFViewer sample drafts, written by the project's samples/generate.js (twill.wif by hand)",
+      "url": "https://github.com/JGalego/WIFViewer/tree/09cd7f8464e46b2f8e438eb54cf0c00ee8022557/samples",
+      "license": "MIT",
+      "license_file": "licenses/WIFViewer-MIT.txt",
+      "program": "WIFViewer"
+    },
+    {
+      "name": "wifviewer-sinking-shed-3-1",
+      "file": "wifviewer-sinking-shed-3-1.wif",
+      "source": "WIFViewer sample drafts, written by the project's samples/generate.js (twill.wif by hand)",
+      "url": "https://github.com/JGalego/WIFViewer/tree/09cd7f8464e46b2f8e438eb54cf0c00ee8022557/samples",
+      "license": "MIT",
+      "license_file": "licenses/WIFViewer-MIT.txt",
+      "program": "WIFViewer"
+    },
+    {
+      "name": "wifviewer-twill",
+      "file": "wifviewer-twill.wif",
+      "source": "WIFViewer sample drafts, written by the project's samples/generate.js (twill.wif by hand)",
+      "url": "https://github.com/JGalego/WIFViewer/tree/09cd7f8464e46b2f8e438eb54cf0c00ee8022557/samples",
+      "license": "MIT",
+      "license_file": "licenses/WIFViewer-MIT.txt",
+      "program": "WIFViewer"
+    },
+    {
+      "name": "weavedreamer-dummy",
+      "file": "weavedreamer-dummy.wif",
+      "source": "WeaveDreamer test data",
+      "url": "https://github.com/pdhammond42/weavedreamer/blob/a1d27f3058b2e0f58531f050c8cdd05785024753/weavedreamer/testdata/dummy.wif",
+      "license": "GPL-2.0-or-later",
+      "license_file": "licenses/WeaveDreamer-GPL-2.0-or-later.txt",
+      "program": "WeaveDreamer",
+      "notes": "Written by WeaveDreamer. Its [WEAVING] has no Rising Shed line; Thrums assumes a rising shed (DECISIONS 2026-12-14). This file is the evidence for that default: with the old sinking default its whole drawdown came out inverted."
+    },
+    {
+      "name": "weavedreamer-dummy2",
+      "file": "weavedreamer-dummy2.wif",
+      "source": "WeaveDreamer test data",
+      "url": "https://github.com/pdhammond42/weavedreamer/blob/a1d27f3058b2e0f58531f050c8cdd05785024753/weavedreamer/testdata/dummy2.wif",
+      "license": "GPL-2.0-or-later",
+      "license_file": "licenses/WeaveDreamer-GPL-2.0-or-later.txt",
+      "program": "WeaveDreamer",
+      "notes": "Written by WeaveDreamer."
+    },
+    {
+      "name": "wifstandard-twill-color-and-weave",
+      "file": "wifstandard-twill-color-and-weave.wif",
+      "source": "WIF-Format/WIFStandard, the WIF 1.1 complete example file",
+      "url": "https://github.com/WIF-Format/WIFStandard/blob/72580a5bb61d8c286241d2171a99598cd40d4f56/v1.1/twill-color-and-weave.wif",
+      "license": "CC-BY-4.0",
+      "license_file": "licenses/WIFStandard-CC-BY-4.0.txt",
+      "program": "WIFStandard example",
+      "notes": "(c) 2026 the WIF-Format contributors, CC BY 4.0. Has both a treadling and a liftplan; Thrums uses the treadling."
+    },
+    {
+      "name": "constructed-twill-3-shaft",
+      "file": "constructed-twill-3-shaft.thrums",
+      "source": "Constructed by Thrums (tests/corpus/build.py); the source of each structure is in the draft's notes",
+      "url": null,
+      "license": "GPL-3.0-or-later",
+      "license_file": null,
+      "program": "Thrums"
+    },
+    {
+      "name": "constructed-log-cabin",
+      "file": "constructed-log-cabin.thrums",
+      "source": "Constructed by Thrums (tests/corpus/build.py); the source of each structure is in the draft's notes",
+      "url": null,
+      "license": "GPL-3.0-or-later",
+      "license_file": null,
+      "program": "Thrums"
+    },
+    {
+      "name": "constructed-satin-8",
+      "file": "constructed-satin-8.thrums",
+      "source": "Constructed by Thrums (tests/corpus/build.py); the source of each structure is in the draft's notes",
+      "url": null,
+      "license": "GPL-3.0-or-later",
+      "license_file": null,
+      "program": "Thrums"
+    },
+    {
+      "name": "constructed-satin-16-liftplan-sinking",
+      "file": "constructed-satin-16-liftplan-sinking.thrums",
+      "source": "Constructed by Thrums (tests/corpus/build.py); the source of each structure is in the draft's notes",
+      "url": null,
+      "license": "GPL-3.0-or-later",
+      "license_file": null,
+      "program": "Thrums"
+    },
+    {
+      "name": "constructed-point-twill-12-sinking",
+      "file": "constructed-point-twill-12-sinking.thrums",
+      "source": "Constructed by Thrums (tests/corpus/build.py); the source of each structure is in the draft's notes",
+      "url": null,
+      "license": "GPL-3.0-or-later",
+      "license_file": null,
+      "program": "Thrums"
+    },
+    {
+      "name": "constructed-twill-20-liftplan-sinking",
+      "file": "constructed-twill-20-liftplan-sinking.thrums",
+      "source": "Constructed by Thrums (tests/corpus/build.py); the source of each structure is in the draft's notes",
+      "url": null,
+      "license": "GPL-3.0-or-later",
+      "license_file": null,
+      "program": "Thrums"
+    },
+    {
+      "name": "constructed-twill-24-liftplan",
+      "file": "constructed-twill-24-liftplan.thrums",
+      "source": "Constructed by Thrums (tests/corpus/build.py); the source of each structure is in the draft's notes",
+      "url": null,
+      "license": "GPL-3.0-or-later",
+      "license_file": null,
+      "program": "Thrums"
+    },
+    {
+      "name": "constructed-twill-32-liftplan",
+      "file": "constructed-twill-32-liftplan.thrums",
+      "source": "Constructed by Thrums (tests/corpus/build.py); the source of each structure is in the draft's notes",
+      "url": null,
+      "license": "GPL-3.0-or-later",
+      "license_file": null,
+      "program": "Thrums"
+    },
+    {
+      "name": "constructed-twill-yarns",
+      "file": "constructed-twill-yarns.thrums",
+      "source": "Constructed by Thrums (tests/corpus/build.py); the source of each structure is in the draft's notes",
+      "url": null,
+      "license": "GPL-3.0-or-later",
+      "license_file": null,
+      "program": "Thrums"
+    },
+    {
+      "name": "constructed-skeleton-gaps",
+      "file": "constructed-skeleton-gaps.thrums",
+      "source": "Constructed by Thrums (tests/corpus/build.py); the source of each structure is in the draft's notes",
+      "url": null,
+      "license": "GPL-3.0-or-later",
+      "license_file": null,
+      "program": "Thrums"
+    },
+    {
+      "name": "constructed-draw-cloth",
+      "file": "constructed-draw-cloth.thrums",
+      "source": "Constructed by Thrums (tests/corpus/build.py); the source of each structure is in the draft's notes",
+      "url": null,
+      "license": "GPL-3.0-or-later",
+      "license_file": null,
+      "program": "Thrums"
+    }
+  ]
+}

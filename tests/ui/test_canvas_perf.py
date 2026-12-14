@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 
 import pytest
@@ -33,13 +32,16 @@ def test_single_cell_edit_repaints_within_budget(qtbot: QtBot, mode: ControlMode
     canvas.ensure_visible(cell)
     assert canvas.viewport().rect().intersects(canvas.cell_rect(cell).toAlignedRect())
     canvas.viewport().repaint()  # first full paint, caches warm
-    best = float("inf")
-    for i in range(7):
-        shaft = i % 2  # shafts 1 and 2, on screen next to the drawdown
-        start = time.perf_counter()
+    edits = 0
+
+    def edit_and_repaint() -> None:
+        nonlocal edits
+        shaft = edits % 2  # shafts 1 and 2, on screen next to the drawdown
+        edits += 1
         assert doc.execute(SetThreadingShaft(3, shaft)) == []  # edit + incremental drawdown
         canvas.viewport().repaint()  # paint exactly what the edit invalidated
-        best = min(best, time.perf_counter() - start)
+
+    best = budgets.best_time(edit_and_repaint)
     assert best < budgets.CANVAS_REPAINT_SINGLE_CELL, (
         f"edit and repaint took {best * 1000:.1f} ms "
         f"(budget {budgets.CANVAS_REPAINT_SINGLE_CELL * 1000:.0f} ms)"
@@ -51,16 +53,18 @@ def test_single_cell_edit_repaints_within_budget(qtbot: QtBot, mode: ControlMode
 def test_open_to_first_paint_within_budget(qtbot: QtBot, mode: ControlMode, tmp_path: Path) -> None:
     path = tmp_path / "big.thrums"
     save(big_draft(mode), path)
-    best = float("inf")
-    for _ in range(3):
-        start = time.perf_counter()
-        doc = Document(load(path), path)
-        canvas = DraftCanvas(doc)
+
+    def open_and_paint() -> DraftCanvas:
+        canvas = DraftCanvas(Document(load(path), path))
         canvas.resize(1280, 820)
         canvas.viewport().grab()  # first paint
-        best = min(best, time.perf_counter() - start)
+        return canvas
+
+    def close(canvas: DraftCanvas) -> None:
         canvas.detach()
         canvas.deleteLater()
+
+    best = budgets.best_time(open_and_paint, after=close)
     assert best < budgets.OPEN_2000X2000_TO_FIRST_PAINT, (
         f"open to first paint took {best * 1000:.0f} ms "
         f"(budget {budgets.OPEN_2000X2000_TO_FIRST_PAINT * 1000:.0f} ms)"

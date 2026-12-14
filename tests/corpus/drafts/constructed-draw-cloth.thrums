@@ -1,0 +1,110 @@
+{
+  "format": "thrums",
+  "version": 4,
+  "meta": {
+    "title": "Draw cloth: a small diamond drawn directly",
+    "author": "",
+    "notes": "Drawn by hand for Thrums's draw cloth mode (DECISIONS, stage 11); the grids are derived from the drawing.",
+    "created": "",
+    "modified": ""
+  },
+  "loom": {
+    "name": "8-shaft loom",
+    "loom_type": "CUSTOM",
+    "num_shafts": 8,
+    "num_treadles": 8,
+    "control_mode": "TREADLE",
+    "shed_type": "RISING",
+    "max_treadles_per_pick": 1,
+    "max_dobby_bars": null,
+    "weaving_width_cm": null,
+    "heddles_per_shaft": null,
+    "preset_id": null
+  },
+  "num_ends": 9,
+  "num_picks": 9,
+  "threading": [
+    [1],
+    [2],
+    [3],
+    [4],
+    [5],
+    [4],
+    [3],
+    [2],
+    [1]
+  ],
+  "tieup": [
+    [5],
+    [4],
+    [3],
+    [2],
+    [1],
+    [],
+    [],
+    []
+  ],
+  "treadling": [
+    [1],
+    [2],
+    [3],
+    [4],
+    [5],
+    [4],
+    [3],
+    [2],
+    [1]
+  ],
+  "liftplan": null,
+  "palette": [
+    {
+      "color": {
+        "r": 47,
+        "g": 42,
+        "b": 38,
+        "name": null
+      },
+      "yarn_id": null
+    },
+    {
+      "color": {
+        "r": 244,
+        "g": 237,
+        "b": 225,
+        "name": null
+      },
+      "yarn_id": null
+    }
+  ],
+  "warp_colors": [0, 0, 0, 0, 0, 0, 0, 0, 0],
+  "weft_colors": [1, 1, 1, 1, 1, 1, 1, 1, 1],
+  "yarns": {},
+  "cloth": {
+    "sett_epcm": null,
+    "ppcm": null,
+    "structure": null
+  },
+  "drawing": [
+    [5],
+    [4, 6],
+    [3, 7],
+    [2, 8],
+    [1, 9],
+    [2, 8],
+    [3, 7],
+    [4, 6],
+    [5]
+  ],
+  "quantities": {
+    "finished_length_cm": null,
+    "pieces": 1,
+    "extra_per_piece_cm": 0.0,
+    "loom_waste_cm": 68.58,
+    "warp_allowance_pct": 10.0,
+    "weft_takeup_pct": 10.0,
+    "put_ups": {},
+    "measured_on_loom_cm": null,
+    "measured_off_loom_cm": null,
+    "measured_finished_cm": null
+  }
+}

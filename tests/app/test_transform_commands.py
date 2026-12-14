@@ -9,6 +9,7 @@ from thrums.app.commands import (
     Command,
     DeleteThreads,
     FillThreads,
+    FlipShed,
     InsertThreads,
     InvertTieup,
     PointThreads,
@@ -31,6 +32,7 @@ COMMANDS: list[Command] = [
     ReverseThreads(axis=Axis.PICKS, span=Span(0, 4)),
     InvertTieup(),
     TreadleAsDrawnIn(),
+    FlipShed(),
 ]
 
 

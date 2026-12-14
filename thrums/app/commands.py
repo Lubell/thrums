@@ -915,6 +915,16 @@ class InvertTieup(_Transform):
 
 
 @dataclass
+class FlipShed(_Transform):
+    """Rising shed to sinking or back, keeping the tie-up and treadling or liftplan."""
+
+    label: str = "Flip shed"
+
+    def transform(self, draft: Draft) -> Draft:
+        return transforms.flip_shed(draft)
+
+
+@dataclass
 class TreadleAsDrawnIn(_Transform):
     label: str = "Treadle as drawn in"
 

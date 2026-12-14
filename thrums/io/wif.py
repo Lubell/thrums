@@ -365,11 +365,12 @@ def read_wif(text: str) -> tuple[Draft, list[str]]:
     treadles = _int(weaving.get("treadles"), "[WEAVING] Treadles") or 0
     rising = _bool(weaving.get("rising shed"))
     if rising is None:
+        # Most drafting software assumes a rising shed (DECISIONS 2026-12-14).
         r.notes.append(
-            "The file does not say whether the shed rises, which in WIF means a sinking shed "
-            "(the shafts tied to a treadle go down)."
+            "This file doesn't say whether shafts rise or sink. Thrums assumed they rise. "
+            "If the cloth looks inverted, use Draft > Flip Shed."
         )
-    shed = ShedType.RISING if rising else ShedType.SINKING
+    shed = ShedType.SINKING if rising is False else ShedType.RISING
     ends = _threads(r, "warp")
     picks = _threads(r, "weft")
 

@@ -604,6 +604,23 @@ def cmd_blocks(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_flip_shed(args: argparse.Namespace) -> int:
+    from thrums.core.transforms import TransformError, flip_shed
+
+    draft = _load_draft(args.file)
+    _write_output(args.output, args.force)
+    try:
+        flipped = flip_shed(draft)
+    except TransformError as exc:
+        raise CliError(str(exc)) from None
+    try:
+        save(flipped, args.output)
+    except SaveRefusedError as exc:
+        raise CliError(str(exc)) from None
+    print(f"Wrote {args.output} ({describe_loom(flipped)})")
+    return EXIT_OK
+
+
 # ---------------------------------------------------------------- parser
 
 
@@ -724,6 +741,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     blocks.add_argument("--force", action="store_true", help="replace OUT if it exists")
     blocks.set_defaults(func=cmd_blocks)
+
+    flip = sub.add_parser(
+        "flip-shed",
+        help="switch between a rising and a sinking shed, keeping the tie-up "
+        "(the cloth turns over)",
+    )
+    flip.add_argument("file", type=Path, metavar="FILE", help="a .thrums or .wif file")
+    flip.add_argument(
+        "-o", "--output", type=Path, required=True, metavar="OUT", help="a .thrums file"
+    )
+    flip.add_argument("--force", action="store_true", help="replace OUT if it exists")
+    flip.set_defaults(func=cmd_flip_shed)
 
     gui = sub.add_parser("gui", help="open the Thrums window")
     gui.add_argument("files", type=Path, nargs="*", metavar="FILE", help="drafts to open")

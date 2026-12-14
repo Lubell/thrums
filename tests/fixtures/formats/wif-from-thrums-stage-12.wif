@@ -1,0 +1,96 @@
+[WIF]
+Version=1.1
+Date=April 20, 1997
+Developers=wif@mhsoft.com
+Source Program=Thrums
+Source Version=0.0.0
+
+[CONTENTS]
+COLOR PALETTE=true
+TEXT=true
+WEAVING=true
+WARP=true
+WEFT=true
+NOTES=true
+COLOR TABLE=true
+THREADING=true
+WARP COLORS=true
+TIEUP=true
+TREADLING=true
+WEFT COLORS=true
+PRIVATE THRUMS DRAFT=true
+
+[COLOR PALETTE]
+Entries=2
+Range=0,255
+
+[TEXT]
+Title=Format fixture
+Author=Thrums test suite
+
+[WEAVING]
+Shafts=4
+Treadles=4
+Rising Shed=true
+
+[WARP]
+Threads=6
+Color=1
+Units=Centimeters
+Spacing=0.125
+
+[WEFT]
+Threads=4
+Color=2
+Units=Centimeters
+Spacing=0.133333
+
+[NOTES]
+1=Written by an older Thrums to check that newer ones still open it.
+
+[COLOR TABLE]
+1=47,42,38
+2=244,237,225
+
+[THREADING]
+1=1
+2=2
+3=3
+4=4
+5=3
+6=2
+
+[WARP COLORS]
+1=1
+2=1
+3=1
+4=1
+5=1
+6=1
+
+[TIEUP]
+1=1,2
+2=2,3
+3=3,4
+4=1,4
+
+[TREADLING]
+1=1
+2=2
+3=3
+4=4
+
+[WEFT COLORS]
+1=2
+2=2
+3=2
+4=2
+
+[PRIVATE THRUMS DRAFT]
+1={"format":"thrums","version":3,"meta":{"title":"Format fixture","author":"Thrums test suite","notes":"Written by an older Thrums to check that newer ones still open it.","created":"","modified":""},"l
+2=oom":{"name":"Generic 4-shaft jack","loom_type":"FLOOR_JACK","num_shafts":4,"num_treadles":4,"control_mode":"TREADLE","shed_type":"RISING","max_treadles_per_pick":1,"max_dobby_bars":null,"weaving_widt
+3=h_cm":null,"heddles_per_shaft":null,"preset_id":null},"num_ends":6,"num_picks":4,"threading":[[1],[2],[3],[4],[3],[2]],"tieup":[[1,2],[2,3],[3,4],[1,4]],"treadling":[[1],[2],[3],[4]],"liftplan":null,"
+4=palette":[{"color":{"r":47,"g":42,"b":38,"name":"Dark"},"yarn_id":"generic/cotton-8-2-unmercerized"},{"color":{"r":244,"g":237,"b":225,"name":"Light"},"yarn_id":null}],"warp_colors":[0,0,0,0,0,0],"wef
+5=t_colors":[1,1,1,1],"yarns":{"generic/cotton-8-2-unmercerized":{"id":"generic/cotton-8-2-unmercerized","name":"8/2 unmercerized cotton","brand":null,"fiber":"COTTON","fiber_detail":null,"count":{"syst
+6=em":"COTTON","singles":8.0,"ply":2},"wpi":null,"colors":[],"suggested_sett_epcm":null,"mercerized":false,"notes":"","source":"Grist computed from the count system's definition; no WPI or setts given (
+7=measure WPI yourself).","contributed_by":null}},"cloth":{"sett_epcm":8.0,"ppcm":7.5,"structure":"TWILL"},"drawing":[[1,2,6],[2,3,5,6],[3,4,5],[1,4]]}

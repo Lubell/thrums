@@ -49,3 +49,18 @@ def test_a_broken_wif_is_a_clear_error(tmp_path: Path, capsys: pytest.CaptureFix
         f"thrums: {bad} could not be read as a WIF file: it is not a WIF file "
         "(it has no [WIF] section)\n"
     )
+
+
+def test_flip_shed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from thrums.core.model import ShedType
+    from thrums.io.native import load
+
+    out = tmp_path / "flipped.thrums"
+    source = FIXTURES_DIR / "wif" / "handwritten_no_shed.wif"
+    code, stdout, err = _run(capsys, "flip-shed", str(source), "-o", str(out))
+    assert code == EXIT_OK
+    assert "Thrums assumed they rise" in err  # the note says why you might want this
+    assert stdout.startswith(f"Wrote {out}")
+    assert load(out).loom.shed_type is ShedType.SINKING
+    code, _, err = _run(capsys, "flip-shed", str(source), "-o", str(out))
+    assert code != EXIT_OK  # never replaces a file without --force

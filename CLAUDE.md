@@ -15,7 +15,7 @@ Current stage: **18** (update this line when a stage is approved and the next on
 ## Workflow
 
 - Work on one stage at a time, on its own branch (`stage-N-short-name`). Never start the next stage without explicit approval.
-- Before declaring any task or stage done, run `scripts/check.sh` from a clean state and confirm it passes. Report the result.
+- Before declaring any task or stage done, run `scripts/check.sh` from a clean state and confirm it passes. Report the result. `scripts/check.sh --quick` is for iterating only; it never counts as done.
 - Commit at each green checkpoint with a descriptive message. Do not rewrite history on `main`.
 - At the end of a stage: update `CHANGELOG.md`, summarize what was built, list any changed snapshots and any deviations from the spec, then stop and wait.
 - Stages 5, 6, and 9 are human review checkpoints. Stop and wait for approval even if everything passes.
@@ -34,7 +34,8 @@ Current stage: **18** (update this line when a stage is approved and the next on
 
 ```
 uv sync                       # install environment
-scripts/check.sh              # ruff + mypy + pytest (headless); the gate for "done"
+scripts/check.sh              # ruff + mypy + pytest (headless) + coverage report + perf; the gate for "done"
+scripts/check.sh --quick      # ruff + mypy + pytest without coverage or perf; for iterating, not the gate
 uv run pytest -m "not perf"   # quick test run without performance budgets
 uv run thrums --help          # CLI
 ```
