@@ -2,6 +2,22 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## After stage 18: persona fixes
+
+- File > Print Loom Cards (Ctrl+P), with the system print dialog (DECISIONS 2026-12-14, persona fixes).
+- Every export ends with a note naming the file, with Open, Show in Folder and Close. The sidebar's Draft section shows whether the draft is saved. Refused menu commands explain themselves in a dialog.
+- Resize Draft asks whether new ends and picks continue the pattern (the default) or stay empty; one undo step either way.
+- Fill to Edge opens with the repeat it finds, in plain words ("First end", "Repeats ends 1 to 4 across the rest of the draft"), and says why when there is nothing to fill.
+- View > Text Size: Normal, Large, Larger, remembered between sessions. The shortcuts sheet scrolls when it doesn't fit.
+- Interface checks added: results are never only in the status bar; text contrast at least 4.5:1 in both themes, by color and as drawn; sidebar headings at 1100 x 760 and 1024 x 700 at every text size; at least 16 px between dialog buttons; the shortcuts sheet fits or scrolls.
+- Fixes found by the checks: the Evening error color (#E07B69), the sidebar spacing, the dialog button spacing, and the keyboard focus after a file chooser closes (Ctrl+S straight after Save As did nothing).
+- mypy now checks `scripts/`; `make_paper_texture.py` passes.
+- Tests:
+  - New: `tests/ui/test_persona_fixes.py` (13 tests), 10 new interface rule tests in `tests/ui/test_interface_rules.py` (26 more test cases with their parameters; the dialog checks also cover 2 more dialogs), and new tests for continuing the pattern and the Fill to Edge suggestion in `core/test_transforms.py`, `app/test_transform_commands.py` and `app/test_settings.py`. `app/test_commands.py` gained a "grow, continuing the pattern" case.
+  - Changed helpers: `tests/ui/novice.py` answers the new print dialog and records files the weaver asks to open.
+  - The theme contrast table now holds the error color to 4.5:1 instead of 3:1, which is stricter.
+  - No existing test was weakened, and no snapshot images changed.
+
 ## After stage 18: usability safeguards
 
 - Novice-behavior scenario tests for the core tasks (open, edit the threading, change a color, save, make a loom card). They cover double-clicks, near misses, repeated clicks, Cancel at every question, undo and redo past the ends, unsaved work, quitting and crashing mid-task, unexpected order, the keyboard alone, and 200% scale (DECISIONS 2026-12-14).
