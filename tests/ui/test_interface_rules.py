@@ -440,3 +440,173 @@ def test_the_status_bar_rule_finds_what_it_should() -> None:
         "def k(self):\n    self.statusBar().showMessage('Painting with red')\n"
     )
     assert [line.split(":")[0] for line in _status_only_results(bad)] == ["f", "g"]
+
+
+# ---------------------------------------------------------------- contrast
+
+
+MIN_CONTRAST = 4.5  # WCAG 2.2 AA for text, 1.4.3
+
+
+def test_text_colors_meet_aa_in_both_themes() -> None:
+    """Every text color on every background it is drawn on, including grey secondary
+    text and the tints behind a hovered or selected item."""
+    from thrums.ui.style import surfaces
+    from thrums.ui.theme import THEMES, contrast_ratio
+
+    low = []
+    for t in THEMES.values():
+        c = t.colors
+        backgrounds = {"paper": c.paper, "paper_shade": c.paper_shade}
+        pairs = [
+            (fg, bg_name, bg)
+            for fg in ("ink", "ink_soft", "error", "accent")
+            for bg_name, bg in backgrounds.items()
+        ]
+        pairs += [("ink", name, value) for name, value in surfaces(t).items()]
+        for fg, bg_name, bg in pairs:
+            ratio = contrast_ratio(getattr(c, fg), bg)
+            if ratio < MIN_CONTRAST:
+                low.append(f"{t.name}: {fg} on {bg_name} is {ratio:.2f}:1")
+    assert low == []
+
+
+def _low_contrast(root: QWidget) -> list[str]:
+    """Text widgets whose color, against the background actually painted behind them,
+    is below AA. Disabled controls are exempt (WCAG 1.4.3)."""
+    from collections import Counter
+
+    from thrums.ui.theme import contrast_ratio
+
+    image = root.grab().toImage()
+    out = []
+    for x in _text_widgets(root):
+        if not x.isEnabled():
+            continue
+        text = x.currentText() if isinstance(x, QComboBox) else getattr(x, "text", str)()
+        if not isinstance(text, str) or not text.strip():
+            continue
+        fg = x.palette().color(x.foregroundRole()).name().upper()
+        top_left = x.mapTo(root, x.rect().topLeft())
+        seen: Counter[str] = Counter()
+        dpr = image.devicePixelRatio()  # the grab is in device pixels (200% scale)
+        for yy in range(top_left.y(), top_left.y() + x.height(), 2):
+            for xx in range(top_left.x(), top_left.x() + x.width(), 2):
+                px, py = round(xx * dpr), round(yy * dpr)
+                if 0 <= px < image.width() and 0 <= py < image.height():
+                    seen[image.pixelColor(px, py).name().upper()] += 1
+        if not seen:
+            continue
+        bg = seen.most_common(1)[0][0]
+        ratio = contrast_ratio(fg, bg)
+        if ratio < MIN_CONTRAST:
+            out.append(f"{type(x).__name__} {text[:30]!r}: {fg} on {bg}, {ratio:.2f}:1")
+    return out
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_window_text_contrast_as_drawn(theme: str, thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    thrums_app.set_theme(theme)
+    w = _open_everything(thrums_app, qtbot)
+    w.statusBar().showMessage("Painting with Red (color 2 of 3)")
+    assert len(list(_text_widgets(w))) > 20  # the check sees the window
+    assert _low_contrast(w) == []
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_dialog_text_contrast_as_drawn(theme: str, thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    thrums_app.set_theme(theme)
+    w = open_window(thrums_app, qtbot)
+    low = []
+    for name, make in _dialogs(w):
+        dialog = make()
+        if isinstance(dialog, SavedDialog):  # with its error line showing
+            dialog.open_file()
+        dialog.show()
+        qtbot.waitExposed(dialog)
+        low += [f"{name}: {line}" for line in _low_contrast(dialog)]
+        dialog.reject()
+    assert low == []
+
+
+def test_the_contrast_check_finds_what_it_should(qtbot: QtBot) -> None:
+    holder = QWidget()
+    holder.setStyleSheet("background: #FFFFFF;")
+    faint = QLabel("Faint words", holder)
+    faint.setStyleSheet("color: #BBBBBB; background: #FFFFFF;")
+    clear = QLabel("Clear words", holder)
+    clear.setStyleSheet("color: #222222; background: #FFFFFF;")
+    clear.move(0, 40)
+    qtbot.addWidget(holder)
+    holder.show()
+    qtbot.waitExposed(holder)
+    assert [line.split(":")[0] for line in _low_contrast(holder)] == ["QLabel 'Faint words'"]
+
+
+# ---------------------------------------------------------------- text size and small windows
+
+SMALL_WINDOWS = [(1100, 760), (1024, 700)]
+
+
+@pytest.mark.parametrize("size", ["normal", "large", "larger"])
+def test_text_size_scales_the_interface_text(
+    size: str, thrums_app: ThrumsApp, qtbot: QtBot
+) -> None:
+    from thrums.app.settings import TEXT_SIZES
+
+    w = open_window(thrums_app, qtbot)
+    w.actions_by_name[f"text_{size}"].trigger()
+    scale = TEXT_SIZES[size]
+    assert thrums_app.settings.text_size == size
+    assert w.actions_by_name[f"text_{size}"].isChecked()
+    expected = round(MIN_TEXT_PX * scale)
+    for widget in (
+        w.menuBar(),
+        w.sidebar.size_value,
+        w.zoom_label,
+        w.sidebar.change_loom_button,
+    ):
+        assert QFontInfo(widget.font()).pixelSize() == expected, widget
+    dialog = ResizeDialog(w.document.draft, w)
+    qtbot.addWidget(dialog)
+    assert QFontInfo(dialog.continue_button.font()).pixelSize() == expected
+    assert w.overlay.scale == scale
+    w.actions_by_name["text_normal"].trigger()
+
+
+@pytest.mark.parametrize("size", ["normal", "large", "larger"])
+@pytest.mark.parametrize("window", SMALL_WINDOWS, ids=lambda s: f"{s[0]}x{s[1]}")
+def test_no_sidebar_heading_is_cut_off(
+    window: tuple[int, int], size: str, thrums_app: ThrumsApp, qtbot: QtBot
+) -> None:
+    """Each section heading can be seen whole, scrolling the sidebar if needed, and is
+    never squeezed or shortened. At Normal size in the smaller window, every heading
+    shows without scrolling."""
+    thrums_app.set_text_size(size)
+    w = open_window(thrums_app, qtbot)
+    w.resize(*window)
+    thrums_app.qapp.processEvents()
+    sidebar = w.sidebar
+    viewport = sidebar.viewport()
+    sections = [s for n in dir(sidebar) if n.endswith("_section") for s in [getattr(sidebar, n)]]
+    assert len(sections) == 8
+    problems = []
+    for section in sections:
+        header = section.header
+        if header.height() < header.sizeHint().height():
+            problems.append(f"{section.title}: squeezed")
+        if not header.text().startswith(section.title):
+            problems.append(f"{section.title}: shown as {header.text()!r}")
+    if size == "normal":
+        for section in sections:
+            top = section.header.mapTo(viewport, section.header.rect().topLeft()).y()
+            if top < 0 or top + section.header.height() > viewport.height():
+                problems.append(f"{section.title}: off the bottom without scrolling")
+    for section in sections:
+        sidebar.ensureWidgetVisible(section.header, 0, 0)
+        thrums_app.qapp.processEvents()
+        top = section.header.mapTo(viewport, section.header.rect().topLeft()).y()
+        if top < 0 or top + section.header.height() > viewport.height():
+            problems.append(f"{section.title}: cannot be scrolled into view")
+    thrums_app.set_text_size("normal")
+    assert problems == []

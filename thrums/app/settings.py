@@ -31,6 +31,9 @@ MIN_CELL, MAX_CELL, DEFAULT_CELL = 4, 64, 24
 MAX_RECENT = 10
 UNITS = ("metric", "imperial")
 DEFAULT_SETT_MARGIN = 0.20  # sett_far_from_estimate (DECISIONS 2026-12-09)
+# View > Text Size: how much larger all interface text is than normal (DECISIONS
+# 2026-12-14, persona fixes). The draft's own zoom is separate.
+TEXT_SIZES = {"normal": 1.0, "large": 1.25, "larger": 1.5}
 MAX_FLOAT_LIMIT = 999  # long_float: no default limit (DECISIONS 2026-12-10)
 
 
@@ -52,6 +55,11 @@ class Settings:
     )
     float_limit: int | None = None  # longest float allowed, in threads; None: no check
     float_wrap: bool = False  # floats continue across the edges (the draft is one repeat)
+    text_size: str = "normal"  # a key of TEXT_SIZES
+
+    @property
+    def text_scale(self) -> float:
+        return TEXT_SIZES.get(self.text_size, 1.0)
 
     def add_recent(self, path: Path) -> None:
         text = str(path)
@@ -85,6 +93,7 @@ def to_dict(s: Settings) -> dict[str, Any]:
         "sett_margin": s.sett_margin,
         "float_limit": s.float_limit,
         "float_wrap": s.float_wrap,
+        "text_size": s.text_size,
     }
 
 
@@ -132,6 +141,7 @@ def from_dict(data: object) -> tuple[Settings, list[str]]:
         "float_limit", lambda v: v is None or int_in(1, MAX_FLOAT_LIMIT)(v), s.float_limit
     )
     s.float_wrap = take("float_wrap", is_bool, s.float_wrap)
+    s.text_size = take("text_size", lambda v: v in TEXT_SIZES, s.text_size)
     s.convention = _convention(data.get("convention"), warnings)
     return s, warnings
 

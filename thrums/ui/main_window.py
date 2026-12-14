@@ -148,6 +148,7 @@ log = logging.getLogger(__name__)
 
 
 WARNINGS_DELAY_MS = 150
+SIDEBAR_WIDTH = 290  # at Normal text size; it grows with View > Text Size
 
 
 def command_label(label: str) -> str:
@@ -485,6 +486,18 @@ class MainWindow(QMainWindow):
             )
             units.addAction(action)
 
+        text_menu = view.addMenu(self.tr("Te&xt Size"))
+        sizes = QActionGroup(self)
+        for name, text, key in (
+            ("text_normal", self.tr("&Normal"), "normal"),
+            ("text_large", self.tr("&Large"), "large"),
+            ("text_larger", self.tr("La&rger"), "larger"),
+        ):
+            action = self._action(
+                name, text, partial(self.app.set_text_size, key), menu=text_menu, checkable=True
+            )
+            sizes.addAction(action)
+
         theme_menu = view.addMenu(self.tr("&Theme"))
         themes = QActionGroup(self)
         for name, text, key in (
@@ -575,6 +588,8 @@ class MainWindow(QMainWindow):
     def apply_theme(self, theme: Theme) -> None:
         self.canvas.set_theme(theme)
         self.overlay.theme = theme
+        self.overlay.scale = self.app.settings.text_scale
+        self.sidebar.setFixedWidth(round(SIDEBAR_WIDTH * self.app.settings.text_scale))
         dpr = self.devicePixelRatioF()
         for button in self.rail.findChildren(QToolButton):
             name = button.property("icon_name")
@@ -621,6 +636,9 @@ class MainWindow(QMainWindow):
         a["units_imperial"].setChecked(s.units == "imperial")
         a["theme_light"].setChecked(s.theme == "light")
         a["theme_dark"].setChecked(s.theme == "dark")
+        a["text_normal"].setChecked(s.text_size == "normal")
+        a["text_large"].setChecked(s.text_size == "large")
+        a["text_larger"].setChecked(s.text_size == "larger")
         a["grain"].setChecked(s.grain)
         a["show_warnings"].setChecked(s.show_warnings)
         a["sidebar"].setChecked(s.sidebar)
@@ -1649,6 +1667,7 @@ class Section(QFrame):
         self.form.setVerticalSpacing(8)
         col.addWidget(self.header)
         col.addWidget(self.body)
+        self._layout = col
         self.title = title
         self.summary = ""
         self.header.toggled.connect(self.body.setVisible)
@@ -1667,6 +1686,9 @@ class Section(QFrame):
 
     def _show_title(self) -> None:
         collapsed = not self.header.isChecked()
+        # A closed section keeps no room below its heading, so every heading fits in a
+        # 1024 x 700 window (DECISIONS 2026-12-14, persona fixes).
+        self._layout.setContentsMargins(0, 0, 0, 0 if collapsed else 10)
         text = f"{self.title} - {self.summary}" if collapsed and self.summary else self.title
         room = max(self.header.width() - 24, 120)
         shown = self.header.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, room)
@@ -1687,12 +1709,12 @@ class Sidebar(QScrollArea):
         self.window_ = window
         self.setObjectName("Sidebar")
         self.setWidgetResizable(True)
-        self.setFixedWidth(290)
+        self.setFixedWidth(SIDEBAR_WIDTH)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         inner = QWidget()
         col = QVBoxLayout(inner)
-        col.setContentsMargins(10, 12, 14, 12)
-        col.setSpacing(12)
+        col.setContentsMargins(10, 10, 14, 10)
+        col.setSpacing(6)
 
         self.draft_section = Section(self.tr("Draft"), inner)
         self.title_edit = QLineEdit()

@@ -44,6 +44,7 @@ class ShortcutsOverlay(QWidget):
     def __init__(self, parent: QWidget, theme: Theme) -> None:
         super().__init__(parent)
         self.theme = theme
+        self.scale = 1.0  # View > Text Size
         self.entries: list[tuple[str, list[tuple[str, str]]]] = []
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.hide()
@@ -71,13 +72,14 @@ class ShortcutsOverlay(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.fillRect(self.rect(), qcolor(c.paper_shade, 0.82))
-        px = OVERLAY_FONT_PX
+        k = self.scale
+        px = {name: size * k for name, size in OVERLAY_FONT_PX.items()}
         title_font = font(self.theme.fonts.heading, px["title"], QFont.Weight.DemiBold)
         head_font = font(self.theme.fonts.ui, px["heading"], QFont.Weight.DemiBold)
         key_font = font(self.theme.fonts.numerals, px["key"], QFont.Weight.Medium)
         text_font = font(self.theme.fonts.ui, px["text"])
-        line = 24.0
-        col_w = 400.0
+        line = 24.0 * k
+        col_w = 400.0 * k
         columns = 2 if self.width() > 2 * col_w + 120 else 1
         sections = self.entries
         # Split sections over the columns, keeping sections whole.
@@ -92,7 +94,7 @@ class ShortcutsOverlay(QWidget):
             acc += h
         col_heights = [sum(heights[i] for i in col) for col in cols]
         card_w = columns * col_w + 72
-        card_h = max(col_heights or [0]) + 110
+        card_h = max(col_heights or [0]) + 110 * k
         card = QRectF(
             (self.width() - card_w) / 2, max(20.0, (self.height() - card_h) / 2), card_w, card_h
         )
@@ -102,19 +104,19 @@ class ShortcutsOverlay(QWidget):
         p.setPen(qcolor(c.ink))
         p.setFont(title_font)
         p.drawText(
-            QRectF(card.left() + 36, card.top() + 24, card_w - 72, 34),
+            QRectF(card.left() + 36, card.top() + 24 * k, card_w - 72, 34 * k),
             self.tr("Keyboard shortcuts"),
         )
         p.setFont(text_font)
         p.setPen(qcolor(c.ink_soft))
         p.drawText(
-            QRectF(card.left() + 36, card.bottom() - 34, card_w - 72, 20),
+            QRectF(card.left() + 36, card.bottom() - 34 * k, card_w - 72, 20 * k),
             self.tr("Press any key to close"),
         )
-        key_w = 200.0
+        key_w = 200.0 * k
         for ci, col in enumerate(cols):
             x = card.left() + 36 + ci * col_w
-            y = card.top() + 74
+            y = card.top() + 74 * k
             for i in col:
                 name, rows = sections[i]
                 p.setFont(head_font)
