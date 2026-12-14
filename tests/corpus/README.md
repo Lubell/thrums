@@ -61,9 +61,9 @@ file's source, the exact commit it was taken from, and its license; the license 
 - No drafts from handweaving.net, books or magazines: their terms do not allow
   redistribution.
 
-## Known disagreement
+## Missing Rising Shed
 
-`weavedreamer-dummy.wif` has no Rising Shed line. WIF 1.1 makes the line optional and
-false by default, so Thrums reads a sinking shed (DECISIONS, stage 12 WIF entry); the
-WIFStandard guide says most programs assume a rising shed, and WeaveDreamer probably meant
-one. The expected drawdown follows Thrums's decision.
+`weavedreamer-dummy.wif` has no Rising Shed line. WIF 1.1 makes the line optional, and
+until 2026-12-14 Thrums read a missing line as a sinking shed, which turned this file's
+whole drawdown inside out. Most drafting software assumes a rising shed, so Thrums now
+does too, and says so when the file opens (DECISIONS 2026-12-14).

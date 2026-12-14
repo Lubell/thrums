@@ -104,7 +104,9 @@ def pending(folder: Path | None = None, *, include_running: bool = False) -> lis
     """Recovery copies left by sessions that are no longer running, newest first.
 
     Copies belonging to a running Thrums (this one or another) are skipped
-    unless ``include_running`` is set. Damaged metadata is skipped with a warning.
+    unless ``include_running`` is set. A copy whose metadata is missing or damaged is
+    still offered, as an untitled draft from an unknown file, so the work is never
+    hidden (DECISIONS 2026-12-14); damaged metadata is logged.
     """
     folder = folder or recovery_dir()
     if not folder.is_dir():
@@ -113,6 +115,7 @@ def pending(folder: Path | None = None, *, include_running: bool = False) -> lis
     for draft_path in sorted(folder.glob(f"*{native.EXTENSION}")):
         entry_id = draft_path.stem
         meta_path = _meta_path(folder, entry_id)
+        entry: RecoveryEntry | None
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
             original = meta.get("original")
@@ -125,15 +128,26 @@ def pending(folder: Path | None = None, *, include_running: bool = False) -> lis
                 pid=int(meta.get("pid") or 0),
             )
         except FileNotFoundError:
-            entry = RecoveryEntry(entry_id, draft_path, None, "", draft_path.stat().st_mtime, pid=0)
+            entry = _without_meta(entry_id, draft_path)
         except (OSError, ValueError, TypeError, AttributeError) as exc:
-            log.warning("skipping recovery file %s: %s", meta_path, exc)
-            continue
+            log.warning("damaged recovery file %s, offering its draft anyway: %s", meta_path, exc)
+            entry = _without_meta(entry_id, draft_path)
+        if entry is None:
+            continue  # the copy itself vanished meanwhile
         if not include_running and _alive(entry.pid):
             continue
         entries.append(entry)
     entries.sort(key=lambda e: e.saved_at, reverse=True)
     return entries
+
+
+def _without_meta(entry_id: str, draft_path: Path) -> RecoveryEntry | None:
+    """An entry for a copy whose metadata cannot be used; None if the copy is gone."""
+    try:
+        saved_at = draft_path.stat().st_mtime
+    except OSError:
+        return None
+    return RecoveryEntry(entry_id, draft_path, None, "", saved_at, pid=0)
 
 
 def load(entry: RecoveryEntry) -> Draft:

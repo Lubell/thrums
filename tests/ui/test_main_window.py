@@ -511,3 +511,25 @@ def test_only_draft_and_loom_start_expanded(thrums_app: ThrumsApp, qtbot: QtBot)
     assert not s.cloth_section.body.isVisible()
     s.cloth_section.header.click()
     assert s.cloth_section.body.isVisible()
+
+
+def test_a_damaged_copy_is_kept_and_the_rest_restored(
+    thrums_app: ThrumsApp, qtbot: QtBot, tmp_path: Path
+) -> None:
+    good = _leftover(tmp_path)
+    recovery.write("broken", load_fixture("twill_2_2").draft, tmp_path / "twill.thrums")
+    broken = recovery.recovery_dir() / "broken.thrums"
+    broken.write_text('{"format": "thrums", "version": 4, "meta"', encoding="utf-8")  # cut off
+    meta = recovery.recovery_dir() / "broken.json"
+    meta.write_text(meta.read_text().replace(f'"pid": {_pid()}', '"pid": 0'), encoding="utf-8")
+    warnings: list[tuple[str, str]] = []
+    thrums_app.show_warning = lambda title, text: warnings.append((title, text))  # type: ignore[method-assign]
+    thrums_app.ask_recovery = lambda entries: "restore"  # type: ignore[method-assign]
+    (w,) = thrums_app.offer_recovery()
+    assert w.recovery_id == good.id
+    ((title, text),) = warnings
+    assert title == "Could Not Restore"
+    assert text.startswith("The saved copy of twill.thrums is damaged and could not be opened.")
+    assert str(broken) in text
+    assert broken.exists()  # kept, never deleted
+    assert [e.id for e in recovery.pending()] == ["broken"]  # offered again next time

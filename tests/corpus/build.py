@@ -11,8 +11,9 @@ check Thrums against an independent answer rather than against itself:
 - the raised shafts are the selected ones (tie-up of the pick's treadles, or the
   liftplan) on a rising shed, and all the others on a sinking shed (WIF 1.1, [WEAVING]
   Rising Shed);
-- in WIF, a missing Rising Shed means a sinking shed, as Thrums decided (DECISIONS,
-  stage 12 WIF entry); only sections that [CONTENTS] lists as true count;
+- in WIF, a missing Rising Shed means a rising shed, as Thrums decided (DECISIONS
+  2026-12-14, replacing the stage 12 default); only sections that [CONTENTS] lists as
+  true count;
 - a draw cloth draft's drawdown is its drawing.
 
 Constructed drafts are written with Thrums (they are inputs) from the same 1-based lists
@@ -141,7 +142,7 @@ def weave_from_wif(text: str) -> Weave:
     weaving = s["weaving"]
     shafts = int(weaving["shafts"])
     treadles = int(weaving.get("treadles", "0") or 0)
-    rising = weaving.get("rising shed", "").lower() in TRUE
+    rising = weaving.get("rising shed", "true").lower() in TRUE
     ends = int(s["warp"]["threads"])
     picks = int(s["weft"]["threads"])
     threading = _lines(s.get("threading", {}), ends)

@@ -22,7 +22,7 @@ import numpy as np
 from thrums.core.convert import ChangePlan
 from thrums.core.drawcloth import misfit, rederive, stop_drawing
 from thrums.core.drawdown import woven_drawdown
-from thrums.core.model import ControlMode, Draft, IndexArray, resize
+from thrums.core.model import ControlMode, Draft, IndexArray, ShedType, resize
 from thrums.core.validate import _cap, _phrase
 
 
@@ -253,6 +253,20 @@ def _invert_tieup(draft: Draft) -> Draft:
         lift = draft.liftplan.copy()
         lift[drafted] = ~lift[drafted]
         new.liftplan = lift
+    return new
+
+
+def flip_shed(draft: Draft) -> Draft:
+    return _on_the_grids(draft, _flip_shed)
+
+
+def _flip_shed(draft: Draft) -> Draft:
+    """Switch the loom between a rising and a sinking shed, keeping the tie-up and
+    treadling (or liftplan) as they are, so the cloth's face and back trade places.
+    For a draft read with the wrong shed (a WIF file that doesn't say)."""
+    new = draft.copy()
+    other = ShedType.SINKING if draft.loom.shed_type is ShedType.RISING else ShedType.RISING
+    new.loom = dataclasses.replace(draft.loom, shed_type=other)
     return new
 
 

@@ -2,6 +2,17 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## After stage 18: WIF shed default, Flip Shed, recovery safeguards
+
+- A WIF file with no Rising Shed line now opens as a rising shed, with a plain note pointing to Draft > Flip Shed (DECISIONS 2026-12-14). The corpus expectation for `weavedreamer-dummy.wif` changed accordingly.
+- Draft > Flip Shed and `thrums flip-shed`: switch between a rising and a sinking shed, keeping the tie-up and treadling, as one undoable step.
+- Crash recovery offers a recovery copy even when its metadata file is damaged, and the message for a damaged copy says where it was kept.
+- `scripts/check.sh --quick` for day-to-day work; `scripts/render_corpus_compare.py` for comparing renders by eye.
+- Tests:
+  - New: Flip Shed in core, as a command, from the menu and from the CLI, and in the random command sequences. Rising Shed values and the missing line. Export always writes Rising Shed. 34 WIF quirk tests: stray and repeated sections, Windows text, byte order marks, bad numbers and colors, damaged or edited private sections, and long notes. Recovery with damaged metadata, a copy that vanishes, files that can't be deleted or written, and live, gone or foreign sessions. Restoring with one damaged copy.
+  - Coverage: `app/recovery.py` 100%, `io/wif.py` 99.1%.
+  - Changed existing tests: `test_a_hand_written_file_follows_the_spec` now expects a rising shed and the new note, and its fixture was renamed from `handwritten_sinking.wif` to `handwritten_no_shed.wif`. `test_damaged_metadata_is_skipped` became `test_damaged_metadata_still_offers_the_draft`, which checks the opposite, by decision. No snapshot images changed.
+
 ## After stage 18: test infrastructure
 
 - Reference corpus (`tests/corpus/`): 24 drafts with expected drawdowns and thread colors worked out independently of Thrums. 13 are real WIF files from WIFViewer, WeaveDreamer and the WIFStandard example; 11 are constructed (2 to 32 shafts, treadles and liftplans, rising and sinking sheds, colors, yarns, draw cloth, skeleton tie-ups, unthreaded and doubled ends). Each draft is also checked as rendered in the American and European conventions. Sources and licenses are in `corpus.json` and `licenses/` (DECISIONS 2026-12-14).

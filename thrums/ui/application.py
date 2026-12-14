@@ -352,12 +352,12 @@ class ThrumsApp(QObject):
                 draft = recovery.load(e)
             except (DraftFormatError, OSError) as exc:
                 log.warning("could not restore %s: %s", e.draft_path, exc)
-                QMessageBox.warning(
-                    None,
+                self.show_warning(
                     self.tr("Could Not Restore"),
-                    self.tr("The recovered copy of {0} could not be read: {1}").format(
-                        e.display_name, exc
-                    ),
+                    self.tr(
+                        "The saved copy of {0} is damaged and could not be opened. It has "
+                        "been kept, in case it can be rescued, at:\n{1}"
+                    ).format(e.display_name, e.draft_path),
                 )
                 continue
             recovery.claim(e)
@@ -365,6 +365,10 @@ class ThrumsApp(QObject):
             document.mark_unsaved()
             opened.append(self.new_window(document, recovery_id=e.id))
         return opened
+
+    def show_warning(self, title: str, text: str) -> None:
+        """A warning with no window to belong to. Replaced in tests."""
+        QMessageBox.warning(None, title, text)
 
     def ask_recovery(self, entries: list[recovery.RecoveryEntry]) -> str:
         """'restore', 'discard', or 'keep'. Replaced in tests."""

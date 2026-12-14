@@ -319,7 +319,7 @@ def _transform_for(draft: Draft, draw: Callable[..., Any]) -> Command:
     n = draft.num_ends if axis is Axis.ENDS else draft.num_picks
     which = draw(
         st.sampled_from(
-            ["insert", "delete", "repeat", "fill", "point", "reverse", "invert", "tromp"]
+            ["insert", "delete", "repeat", "fill", "point", "reverse", "invert", "tromp", "flip"]
         )
     )
     start = draw(st.integers(0, max(n - 1, 0)))
@@ -340,4 +340,6 @@ def _transform_for(draft: Draft, draw: Callable[..., Any]) -> Command:
         return c.ReverseThreads(axis=axis, span=span)
     if which == "invert":
         return c.InvertTieup()
+    if which == "flip":
+        return c.FlipShed()
     return c.TreadleAsDrawnIn()

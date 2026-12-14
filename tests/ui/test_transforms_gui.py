@@ -8,14 +8,14 @@ from typing import Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog
+from PySide6.QtWidgets import QDialog, QMenu
 from pytestqt.qtbot import QtBot
 
 from tests.helpers import load_fixture, make_draft
 from tests.ui.gui import click, drag, open_window
 from thrums.app.settings import settings_path
 from thrums.core.loom import LoomProfile, LoomType
-from thrums.core.model import Draft
+from thrums.core.model import Draft, ShedType
 from thrums.core.transforms import Axis, Span
 from thrums.ui.application import ThrumsApp
 from thrums.ui.canvas import Tool
@@ -272,3 +272,19 @@ def test_substitute_blocks_needs_a_threaded_profile(thrums_app: ThrumsApp, qtbot
     w.show_error = lambda title, text: errors.append(text)  # type: ignore[method-assign]
     assert w.substitute_blocks(BlockStructure.SUMMER_AND_WINTER) is None
     assert "Thread the profile first" in errors[0]
+
+
+def test_flip_shed_from_the_draft_menu(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    w = open_window(thrums_app, qtbot, load_fixture("point_twill").draft)
+    before = w.document.draft.copy()
+    action = w.actions_by_name["flip_shed"]
+    draft_menu = next(m for m in w.menuBar().findChildren(QMenu) if m.title() == "&Draft")
+    assert action in draft_menu.actions()
+    action.trigger()
+    assert w.document.draft.loom.shed_type is ShedType.SINKING
+    assert w.statusBar().currentMessage() == "Shafts now sink. Undo to go back."
+    assert (w.document.draft.tieup == before.tieup).all()
+    w.actions_by_name["undo"].trigger()
+    assert w.document.draft == before
+    w.actions_by_name["redo"].trigger()
+    assert w.document.draft.loom.shed_type is ShedType.SINKING

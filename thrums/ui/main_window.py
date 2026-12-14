@@ -55,6 +55,7 @@ from thrums.app.commands import (
     EditMeta,
     EditPalette,
     FillThreads,
+    FlipShed,
     InsertThreads,
     InvertTieup,
     LinkPaletteYarn,
@@ -293,6 +294,7 @@ class MainWindow(QMainWindow):
             "Ctrl+Shift+L",
             menu=draft_menu,
         )
+        self._action("flip_shed", self.tr("&Flip Shed"), self.flip_shed, None, menu=draft_menu)
         self._action(
             "resize", self.tr("&Resize Draft..."), self.ask_resize, "Ctrl+R", menu=draft_menu
         )
@@ -815,6 +817,20 @@ class MainWindow(QMainWindow):
             else "Invert liftplan"
         )
         return self._execute_or_report(InvertTieup(label=label))
+
+    def flip_shed(self) -> bool:
+        """Draft > Flip Shed: rising to sinking or back, keeping the tie-up and treadling,
+        so the cloth turns over. For drafts read with the wrong shed."""
+        if not self._execute_or_report(FlipShed()):
+            return False
+        rising = self.document.draft.loom.shed_type is ShedType.RISING
+        self.statusBar().showMessage(
+            self.tr("Shafts now rise. Undo to go back.")
+            if rising
+            else self.tr("Shafts now sink. Undo to go back."),
+            6000,
+        )
+        return True
 
     def treadle_as_drawn_in(self) -> bool:
         d = self.document.draft

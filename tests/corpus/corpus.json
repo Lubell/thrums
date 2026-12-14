@@ -99,7 +99,7 @@
       "license": "GPL-2.0-or-later",
       "license_file": "licenses/WeaveDreamer-GPL-2.0-or-later.txt",
       "program": "WeaveDreamer",
-      "notes": "Written by WeaveDreamer. Its [WEAVING] has no Rising Shed line, so Thrums reads it as a sinking shed (DECISIONS, stage 12 WIF entry); WeaveDreamer itself probably meant a rising shed."
+      "notes": "Written by WeaveDreamer. Its [WEAVING] has no Rising Shed line; Thrums assumes a rising shed (DECISIONS 2026-12-14). This file is the evidence for that default: with the old sinking default its whole drawdown came out inverted."
     },
     {
       "name": "weavedreamer-dummy2",
