@@ -7,13 +7,40 @@ No colors are written here; every value comes from ``theme.py``.
 from __future__ import annotations
 
 from PySide6.QtGui import QFont, QPalette
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialogButtonBox,
+    QProxyStyle,
+    QStyle,
+    QStyleOption,
+    QWidget,
+)
 
 from thrums.ui.assets import font, load_fonts, qcolor
 from thrums.ui.theme import Theme, mix
 
 UI_FONT_PX = 14
 RADIUS = 7  # panels and buttons (SPEC: 6 to 8 px)
+DIALOG_BUTTON_GAP = 16  # between a dialog's buttons, so a shaky click misses Cancel
+
+
+class ThrumsStyle(QProxyStyle):
+    """Fusion, with more room between a dialog's buttons (DECISIONS 2026-12-14)."""
+
+    def __init__(self) -> None:
+        super().__init__("Fusion")
+
+    def pixelMetric(  # noqa: N802 (Qt API)
+        self,
+        metric: QStyle.PixelMetric,
+        option: QStyleOption | None = None,
+        widget: QWidget | None = None,
+    ) -> int:
+        if metric is QStyle.PixelMetric.PM_LayoutHorizontalSpacing and isinstance(
+            widget, QDialogButtonBox
+        ):
+            return DIALOG_BUTTON_GAP
+        return super().pixelMetric(metric, option, widget)
 
 
 def palette(theme: Theme) -> QPalette:
@@ -133,7 +160,8 @@ QMessageBox QLabel {{ color: {c.ink}; }}
 def apply_theme(app: QApplication, theme: Theme) -> None:
     """Fusion style, palette, font, and stylesheet for the whole application."""
     load_fonts()
-    app.setStyle("Fusion")
+    if not isinstance(app.style(), ThrumsStyle):
+        app.setStyle(ThrumsStyle())
     app.setPalette(palette(theme))
     base = font(theme.fonts.ui, UI_FONT_PX)
     base.setHintingPreference(QFont.HintingPreference.PreferDefaultHinting)

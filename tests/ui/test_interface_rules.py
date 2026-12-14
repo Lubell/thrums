@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterator
+from itertools import pairwise
+from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt
@@ -19,9 +21,11 @@ from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QComboBox,
     QDialog,
+    QDialogButtonBox,
     QLabel,
     QLineEdit,
     QMenu,
+    QMessageBox,
     QPushButton,
     QToolButton,
     QWidget,
@@ -41,6 +45,7 @@ from thrums.ui.dialogs.loom_browser import ChooseLoomDialog
 from thrums.ui.dialogs.loom_editor import LoomEditor
 from thrums.ui.dialogs.new_draft import NewDraftDialog
 from thrums.ui.dialogs.resize import ResizeDialog
+from thrums.ui.dialogs.saved import SavedDialog
 from thrums.ui.dialogs.transform import Kind, TransformDialog
 from thrums.ui.dialogs.yarn_browser import YarnBrowser
 from thrums.ui.dialogs.yarn_editor import YarnEditor
@@ -52,6 +57,11 @@ MIN_TEXT_PX = 14  # the interface's body text; nothing smaller
 MIN_CARD_TEXT_PT = 10  # printed loom cards, read at the loom
 MIN_TARGET_PX = 24  # WCAG 2.2 target size (minimum), 2.5.8
 MAX_GRADE = 8.0  # Flesch-Kincaid grade of each error or warning message
+MIN_BUTTON_GAP_PX = 16  # between a dialog's main button and Cancel
+
+
+def _no(_url: object) -> bool:
+    return False
 
 
 # ---------------------------------------------------------------- text
@@ -230,6 +240,8 @@ DIALOGS = [
     "Color Sequence",
     "Yarn Library",
     "New Yarn",
+    "Fill to Edge",
+    "Export Saved",
 ]
 
 
@@ -248,6 +260,13 @@ def _dialogs(w: MainWindow) -> Iterator[tuple[str, Callable[[], QDialog]]]:
     yield "Color Sequence", lambda: SequenceDialog(d, app.theme, w)
     yield "Yarn Library", lambda: YarnBrowser(app.yarns, w)
     yield "New Yarn", lambda: YarnEditor(None, app.theme, w)
+    yield "Fill to Edge", lambda: TransformDialog(Kind.FILL, d, None, w)
+    yield (
+        "Export Saved",
+        lambda: SavedDialog(
+            "Loom Cards Saved", "Loom cards saved to /tmp/cards.pdf", Path("/tmp/cards.pdf"), _no, w
+        ),
+    )
 
 
 def _controls(root: QWidget) -> Iterator[QWidget]:
@@ -283,6 +302,35 @@ def _small_targets(root: QWidget) -> list[str]:
     ]
 
 
+def _tight_buttons(root: QWidget) -> list[str]:
+    """Neighboring buttons in a dialog's button row that are closer than the minimum."""
+    out = []
+    for box in root.findChildren(QDialogButtonBox):
+        buttons = sorted((b for b in box.buttons() if b.isVisible()), key=lambda b: b.x())
+        for a, b in pairwise(buttons):
+            gap = b.x() - (a.x() + a.width())
+            if gap < MIN_BUTTON_GAP_PX:
+                out.append(f"{a.text()!r} and {b.text()!r}: {gap} px apart")
+    return out
+
+
+def test_message_box_buttons_are_far_enough_apart(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    """Questions such as Unsaved Changes (Save, Discard, Cancel) use the same spacing."""
+    box = QMessageBox(
+        QMessageBox.Icon.Question,
+        "Unsaved Changes",
+        "Save the changes?",
+        QMessageBox.StandardButton.Save
+        | QMessageBox.StandardButton.Discard
+        | QMessageBox.StandardButton.Cancel,
+    )
+    qtbot.addWidget(box)
+    box.show()
+    qtbot.waitExposed(box)
+    assert len(box.buttons()) == 3
+    assert _tight_buttons(box) == []
+
+
 def test_text_is_large_enough(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
     w = _open_everything(thrums_app, qtbot)
     assert _small_text(w) == []
@@ -308,6 +356,7 @@ def test_dialog_text_and_targets_are_large_enough(
         assert len(list(_controls(dialog))) >= 2  # the check sees the dialog's controls
         assert _small_text(dialog) == []
         assert _small_targets(dialog) == []
+        assert _tight_buttons(dialog) == []
         for button in dialog.findChildren(QPushButton):
             if button.isVisible():
                 assert button.text() or button.toolTip(), "a button with no words"
@@ -328,3 +377,66 @@ def test_painted_text_is_large_enough() -> None:
 def test_loom_card_text_is_large_enough_to_read_at_the_loom() -> None:
     small = {name: size for name, size in CARD_FONT_SIZES.items() if size < MIN_CARD_TEXT_PT}
     assert small == {}
+
+
+# ---------------------------------------------------------------- results
+
+
+RESULT_WORDS = re.compile(r"\b(saved|exported|sent|printed|could not)\b", re.IGNORECASE)
+OTHER_CHANNELS = {
+    "show_error",
+    "show_saved",
+    "show_notes",
+    "show_warning",
+    "show_blocked",
+    "report_problems",
+    "_report_saved",
+    "_refresh_all",  # the sidebar's File row and the window title
+}
+
+
+def _status_only_results(source: str) -> list[str]:
+    """Functions that put a result (a save, an export, a print, a failure) in the status
+    bar without also reporting it somewhere the weaver will see it."""
+    import ast
+
+    out = []
+    for fn in ast.walk(ast.parse(source)):
+        if not isinstance(fn, ast.FunctionDef):
+            continue
+        calls = [n for n in ast.walk(fn) if isinstance(n, ast.Call)]
+        names = {
+            c.func.attr if isinstance(c.func, ast.Attribute) else getattr(c.func, "id", "")
+            for c in calls
+        }
+        for call in calls:
+            if not (isinstance(call.func, ast.Attribute) and call.func.attr == "showMessage"):
+                continue
+            arg = ast.unparse(call.args[0]) if call.args else ""
+            if ("problems" in arg or RESULT_WORDS.search(arg)) and not names & OTHER_CHANNELS:
+                out.append(f"{fn.name}: {arg}")
+    return out
+
+
+def test_results_are_never_only_in_the_status_bar() -> None:
+    """Saves, exports, prints and failures also show in a dialog, a note or the sidebar.
+    (A refused click on the grid flashes the cell where the weaver is looking.)"""
+    from pathlib import Path
+
+    import thrums.ui.application as application
+    import thrums.ui.main_window as main_window
+
+    found = []
+    for module in (main_window, application):
+        found += _status_only_results(Path(module.__file__ or "").read_text())
+    assert found == []
+
+
+def test_the_status_bar_rule_finds_what_it_should() -> None:
+    bad = (
+        "def f(self):\n    self.statusBar().showMessage(self.tr('Saved {0}'))\n"
+        "def g(self):\n    self.statusBar().showMessage(problems[0].message)\n"
+        "def h(self):\n    self.statusBar().showMessage('Saved')\n    self.show_error('a', 'b')\n"
+        "def k(self):\n    self.statusBar().showMessage('Painting with red')\n"
+    )
+    assert [line.split(":")[0] for line in _status_only_results(bad)] == ["f", "g"]

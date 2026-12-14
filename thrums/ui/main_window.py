@@ -14,17 +14,20 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QCoreApplication, QSize, Qt, QTimer
+from PySide6.QtCore import QCoreApplication, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
     QCloseEvent,
     QCursor,
+    QDesktopServices,
     QIcon,
     QKeySequence,
+    QPageSize,
     QPixmap,
     QResizeEvent,
 )
+from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -107,7 +110,7 @@ from thrums.io.wif import save_wif, wif_path
 from thrums.textview import describe_loom
 from thrums.ui.assets import icon_image
 from thrums.ui.canvas import DraftCanvas, Tool
-from thrums.ui.cards_pdf import cards_pdf_bytes
+from thrums.ui.cards_pdf import POINTS, cards_pdf_bytes, paint_cards
 from thrums.ui.dialogs import common as dialogs
 from thrums.ui.dialogs.blocks import BlocksDialog
 from thrums.ui.dialogs.colors import ColorDialog, ReplaceColorDialog, SequenceDialog
@@ -115,6 +118,7 @@ from thrums.ui.dialogs.export_image import ExportImageDialog
 from thrums.ui.dialogs.loom_browser import ChooseLoomDialog
 from thrums.ui.dialogs.loom_editor import LoomEditor
 from thrums.ui.dialogs.resize import ResizeDialog
+from thrums.ui.dialogs.saved import SavedDialog
 from thrums.ui.dialogs.transform import Kind, TransformDialog
 from thrums.ui.dialogs.yarn_browser import YarnBrowser
 from thrums.ui.dialogs.yarn_editor import YarnEditor
@@ -159,6 +163,7 @@ class MainWindow(QMainWindow):
         self.recovery_id = recovery_id or recovery.new_id()
         self._changes_since_autosave = recovery_id is not None
         self._closing_without_prompt = False
+        self.saved_dialog: SavedDialog | None = None
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.resize(1280, 820)
 
@@ -262,6 +267,13 @@ class MainWindow(QMainWindow):
         )
         self._action(
             "export_cards", self.tr("Export Loom &Cards..."), self.export_cards, None, menu=file
+        )
+        self._action(
+            "print_cards",
+            self.tr("&Print Loom Cards..."),
+            self.print_cards,
+            QKeySequence.StandardKey.Print,
+            menu=file,
         )
         file.addSeparator()
         self._action("close", self.tr("Close &Window"), self.close, "Ctrl+W", menu=file)
@@ -739,7 +751,7 @@ class MainWindow(QMainWindow):
             replacement = dialog.chosen()
         problems = doc.execute(RemovePaletteColor(index, replacement))
         if problems:
-            self.statusBar().showMessage(problems[0].message, 6000)
+            self.report_problems(problems)
             return False
         self.set_current_color(min(self.canvas.current_color, len(doc.draft.palette) - 1))
         return True
@@ -758,7 +770,7 @@ class MainWindow(QMainWindow):
             cmd = SetWeftColor(indices, colors, label="Weft color sequence")
         problems = self.document.execute(cmd)
         if problems:
-            self.statusBar().showMessage(problems[0].message, 6000)
+            self.report_problems(problems)
         return not problems
 
     def weft_colors_as_warp(self) -> bool:
@@ -826,7 +838,9 @@ class MainWindow(QMainWindow):
         axis, span = self.canvas.selection
         d = self.document.draft
         if len(span) == transforms.count(d, axis):
-            self.statusBar().showMessage(self.tr("Keep at least one {0}.").format(axis.word), 4000)
+            text = self.tr("Keep at least one {0}.").format(axis.word)
+            self.statusBar().showMessage(text, 4000)
+            self.show_error(self.tr("Nothing Was Changed"), text)
             return False
         if not self._confirm_plan(self.tr("Delete"), plan_delete(d, axis, span)):
             return False
@@ -861,12 +875,11 @@ class MainWindow(QMainWindow):
         d = self.document.draft
         title = self.tr("Treadle as Drawn In")
         if d.control_mode is not ControlMode.TREADLE:
-            self.statusBar().showMessage(
-                self.tr(
-                    "Treadle as Drawn In needs a tie-up and treadling; this draft uses a liftplan."
-                ),
-                6000,
+            text = self.tr(
+                "Treadle as Drawn In needs a tie-up and treadling; this draft uses a liftplan."
             )
+            self.statusBar().showMessage(text, 6000)
+            self.show_error(title, text)
             return False
         if not self._confirm_plan(title, plan_treadle_as_drawn_in(d)):
             return False
@@ -943,8 +956,16 @@ class MainWindow(QMainWindow):
     def _execute_or_report(self, cmd: Command) -> bool:
         problems = self.document.execute(cmd)
         if problems:
-            self.statusBar().showMessage(problems[0].message, 6000)
+            self.report_problems(problems)
         return not problems
+
+    def report_problems(self, problems: list[Violation]) -> None:
+        """A change was refused: say why in a dialog, not only in the status bar."""
+        self.statusBar().showMessage(problems[0].message, 6000)
+        self.show_error(
+            self.tr("Nothing Was Changed"),
+            "\n".join(p.message for p in problems) + "\n\n" + self.tr("The draft is as it was."),
+        )
 
     def set_sett(self, epcm: float | None) -> bool:
         if epcm == self.document.draft.sett_epcm:
@@ -1124,7 +1145,7 @@ class MainWindow(QMainWindow):
             ResizeDraft(num_ends=ends, num_picks=picks, continue_pattern=continue_pattern)
         )
         if problems:
-            self.statusBar().showMessage(problems[0].message, 6000)
+            self.report_problems(problems)
             return False
         self.refresh_warnings()
         return True
@@ -1191,6 +1212,7 @@ class MainWindow(QMainWindow):
                 ]
             ),
         )
+        self._after_chooser()
         return Path(path) if path else None
 
     def ask_export_path(self) -> Path | None:
@@ -1204,6 +1226,7 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(
             self, self.tr("Export WIF"), suggestion, self.tr("WIF files (*.wif)")
         )
+        self._after_chooser()
         return wif_path(Path(path)) if path else None
 
     def export_wif(self) -> bool:
@@ -1220,13 +1243,7 @@ class MainWindow(QMainWindow):
                 self.tr("Thrums could not write {0}: {1}").format(path, _reason(exc)),
             )
             return False
-        message = self.tr("Exported {0}").format(path.name)
-        if misfit(self.document.draft) is not None:
-            message = self.tr(
-                "Exported {0}, with the threading, tie-up and treadling of the last drawing "
-                "that fit the loom"
-            ).format(path.name)
-        self.statusBar().showMessage(message, 8000)
+        self._report_saved(self.tr("WIF File Saved"), self.tr("WIF copy saved to {0}"), path)
         return True
 
     def ask_export_image(self) -> bool:
@@ -1257,6 +1274,7 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(
             self, self.tr("Export Image"), suggestion, filters[fmt]
         )
+        self._after_chooser()
         return with_extension(Path(path), fmt) if path else None
 
     def set_drawdown(self, mode: DrawdownMode) -> None:
@@ -1284,7 +1302,7 @@ class MainWindow(QMainWindow):
             return False
         finally:
             QApplication.restoreOverrideCursor()
-        self.statusBar().showMessage(self.tr("Exported {0}").format(path.name), 8000)
+        self._report_saved(self.tr("Image Saved"), self.tr("Image saved to {0}"), path)
         return True
 
     def ask_cards_path(self) -> Path | None:
@@ -1300,6 +1318,7 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(
             self, self.tr("Export Loom Cards"), suggestion, self.tr("PDF documents (*.pdf)")
         )
+        self._after_chooser()
         return with_extension(Path(path), ImageFormat.PDF) if path else None
 
     def export_cards(self) -> bool:
@@ -1321,13 +1340,87 @@ class MainWindow(QMainWindow):
             return False
         finally:
             QApplication.restoreOverrideCursor()
+        self._report_saved(self.tr("Loom Cards Saved"), self.tr("Loom cards saved to {0}"), path)
+        return True
+
+    def _misfit_note(self) -> str:
+        if misfit(self.document.draft) is None:
+            return ""
+        return self.tr(
+            "The drawing needs more shafts or treadles than the loom has, so this has the "
+            "threading, tie-up and treadling of the last drawing that fit the loom."
+        )
+
+    def _report_saved(self, title: str, text: str, path: Path) -> None:
+        """An export is done: the status bar, and a note with Open and Show in Folder."""
+        note = self._misfit_note()
         message = self.tr("Exported {0}").format(path.name)
-        if misfit(self.document.draft) is not None:
+        if note:
             message = self.tr(
                 "Exported {0}, with the threading, tie-up and treadling of the last drawing "
                 "that fit the loom"
             ).format(path.name)
         self.statusBar().showMessage(message, 8000)
+        self.show_saved(title, text.format(path), path, note)
+
+    def show_saved(self, title: str, text: str, path: Path, note: str = "") -> SavedDialog:
+        """Show where an export went. The note does not block (replaceable in tests)."""
+        if self.saved_dialog is not None:
+            self.saved_dialog.close()
+            self.saved_dialog.deleteLater()
+        dialog = SavedDialog(title, text, path, self.open_location, self, note=note)
+        self.saved_dialog = dialog
+        dialog.show()
+        return dialog
+
+    def open_location(self, url: QUrl) -> bool:
+        """Open a file or folder with the system's program for it (replaceable in tests)."""
+        return QDesktopServices.openUrl(url)
+
+    def ask_printer(self) -> QPrinter | None:
+        """The system print dialog; None if canceled (replaceable in tests)."""
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        printer.setDocName(self._cards_title())
+        dialog = QPrintDialog(printer, self)
+        dialog.setWindowTitle(self.tr("Print Loom Cards"))
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        return printer
+
+    def _cards_title(self) -> str:
+        doc = self.document
+        stem = Path(doc.path).stem if doc.path else doc.draft.meta.title.strip()
+        return (stem or self.tr("Untitled draft")) + self.tr(" loom cards")
+
+    def print_cards(self) -> bool:
+        """File > Print Loom Cards: the same pages as Export Loom Cards, on a printer."""
+        printer = self.ask_printer()
+        if printer is None:
+            return False
+        printer.setResolution(POINTS)
+        size = printer.pageLayout().pageSize().id()
+        paper = Paper.A4 if size == QPageSize.PageSizeId.A4 else Paper.LETTER
+        QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
+        try:
+            pages = paint_cards(printer, loom_cards(self.document.draft), paper)
+        except OSError as exc:
+            log.warning("could not print: %s", exc)
+            self.show_error(
+                self.tr("Could Not Print"),
+                self.tr("Thrums could not print the loom cards: {0}").format(_reason(exc)),
+            )
+            return False
+        finally:
+            QApplication.restoreOverrideCursor()
+        where = printer.outputFileName() or printer.printerName() or self.tr("the printer")
+        text = (
+            self.tr("Sent 1 page of loom cards to {0}.")
+            if pages == 1
+            else self.tr("Sent {1} pages of loom cards to {0}.")
+        ).format(where, pages)
+        note = self._misfit_note()
+        self.statusBar().showMessage(text, 8000)
+        self.show_notes(self.tr("Loom Cards Printed"), text + ("\n\n" + note if note else ""))
         return True
 
     def show_notes(self, title: str, text: str) -> None:
@@ -1344,12 +1437,22 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(
             self, self.tr("Save Draft"), suggestion, self.tr("Thrums drafts (*.thrums)")
         )
+        self._after_chooser()
         if not path:
             return None
         result = Path(path)
         if result.suffix.lower() != EXTENSION:
             result = result.with_name(result.name + EXTENSION)
         return result
+
+    def _after_chooser(self) -> None:
+        """A file chooser just closed: give the keyboard back to this window, so a
+        shortcut pressed straight away (Ctrl+S) reaches it (persona walkthrough)."""
+        self.activateWindow()
+        self.raise_()
+        focus = QApplication.focusWidget()
+        if focus is None or not self.isAncestorOf(focus):
+            self.canvas.setFocus()
 
     def open_dialog(self) -> None:
         path = self.ask_open_path()
@@ -1389,6 +1492,7 @@ class MainWindow(QMainWindow):
             )
             return False
         self.document.mark_saved(path)
+        self._refresh_all()
         self.app.add_recent(path)
         self.statusBar().showMessage(self.tr("Saved {0}").format(path.name), 4000)
         return True
@@ -1597,11 +1701,13 @@ class Sidebar(QScrollArea):
         self.size_value = QLabel()
         self.mode_value = QLabel()
         self.editing_value = QLabel()
+        self.file_value = WrappedLabel()
         f = self.draft_section.form
         f.addRow(_caption(self.tr("Title")), self.title_edit)
         f.addRow(_caption(self.tr("Size")), self.size_value)
         f.addRow(_caption(self.tr("Control")), self.mode_value)
         f.addRow(_caption(self.tr("Editing")), self.editing_value)
+        f.addRow(_caption(self.tr("File")), self.file_value)
 
         self.loom_section = Section(self.tr("Loom"), inner)
         self.loom_name = WrappedLabel()
@@ -1685,6 +1791,7 @@ class Sidebar(QScrollArea):
         self.editing_value.setText(
             self.tr("Drawing the cloth") if d.drawing is not None else self.tr("Threads")
         )
+        self.file_value.setText(self.file_text())
         self.palette_panel.set_draft(d)
         self.cloth_panel.set_draft(d, self.window_.app.imperial)
         self.quantities_panel.set_draft(d, self.window_.app.imperial)
@@ -1702,6 +1809,17 @@ class Sidebar(QScrollArea):
         self.loom_shed.setText(
             self.tr("Rising") if loom.shed_type is ShedType.RISING else self.tr("Sinking")
         )
+
+    def file_text(self) -> str:
+        """Whether the draft is saved, where the weaver can see it: saving is never
+        reported only in the status bar (DECISIONS 2026-12-14)."""
+        doc = self.window_.document
+        if doc.path is None:
+            return self.tr("Not saved yet")
+        name = Path(doc.path).name
+        if doc.dirty:
+            return self.tr("{0}, with unsaved changes").format(name)
+        return self.tr("Saved as {0}").format(name)
 
     def set_warnings(self, violations: list[Violation]) -> None:
         self.warnings.set_violations(violations)

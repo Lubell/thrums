@@ -15,8 +15,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QAction, QMouseEvent
+from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox, QWidget
 from pytestqt.qtbot import QtBot
@@ -59,6 +60,7 @@ class User:
         self.typed = 0  # steps taken in native file choosers, which the tests replace
         self.answers: deque[Answer] = deque()
         self.asked: list[str] = []
+        self.opened: list[str] = []  # files and folders the weaver asked to see
         self.counter = _InputCounter()
         app.qapp.installEventFilter(self.counter)
         app.show_warning = self._warning  # type: ignore[method-assign]
@@ -115,6 +117,24 @@ class User:
         w.show_error = lambda title, text: self._note(title, text)  # type: ignore[method-assign]
         w.show_blocked = lambda title, problems: self._note(title, "")  # type: ignore[method-assign]
         w.show_notes = lambda title, text: self._note(title, text)  # type: ignore[method-assign]
+        w.ask_printer = self._printer  # type: ignore[method-assign]
+        w.open_location = self._open_location  # type: ignore[method-assign]
+
+    def _printer(self) -> QPrinter | None:
+        """The print dialog: Cancel, or Print (1 step) to a PDF file standing in for
+        the printer."""
+        answer = self._take("Print")
+        self.steps += 1
+        if answer is _DISMISS or answer is None:
+            return None
+        printer = QPrinter()
+        printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+        printer.setOutputFileName(str(answer.path if isinstance(answer, Accept) else answer))
+        return printer
+
+    def _open_location(self, url: QUrl) -> bool:
+        self.opened.append(url.toLocalFile())
+        return True
 
     def _take(self, question: str) -> Answer:
         self.asked.append(question)
