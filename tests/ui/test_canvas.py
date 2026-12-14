@@ -205,6 +205,7 @@ def test_clicking_the_drawdown_explains(thrums_app: ThrumsApp, qtbot: QtBot) -> 
 def test_hover_reports_end_and_pick(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
     w = open_window(thrums_app, qtbot, twill_sample(16, 32))
     canvas = w.canvas
+    canvas.set_zoom(16)  # small enough that pick 30 is on screen
     with qtbot.waitSignal(canvas.hover_changed) as blocker:
         QTest.mouseMove(canvas.viewport(), canvas.cell_center((Area.DRAWDOWN, 29, 11)))
     assert blocker.args == ["End 12, Pick 30"]
@@ -240,8 +241,14 @@ def test_keyboard_moves_cursor_and_toggles(thrums_app: ThrumsApp, qtbot: QtBot) 
     assert _cursor_area(canvas) is Area.TIEUP
     QTest.keyClick(canvas, Qt.Key.Key_Tab)
     assert _cursor_area(canvas) is Area.TREADLING
+    QTest.keyClick(canvas, Qt.Key.Key_Tab)  # then the color bands (DECISIONS 2026-12-14)
+    assert _cursor_area(canvas) is Area.WARP_COLORS
+    QTest.keyClick(canvas, Qt.Key.Key_Tab)
+    assert _cursor_area(canvas) is Area.WEFT_COLORS
     QTest.keyClick(canvas, Qt.Key.Key_Tab)
     assert _cursor_area(canvas) is Area.THREADING
+    QTest.keyClick(canvas, Qt.Key.Key_Backtab)
+    QTest.keyClick(canvas, Qt.Key.Key_Backtab)
     QTest.keyClick(canvas, Qt.Key.Key_Backtab)
     cursor = canvas.cursor_cell
     assert cursor is not None
@@ -300,6 +307,7 @@ def test_zoom_to_fit(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
 def test_animated_zoom_lands_on_the_target(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
     w = open_window(thrums_app, qtbot)
     canvas = w.canvas
+    canvas.set_zoom(16)
     canvas.animate_zoom = True
     with qtbot.waitSignal(canvas.zoom_changed, timeout=2000):
         canvas.zoom_in()

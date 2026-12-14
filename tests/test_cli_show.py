@@ -91,4 +91,4 @@ def test_show_corrupt_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -
     path = tmp_path / "bad.thrums"
     path.write_text("not json", encoding="utf-8")
     assert cli.main(["show", str(path)]) == 2
-    assert "bad.thrums: not valid JSON" in capsys.readouterr().err
+    assert "bad.thrums: the file is damaged and cannot be read" in capsys.readouterr().err

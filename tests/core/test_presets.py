@@ -163,7 +163,7 @@ def test_profile_from_preset() -> None:
 
 def test_duplicate_variant_ids_rejected() -> None:
     data = example(variants=[{"suffix": "120 cm"}, {"suffix": "120-cm"}])
-    with pytest.raises(PresetError, match="duplicate id"):
+    with pytest.raises(PresetError, match="two variants would both be called"):
         presets_from_dict(data)
 
 
@@ -199,7 +199,7 @@ def test_semantic_errors() -> None:
         presets_from_dict(example(loom_type="TABLE"))
     with pytest.raises(PresetError, match="heddles_per_shaft lists 2 shafts"):
         presets_from_dict(example(heddles_per_shaft=[100, 100]))
-    with pytest.raises(PresetError, match="mechanical dobby looms only"):
+    with pytest.raises(PresetError, match="only a mechanical dobby loom has a bar limit"):
         presets_from_dict(example(max_dobby_bars=20))
     with pytest.raises(PresetError, match="variant '4 shafts'"):
         presets_from_dict(example(heddles_per_shaft=[100] * 8))
@@ -244,7 +244,9 @@ def test_corrupt_and_invalid_files_are_skipped_with_warnings(tmp_path: Path) -> 
     library = load_presets(LOOM_PRESETS_DIR, user)
     assert "example-co/good" in library.presets
     assert len(library.warnings) == 2
-    assert any("broken.json: not valid JSON (line 1" in w for w in library.warnings)
+    assert any(
+        "broken.json: the file is damaged and cannot be read (line 1" in w for w in library.warnings
+    )
     assert any("invalid.json" in w and "num_shafts" in w for w in library.warnings)
     assert len([p for p in library.presets.values() if p.is_generic]) == 7
 

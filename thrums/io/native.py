@@ -150,7 +150,7 @@ def _plan(data: Any, yarns: Mapping[str, Any]) -> QuantityPlan:
     def required(key: str, default: float) -> float:
         value = number(key, default)
         if value is None:
-            raise DraftFormatError(f"{where} {key} must be a number, got null")
+            raise DraftFormatError(f"{where} {key} must be a number, but it is empty")
         return value
 
     pieces = data.get("pieces", 1)
@@ -302,7 +302,7 @@ def _grid(
 
 def _colors(values: Any, length: int, name: str, palette_size: int) -> np.ndarray[Any, Any]:
     if not isinstance(values, list) or len(values) != length:
-        raise DraftFormatError(f"'{name}' must be a list of {length} palette indices")
+        raise DraftFormatError(f"'{name}' must give a palette color for each of {length} threads")
     out = np.zeros(length, dtype=np.intp)
     for i, value in enumerate(values):
         idx = _int(value, f"{name} entry {i + 1}")
@@ -376,7 +376,7 @@ def _cloth(data: Any) -> tuple[float | None, float | None, Structure | None]:
 def _version(data: Any) -> int:
     """The format version of a parsed document, after checking it is a Thrums draft."""
     if not isinstance(data, dict):
-        raise DraftFormatError("the file does not contain a JSON object")
+        raise DraftFormatError("the file is not a Thrums draft")
     if data.get("format") != FORMAT_NAME:
         raise DraftFormatError('this is not a Thrums draft (missing "format": "thrums")')
     if "version" not in data:
@@ -401,7 +401,7 @@ def migrate(data: Any) -> dict[str, Any]:
     while version < CURRENT_VERSION:
         step = MIGRATIONS.get(version)
         if step is None:
-            raise DraftFormatError(f"cannot upgrade a version {version} file (no migration)")
+            raise DraftFormatError(f"Thrums cannot open drafts saved in file version {version}")
         out = step(out)
         version += 1
         if out.get("version") != version:
@@ -420,7 +420,7 @@ def draft_from_dict(data: Any) -> Draft:
     ends = _int(_require(data, "num_ends"), "num_ends")
     picks = _int(_require(data, "num_picks"), "num_picks")
     if ends < 0 or picks < 0:
-        raise DraftFormatError("num_ends and num_picks must not be negative")
+        raise DraftFormatError("the number of ends and picks cannot be negative")
     shafts = loom.num_shafts
 
     threading = _grid(data.get("threading"), ends, shafts, "threading", "end", "shaft", "shafts")
@@ -494,10 +494,11 @@ def load(path: Path) -> Draft:
     try:
         data = json.loads(text)
     except RecursionError:
-        raise DraftFormatError(f"{path}: not valid JSON (nested too deeply)") from None
+        raise DraftFormatError(f"{path}: the file is damaged and cannot be read") from None
     except json.JSONDecodeError as exc:
         raise DraftFormatError(
-            f"{path}: not valid JSON (line {exc.lineno}, column {exc.colno}: {exc.msg})"
+            f"{path}: the file is damaged and cannot be read (line {exc.lineno}, "
+            f"column {exc.colno})"
         ) from None
     try:
         return draft_from_dict(data)

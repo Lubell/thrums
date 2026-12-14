@@ -40,7 +40,7 @@ def test_new_liftplan_draft_shapes() -> None:
 
 
 def test_new_rejects_negative_size() -> None:
-    with pytest.raises(ValueError, match="non-negative"):
+    with pytest.raises(ValueError, match="cannot be negative"):
         Draft.new(JACK, -1, 4)
 
 

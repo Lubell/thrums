@@ -75,7 +75,7 @@ def test_wrong_row_count() -> None:
 
 def test_not_a_thrums_file() -> None:
     assert "not a Thrums draft" in _error({"hello": 1})
-    assert "JSON object" in _error([1, 2])
+    assert "not a Thrums draft" in _error([1, 2])
 
 
 def test_future_version_rejected() -> None:
@@ -128,7 +128,9 @@ def test_missing_file(tmp_path: Path) -> None:
 def test_invalid_json_names_file_and_line(tmp_path: Path) -> None:
     path = tmp_path / "broken.thrums"
     path.write_text('{\n  "format": "thrums",\n  oops\n}', encoding="utf-8")
-    with pytest.raises(DraftFormatError, match=r"broken\.thrums: not valid JSON \(line 3"):
+    with pytest.raises(
+        DraftFormatError, match=r"broken\.thrums: the file is damaged and cannot be read \(line 3"
+    ):
         load(path)
 
 

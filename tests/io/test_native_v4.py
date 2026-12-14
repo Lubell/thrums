@@ -56,7 +56,7 @@ def test_a_plan_round_trips() -> None:
     ("change", "message"),
     [
         ({"pieces": 1.5}, "quantities pieces must be a whole number"),
-        ({"loom_waste_cm": None}, "quantities loom_waste_cm must be a number, got null"),
+        ({"loom_waste_cm": None}, "quantities loom_waste_cm must be a number, but it is empty"),
         ({"warp_allowance_pct": 100}, "quantities: warp take-up and shrinkage"),
         ({"finished_length_cm": "long"}, "quantities finished_length_cm must be a number"),
         (
