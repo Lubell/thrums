@@ -196,7 +196,14 @@ What a weaver needs at the loom:
 
 ## 10. Performance budgets (web)
 
-Measured on a mid-range Android phone (define the reference device at M1 and record it) and in CI with Playwright's mobile profile. Thresholds live in one config file.
+**Reference profile (binding):** an emulated mid-range Android phone in Playwright's Chromium, standing for a 3 to 4 year old mid-range phone (for example a Samsung Galaxy A-series or a Pixel 6a):
+- viewport 412 x 915 CSS pixels, touch, a phone user agent;
+- CPU 4 times slower than the computer running the test (Chrome's CPU throttling);
+- network: Chrome DevTools' "Fast 4G" preset, 9 Mbps down and 1.5 Mbps up, each times 0.9 (1,012,500 and 168,750 bytes per second), and a latency of 60 ms times 2.75 (165 ms) (source: `front_end/core/sdk/NetworkManager.ts` in ChromeDevTools/devtools-frontend, `Fast4GConditions`).
+
+The budgets below are enforced against this profile in CI on every change. Thresholds and the profile live in one config file.
+
+**Real-device check (not binding):** at every [review] stage the user tests on their own phone, a Pixel 6a running CalyxOS (no Google services; microG). Before each review, short step-by-step instructions say how to open that stage's version on the phone and what to try; the user's results go into the review summary. This phone is not the reference for the budgets.
 
 | Operation | Budget |
 |---|---|
@@ -206,14 +213,20 @@ Measured on a mid-range Android phone (define the reference device at M1 and rec
 | Open a 32-shaft, 1000 x 1000 draft to first paint | < 1.5 s |
 | Step one pick in companion mode | < 16 ms |
 | Single-cell edit to repaint | < 50 ms |
+| Reopen a recently opened draft to the viewer (from M3, the companion screen), without Python | < 1.5 s |
 
 The library and companion screens must show useful content (cached thumbnails, last position) before Pyodide finishes loading.
+
+**Startup without Python.** Startup time is the main risk for the loom companion, so:
+- The first time a draft is opened, its computed view (grids, colors, the drafting layout's order, repeat information) is cached on the device, keyed by a hash of the draft's content. Reopening it, and the companion screen, use the cache and do not wait for Python.
+- Python loads in the background and is required only for editing (and for opening a draft not seen before).
+- Python's startup is measured on the reference profile and reported. Then, in this order, the stage tries loading only the packages each screen needs, and Pyodide memory snapshots, and reports what each saves.
 
 ---
 
 ## 11. Stages
 
-Same discipline as `SPEC.md`: one branch per stage (`mobile-mN-name`), green gate, `CHANGELOG.md` entry, stop at the end. **[review]** stages wait for explicit approval and include testing on a real Android phone.
+Same discipline as `SPEC.md`: one branch per stage (`mobile-mN-name`), green gate, `CHANGELOG.md` entry, stop at the end. **[review]** stages wait for explicit approval and include testing on a real Android phone (the user's own phone; section 10).
 
 | Stage | Deliverable | Acceptance |
 |---|---|---|

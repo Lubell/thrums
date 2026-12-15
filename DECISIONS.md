@@ -643,3 +643,11 @@ Decisions (MOBILE-SPEC section 4 and stage M1):
 - **Start-up time, reported, not budgeted yet:** about 5.2 s from page load to ready in headless Chromium on this computer (section 10's budget is under 5 s on the reference phone). In Node the steps take: Pyodide 1.5 s, the 10 packages 0.4 s, importing numpy 0.4 s, the rest of thrums.bridge (mostly jsonschema) 0.5 s. To look at when the budgets are measured.
 - **Noted for later:** the draw cloth refusal message names a desktop menu ("Choose Draft > Edit Threads to edit them."), which the web app will need its own words for when it offers editing.
 - **Reference Android device:** not yet recorded; it is the user's choice.
+
+## 2026-12-15: Reference device and startup (after the M1 review)
+
+Decisions (the user's, at the M1 review):
+- **M1 approved** and merged. The bridge's result shapes recorded under stage M1 (for example `applied: false` for a refused change) are accepted.
+- **Binding budgets run against an emulated mid-range Android phone** in Playwright's Chromium: 412 x 915 viewport, 4 times CPU slowdown, Chrome DevTools' "Fast 4G" network (1,012,500 bytes per second down, 168,750 up, 165 ms latency, from `Fast4GConditions` in devtools-frontend's NetworkManager.ts). It stands for a 3 to 4 year old mid-range phone such as a Samsung Galaxy A-series or a Pixel 6a. Enforced in CI on every change (MOBILE-SPEC section 10).
+- **Real-device check:** the user tests every [review] stage on their own Pixel 6a with CalyxOS (no Google services, microG). Each review comes with short instructions for opening that stage on the phone and what to try, and the summary includes the user's results. That phone is not the budget reference.
+- **Startup is the main risk for the loom companion.** Before the M2 review: cache each draft's computed view on the device, keyed by its content hash, so reopening it (and the companion screen) does not wait for Python, which loads in the background and is required only for editing; measure Python's startup on the emulated profile, then try loading only the packages each screen needs, then Pyodide memory snapshots, reporting what each saves; and a new budget, reopening a recently opened draft in under 1.5 s on the emulated profile, without Python. In M2 that is the viewer; from M3 the companion screen.
