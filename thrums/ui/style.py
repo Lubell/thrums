@@ -173,6 +173,13 @@ QPushButton:hover {{ background: {hover}; }}
 QPushButton:pressed {{ background: {pressed}; }}
 QPushButton:default {{ border: 1px solid {c.accent}; }}
 QPushButton:focus {{ border: 1px solid {c.accent}; }}
+/* The draft size in the sidebar: a link that opens Resize Draft, no taller than a row of
+   text plus the click target minimum (DECISIONS 2026-12-15). */
+#size_value, #size_value:pressed {{ border: 1px solid transparent; background: transparent;
+    color: {c.accent}; text-decoration: underline; text-align: left;
+    padding: 0 {px(2)}; min-height: 24px; }}
+#size_value:hover {{ background: {hover}; }}
+#size_value:focus {{ border: 1px solid {c.accent}; }}
 
 QScrollBar:vertical {{ background: transparent; width: 12px; margin: 2px; }}
 QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 2px; }}

@@ -77,12 +77,14 @@ def with_extension(path: Path, fmt: ImageFormat) -> Path:
 
 
 def export_options(settings: ExportSettings) -> RenderOptions:
-    """The render options an export uses: plain paper, and vector cloth for SVG and PDF."""
+    """The render options an export uses: plain paper, vector cloth for SVG and PDF, and
+    the notation line when the layout and the shed disagree."""
     return dataclasses.replace(
         settings.options,
         grain=False,
         background=True,
         vector=settings.format is not ImageFormat.PNG,
+        notation=True,
     )
 
 

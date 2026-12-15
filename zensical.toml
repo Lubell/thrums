@@ -1,0 +1,63 @@
+# The Thrums User Guide website (DECISIONS 2026-12-15).
+#
+# Build it with scripts/build_site.py, not with zensical directly: the script copies
+# docs/user/ into build/site-src, adds a stylesheet generated from thrums/ui/theme.py
+# and the app's fonts, then runs Zensical in strict mode.
+
+[project]
+site_name = "Thrums User Guide"
+site_description = "How to design weaving drafts with Thrums"
+site_url = "https://lubell.github.io/thrums/"
+repo_url = "https://github.com/Lubell/thrums"
+repo_name = "Lubell/thrums"
+docs_dir = "build/site-src"
+site_dir = "build/site"
+extra_css = ["stylesheets/thrums.css"]
+
+nav = [
+  { "Start here" = "README.md" },
+  { "Install" = "install.md" },
+  { "Your first draft" = "first-draft.md" },
+  { "A tour of the window" = "the-screen.md" },
+  { "Your loom" = "your-loom.md" },
+  { "Colors" = "colors.md" },
+  { "Saving, opening and sharing" = "files.md" },
+  { "Loom cards" = "loom-cards.md" },
+  { "When something goes wrong" = "help.md" },
+  { "Glossary" = "glossary.md" },
+]
+
+[project.theme]
+language = "en"
+font = false  # the app's own fonts, served with the site: no font requests elsewhere
+features = [
+  "navigation.footer",
+  "navigation.instant",
+  "navigation.tracking",
+  "navigation.top",
+  "search.highlight",
+  "toc.follow",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to the evening colors"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to the light colors"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true

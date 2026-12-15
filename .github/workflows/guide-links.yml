@@ -1,0 +1,37 @@
+# Once a week, check the user guide's links to other websites (DECISIONS 2026-12-15).
+# Problems are reported as an issue and in the run's summary. This workflow is separate
+# from the one that publishes the guide, so a broken outside link never blocks a deploy.
+# (Links between the guide's own pages and pictures are checked on every build.)
+name: Guide links to other websites
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"  # Mondays, 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the links
+        id: lychee
+        uses: lycheeverse/lychee-action@v2
+        with:
+          # Only web addresses, including those in code blocks (the install line).
+          args: >-
+            --scheme https --scheme http --include-verbatim --no-progress
+            --max-retries 3 'docs/user/*.md' README.md
+          output: lychee/report.md
+          fail: false
+          jobSummary: true
+      - name: Report broken links as an issue
+        if: steps.lychee.outputs.exit_code != 0
+        uses: peter-evans/create-issue-from-file@v6
+        with:
+          title: "User guide: broken links to other websites"
+          content-filepath: lychee/report.md

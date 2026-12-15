@@ -150,6 +150,7 @@ log = logging.getLogger(__name__)
 
 WARNINGS_DELAY_MS = 150
 SIDEBAR_WIDTH = 290  # at Normal text size; it grows with View > Text Size
+USER_GUIDE_URL = "https://lubell.github.io/thrums/"  # docs/user/, published (DECISIONS 2026-12-15)
 
 
 def command_label(label: str) -> str:
@@ -538,6 +539,7 @@ class MainWindow(QMainWindow):
             menu=help_menu,
             extra=["F1"],
         )
+        self._action("user_guide", self.tr("&User Guide"), self.open_user_guide, menu=help_menu)
         self._action("about", self.tr("&About Thrums"), self.show_about, menu=help_menu)
 
     def _build_rail(self) -> QWidget:
@@ -587,6 +589,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ appearance
 
     def apply_theme(self, theme: Theme) -> None:
+        self.canvas.text_scale = self.app.settings.text_scale
         self.canvas.set_theme(theme)
         self.overlay.theme = theme
         self.overlay.scale = self.app.settings.text_scale
@@ -1611,6 +1614,18 @@ class MainWindow(QMainWindow):
     def show_shortcuts(self) -> None:
         self.overlay.open(self.shortcut_entries())
 
+    def open_user_guide(self) -> bool:
+        """Help > User Guide: the guide's website, in the web browser."""
+        if self.open_location(QUrl(USER_GUIDE_URL)):
+            return True
+        self.show_error(
+            self.tr("User Guide"),
+            self.tr("Thrums could not open your web browser. The guide is at {0}").format(
+                USER_GUIDE_URL
+            ),
+        )
+        return False
+
     def show_about(self) -> None:
         from thrums import __version__
 
@@ -1703,7 +1718,7 @@ class Section(QFrame):
 
 class Sidebar(QScrollArea):
     """Right-hand panels. Only Draft and Loom start expanded; the others start collapsed,
-    with their headings (and counts) still showing (DECISIONS 2026-12-11)."""
+    with their headings (and counts or summaries) still showing (DECISIONS 2026-12-11)."""
 
     def __init__(self, window: MainWindow) -> None:
         super().__init__(window)
@@ -1721,7 +1736,12 @@ class Sidebar(QScrollArea):
         self.title_edit = QLineEdit()
         self.title_edit.setPlaceholderText(self.tr("Untitled draft"))
         self.title_edit.editingFinished.connect(self._title_edited)
-        self.size_value = QLabel()
+        # The size opens Resize Draft: new users clicked it expecting to change it.
+        self.size_value = QPushButton()
+        self.size_value.setObjectName("size_value")
+        self.size_value.setToolTip(self.tr("Change the size of the draft (Resize Draft)"))
+        self.size_value.clicked.connect(window.ask_resize)
+        self.size_value.setCursor(Qt.CursorShape.PointingHandCursor)
         self.mode_value = QLabel()
         self.editing_value = QLabel()
         self.file_value = WrappedLabel()
@@ -1807,7 +1827,9 @@ class Sidebar(QScrollArea):
         if not self.title_edit.hasFocus():
             self.title_edit.setText(d.meta.title)
         self.draft_section.set_summary(d.meta.title.strip() or self.tr("Untitled draft"))
-        self.size_value.setText(self.tr("{0} ends, {1} picks").format(d.num_ends, d.num_picks))
+        size = self.tr("{0} ends, {1} picks").format(d.num_ends, d.num_picks)
+        self.size_value.setText(size)
+        self.size_value.setAccessibleName(self.tr("Size: {0}. Change...").format(size))
         self.mode_value.setText(
             self.tr("Treadling") if d.control_mode is ControlMode.TREADLE else self.tr("Liftplan")
         )

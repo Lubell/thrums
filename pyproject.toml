@@ -19,10 +19,12 @@ thrums = "thrums.cli:main"
 dev = [
     "hypothesis>=6.100",
     "mypy>=1.11",
+    "pillow>=11",
     "pytest>=8.3",
     "pytest-cov>=6.0",
     "pytest-qt>=4.4",
     "ruff>=0.6",
+    "zensical==0.1.6",
 ]
 
 [build-system]
@@ -77,6 +79,7 @@ testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
 markers = [
     "perf: performance budget tests (deselect with -m 'not perf')",
+    "network: needs the internet; skipped, with the reason shown, when offline",
 ]
 qt_api = "pyside6"
 pythonpath = ["."]

@@ -27,6 +27,8 @@ from PySide6.QtCore import (
     Signal,
 )
 from PySide6.QtGui import (
+    QFont,
+    QFontMetricsF,
     QKeyEvent,
     QMouseEvent,
     QPainter,
@@ -51,7 +53,7 @@ from thrums.app.commands import (
 from thrums.app.document import Document
 from thrums.app.highlights import Highlight
 from thrums.app.settings import MAX_CELL, MIN_CELL
-from thrums.core.model import Quadrant
+from thrums.core.model import Quadrant, ShedType
 from thrums.core.transforms import Axis, Span
 from thrums.ui.assets import paper_tile, qcolor
 from thrums.ui.layout import QUADRANT_AREAS, Area, Block, Layout
@@ -62,6 +64,7 @@ from thrums.ui.render import (
     paint_draft,
     paint_highlights,
 )
+from thrums.ui.style import UI_FONT_PX
 from thrums.ui.theme import LIGHT, Theme
 
 ZOOM_STEPS = (4, 5, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64)
@@ -136,6 +139,7 @@ class DraftCanvas(QAbstractScrollArea):
         self.current_color = 0  # palette index painted on the color bands
         self.color_tip = ""  # the color tooltip shown while hovering, if any
         self.animate_zoom = True
+        self.text_scale = 1.0  # View > Text Size, for the notation label
         self.cursor_cell: Cell | None = None
         self.hover_cell: Cell | None = None
         self._stroke_id = 0
@@ -403,6 +407,7 @@ class DraftCanvas(QAbstractScrollArea):
             dpr=self.devicePixelRatioF(),
             layout=self._layout,
         )
+        self._paint_notation(painter)
         self._paint_overlay(painter)
 
     def _paint_overlay(self, painter: QPainter) -> None:
@@ -437,6 +442,63 @@ class DraftCanvas(QAbstractScrollArea):
             painter.setPen(pen)
             r = self.cell_rect(self.cursor_cell).adjusted(1, 1, -1, -1)
             painter.drawRoundedRect(r, 3, 3)
+        painter.restore()
+
+    def notation_label(self) -> str | None:
+        """ "Filled = shaft rises", when the tie-up or liftplan is shown in the other motion
+        from the loom's shed (for example the American layout on a sinking-shed loom)."""
+        notation = self._options.convention.filled_means
+        if notation is self._document.draft.loom.shed_type:
+            return None
+        if notation is ShedType.RISING:
+            return self.tr("Filled = shaft rises")
+        return self.tr("Filled = shaft sinks")
+
+    def _notation_font(self) -> QFont:
+        font = QFont(self.font())
+        font.setPixelSize(round(UI_FONT_PX * self.text_scale))
+        return font
+
+    def notation_rect(self) -> QRectF | None:
+        """Where the notation label goes: beside the tie-up (or liftplan) numbers, on the
+        side away from the grid, so it never covers a cell."""
+        text = self.notation_label()
+        if text is None:
+            return None
+        anchor_area = next(
+            (a for a in (Area.RIGHT_NUMBERS, Area.TIEUP, Area.LIFTPLAN) if a in self._layout),
+            None,
+        )
+        if anchor_area is None:
+            return None
+        anchor = self.block_rect(anchor_area)
+        metrics = QFontMetricsF(self._notation_font())
+        pad = 4.0
+        w = metrics.horizontalAdvance(text) + 2 * pad
+        h = metrics.height() + pad
+        o = self.origin()
+        w_all, h_all = self._content_size()
+        x = max(o.x(), min(anchor.left(), o.x() + w_all - w))
+        if self._options.convention.threading_above:
+            y = max(o.y(), anchor.top() - h - 2)
+        else:
+            y = min(o.y() + h_all - h, anchor.bottom() + 2)
+        return QRectF(x, y, w, h)
+
+    def _paint_notation(self, painter: QPainter) -> None:
+        rect = self.notation_rect()
+        text = self.notation_label()
+        if rect is None or text is None:
+            return
+        c = self._theme.colors
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(qcolor(c.paper_shade))
+        painter.drawRoundedRect(rect, 4, 4)
+        painter.setFont(self._notation_font())
+        painter.setPen(qcolor(c.ink))
+        painter.drawText(rect, int(Qt.AlignmentFlag.AlignCenter), text)
         painter.restore()
 
     def _hover_editable(self, area: Area) -> bool:

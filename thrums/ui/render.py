@@ -31,7 +31,7 @@ from thrums.app.highlights import Highlight
 from thrums.convention import DEFAULT, Convention
 from thrums.core.drawdown import compute_drawdown
 from thrums.core.fabric import thread_cover
-from thrums.core.model import BoolGrid, ControlMode, Draft, Quadrant
+from thrums.core.model import BoolGrid, ControlMode, Draft, Quadrant, ShedType
 from thrums.textview import describe_loom
 from thrums.ui.assets import ensure_app, font, paper_grain_pixmap, qcolor
 from thrums.ui.layout import (
@@ -76,6 +76,8 @@ class RenderOptions:
     background: bool = True  # paint paper behind the draft (the canvas paints its own)
     cloth_only: bool = False  # the drawdown alone, without grids, colors or numbers
     vector: bool = False  # cloth and rules as shapes, for SVG and PDF (no blend modes)
+    notation: bool = False  # a line below the drawing when filled squares mean the other
+    # motion from the loom's shed (exports and `thrums render`; the canvas has its own label)
 
 
 # Proportions from SPEC section 10.
@@ -90,6 +92,7 @@ SWATCH_ALONG = 0.92
 MIN_CELL_FOR_NUMBERS = 9.0  # below this, numbers would be unreadable
 MIN_CELL_FOR_CLOTH_RULES = 12.0  # color drawdowns show hairlines only when zoomed in
 HEADER_HEIGHT = 64.0
+NOTATION_HEIGHT = 30.0  # the notation line's band, below the drawing
 MIN_THREAD_PIXELS = 4  # below this many device pixels per cell, thread mode draws flat cloth
 MAX_THREAD_PIXELS = 96
 THREAD_WIDTH = 0.84  # of a cell; the crossing thread shows in the gap
@@ -219,11 +222,31 @@ def image_size(draft: Draft, options: RenderOptions, theme: Theme = LIGHT) -> tu
     height = layout.height * options.cell
     if options.header:
         height += HEADER_HEIGHT
+    margin = MARGIN * options.cell
+    texts: list[tuple[QFont, str]] = []
+    if options.header:
         title, detail = _header_text(draft)
-        margin = MARGIN * options.cell
-        for f, text in ((_title_font(theme), title), (_detail_font(theme), detail)):
-            width = max(width, 2 * margin + QFontMetricsF(f).horizontalAdvance(text))
+        texts += [(_title_font(theme), title), (_detail_font(theme), detail)]
+    note = notation_line(draft, options)
+    if note is not None:
+        height += NOTATION_HEIGHT
+        texts.append((_notation_font(theme), note))
+    for f, text in texts:
+        width = max(width, 2 * margin + QFontMetricsF(f).horizontalAdvance(text))
     return math.ceil(width), math.ceil(height)
+
+
+def notation_line(draft: Draft, options: RenderOptions) -> str | None:
+    """ "Filled tie-up squares: shafts that rise", below the drawing, when the layout's
+    filled squares mean the other motion from the loom's shed, so nobody ties up the loom
+    from a picture with the wrong shafts (DECISIONS 2026-12-15). None when they agree, or
+    for the cloth alone."""
+    notation = options.convention.filled_means
+    if not options.notation or options.cloth_only or notation is draft.loom.shed_type:
+        return None
+    grid = "tie-up" if draft.control_mode is ControlMode.TREADLE else "liftplan"
+    motion = "rise" if notation is ShedType.RISING else "sink"
+    return f"Filled {grid} squares: shafts that {motion}"
 
 
 def render_image(
@@ -260,6 +283,14 @@ def paint_page(
     paint_draft(painter, draft, theme, options, origin=origin, dpr=dpr)
     if options.header:
         _paint_header(painter, draft, theme, options)
+    note = notation_line(draft, options)
+    if note is not None:
+        painter.save()
+        painter.setPen(qcolor(theme.colors.ink))
+        painter.setFont(_notation_font(theme))
+        _, height = image_size(draft, options, theme)
+        painter.drawText(QPointF(MARGIN * options.cell, height - 12), note)
+        painter.restore()
 
 
 def png_bytes(image: QImage) -> bytes:
@@ -892,6 +923,10 @@ def _title_font(theme: Theme) -> QFont:
 
 def _detail_font(theme: Theme) -> QFont:
     return font(theme.fonts.ui, 12.5)
+
+
+def _notation_font(theme: Theme) -> QFont:
+    return font(theme.fonts.ui, 13, QFont.Weight.DemiBold)
 
 
 def _paint_header(painter: QPainter, draft: Draft, theme: Theme, options: RenderOptions) -> None:
