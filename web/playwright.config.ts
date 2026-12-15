@@ -8,7 +8,8 @@ const SNAPSHOTS = /screens\.spec\.ts/;
 export default defineConfig({
   testDir: "tests/e2e",
   forbidOnly: true,
-  reporter: [["list"]],
+  // On GitHub Actions, failures also become annotations, which anyone can read.
+  reporter: process.env.GITHUB_ACTIONS ? [["list"], ["github"]] : [["list"]],
   globalSetup: "./tests/e2e/setup.ts",
   use: { baseURL: `http://127.0.0.1:${PORT}` },
   expect: { toHaveScreenshot: { animations: "disabled", caret: "hide" } },

@@ -15,7 +15,8 @@ export default defineConfig({
   forbidOnly: true,
   workers: 1,
   timeout: 180_000,
-  reporter: [["list"]],
+  // On GitHub Actions, failures also become annotations, which anyone can read.
+  reporter: process.env.GITHUB_ACTIONS ? [["list"], ["github"]] : [["list"]],
   globalSetup: "./tests/perf/setup.ts",
   use: {
     ...devices["Pixel 7"],

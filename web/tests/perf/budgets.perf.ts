@@ -24,7 +24,10 @@ const { budgets } = config;
 
 function report(name: string, ms: number, budget?: number): void {
   const limit = budget === undefined ? "report only" : `budget ${String(budget)} ms`;
-  console.log(`perf: ${name}: ${ms.toFixed(0)} ms (${limit})`);
+  const line = `${name}: ${ms.toFixed(0)} ms (${limit})`;
+  console.log(`perf: ${line}`);
+  // On GitHub Actions, also as a notice on the run's page.
+  if (process.env.GITHUB_ACTIONS) console.log(`::notice title=perf::${line}`);
 }
 
 /** The reference CPU: Chrome's throttling, which also slows the Python worker. */
