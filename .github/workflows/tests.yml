@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   python:
-    name: Python tests (${{ matrix.os }}${{ matrix.supported && '' || ', not yet supported' }})
+    name: Python tests (${{ matrix.os }}${{ !matrix.supported && ', not yet supported' || '' }})
     strategy:
       fail-fast: false
       matrix:
