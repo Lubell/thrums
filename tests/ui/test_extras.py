@@ -13,7 +13,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QFontInfo
 from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication, QMenu, QPushButton
 from pytestqt.qtbot import QtBot
 
 from tests.helpers import load_fixture
@@ -203,3 +203,25 @@ def test_a_shortcut_confirms_exactly_like_the_menu(
         assert any(item[0] in {"note", "notes"} for item in seen) or name != "print_cards"
     assert results["key"] == results["menu"]
     assert results["menu"][-2][1]  # the sidebar File row says what happened
+
+
+# ---------------------------------------------------------------- Help > User Guide
+
+
+def test_help_opens_the_published_user_guide(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    w = open_window(thrums_app, qtbot)
+    action = w.actions_by_name["user_guide"]
+    help_menu = w.menuBar().actions()[-1].menu()
+    assert isinstance(help_menu, QMenu)
+    assert action in help_menu.actions()
+    opened: list[str] = []
+    errors: list[str] = []
+    w.open_location = lambda url: opened.append(url.toString()) or True  # type: ignore[method-assign, func-returns-value]
+    w.show_error = lambda title, text: errors.append(text)  # type: ignore[method-assign]
+    action.trigger()
+    assert opened == ["https://lubell.github.io/thrums/"]
+    w.open_location = lambda url: False  # type: ignore[method-assign]
+    assert not w.open_user_guide()
+    assert errors == [
+        "Thrums could not open your web browser. The guide is at https://lubell.github.io/thrums/"
+    ]

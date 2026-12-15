@@ -257,6 +257,9 @@ def shot_tutorial() -> None:
     trd = area_box(w, Area.TREADLING)
     dd = area_box(w, Area.DRAWDOWN)
     whole = union(thr, tie, trd, dd)
+    # Room for the end numbers above and the pick numbers to the right, whole.
+    top = thr[1] - area_box(w, Area.END_NUMBERS)[1] + 12
+    right = area_box(w, Area.PICK_NUMBERS)[2] - whole[2] + 12
 
     img = grab(w)
     outline(img, thr)
@@ -272,11 +275,11 @@ def shot_tutorial() -> None:
         click(w, Area.THREADING, end, end)
     img = grab(w)
     outline(img, cells_box(w, Area.THREADING, [(e, e) for e in range(4)]))
-    save(crop(img, union(thr, tie), pad=30, top=60, bottom=14), "tutorial-1-threading-first.png")
+    save(crop(img, union(thr, tie), pad=30, top=top, bottom=14), "tutorial-1-threading-first.png")
     for end in range(4, 16):
         click(w, Area.THREADING, end, end % 4)
     img = grab(w)
-    save(crop(img, union(thr, tie), pad=30, top=60, bottom=14), "tutorial-1-threading-done.png")
+    save(crop(img, union(thr, tie), pad=30, top=top, bottom=14), "tutorial-1-threading-done.png")
 
     # Step 2: tie-up for 2/2 twill.
     for t, shafts in enumerate([(0, 1), (1, 2), (2, 3), (3, 0)]):
@@ -284,19 +287,19 @@ def shot_tutorial() -> None:
             click(w, Area.TIEUP, t, s)
     img = grab(w)
     outline(img, cells_box(w, Area.TIEUP, [(t, s) for t in range(4) for s in range(4)]))
-    save(crop(img, union(thr, tie), pad=30, top=60, bottom=14), "tutorial-2-tieup.png")
+    save(crop(img, union(thr, tie), pad=30, top=top, bottom=14), "tutorial-2-tieup.png")
 
     # Step 3: treadling 1, 2, 3, 4 repeated.
     for p in range(4):
         click(w, Area.TREADLING, p, p)
     img = grab(w)
     outline(img, cells_box(w, Area.TREADLING, [(p, p) for p in range(4)]))
-    save(crop(img, whole, pad=30, top=60, right=70), "tutorial-3-treadling-first.png")
+    save(crop(img, whole, pad=30, top=top, right=right), "tutorial-3-treadling-first.png")
     for p in range(4, 16):
         click(w, Area.TREADLING, p, p % 4)
     img = grab(w)
     outline(img, dd)
-    save(crop(img, whole, pad=30, top=60, right=70), "tutorial-3-drawdown.png")
+    save(crop(img, whole, pad=30, top=top, right=right), "tutorial-3-drawdown.png")
 
     # Step 4: a weft color. Add Indigo to the palette, then paint the weft colors.
     draft = w.document.draft.copy()
@@ -321,7 +324,7 @@ def shot_tutorial() -> None:
     whole = union(
         area_box(w, Area.THREADING), area_box(w, Area.TIEUP), area_box(w, Area.DRAWDOWN), weft
     )
-    save(crop(img, whole, pad=30, top=60, right=70), "tutorial-4-color.png")
+    save(crop(img, whole, pad=30, top=top, right=right), "tutorial-4-color.png")
     app.set_drawdown(DrawdownMode.INK)
     w.close_without_prompt()
 

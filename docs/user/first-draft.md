@@ -107,6 +107,6 @@ The row of ovals above the threading works the same way for the **warp** colors.
 2. Choose **File > Save** (or press **Ctrl+S**).
 3. Pick a folder, for example your Documents folder, and click **Save**.
 
-Your draft is saved as a `.thrums` file. Next time, double-click it to open it in Thrums, or use **File > Open Recent**.
+Your draft is saved as a `.thrums` file. In the **Draft** section of the sidebar, **File** now says *Saved as My first twill.thrums*. Next time, double-click it to open it in Thrums, or use **File > Open Recent**.
 
 **Well done.** You have made a complete draft. Next, have a look at **[A tour of the window](the-screen.md)**, or tell Thrums about **[your own loom](your-loom.md)**.

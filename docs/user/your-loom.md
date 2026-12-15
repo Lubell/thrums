@@ -14,7 +14,7 @@ Thrums remembers the loom you chose last and uses it for your next new draft.
 
 ## Change the loom of a draft you already have
 
-Choose **Draft > Change Loom...** (or click **Change...** in the **Loom** section of the sidebar), pick a loom, and click **Use This Loom**.
+Choose **Draft > Change Loom...** (Ctrl+L), pick a loom, and click **Use This Loom**. You can also open the **Loom** section of the sidebar (click its heading) and click **Change...**.
 
 ![The Change Loom window with the list of looms and a description of the selected one](images/change-loom-dialog.png)
 
@@ -29,7 +29,7 @@ If none of the looms match, describe yours:
    - **Name**: anything you like, for example *My Glimåkra*.
    - **Type**: jack, counterbalance, countermarch, table loom, or dobby.
    - **Control**: **Treadles and tie-up** for a floor loom with treadles; **Liftplan** for a table loom or dobby, where you choose the shafts for each pick directly.
-   - **Shed**: **Rising** if pressing a treadle lifts shafts (most jack looms); **Sinking** if it lowers them.
+   - **Shed**: **Rising** if pressing a treadle lifts shafts (most jack looms); **Sinking** if it lowers them. In the tie-up, filled squares normally show what your loom does. If your drafting layout shows the other motion, Thrums labels the tie-up, for example **Filled = shaft rises** (see **[Which shafts does a filled square mean?](the-screen.md#which-shafts-does-a-filled-square-mean)**).
    - **Shafts** and **Treadles**: how many your loom has.
    - **Treadles per pick**: how many treadles you press at once. Most people use 1 or 2 (two feet).
    - **Weaving width**: optional, but if you fill it in, Thrums warns you when a draft is too wide for the loom.

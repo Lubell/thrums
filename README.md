@@ -2,6 +2,14 @@
 
 A desktop editor for handweaving drafts: threading, tie-up, treadling or liftplan, and the resulting drawdown, constrained by your actual loom.
 
+**New to Thrums? Read the [Thrums User Guide](https://lubell.github.io/thrums/)** ([also in this repository](docs/user/README.md)). It starts with installing and walks you through your first draft.
+
+To install on Linux, open the Terminal, paste this line and press Enter:
+
+```
+curl -LsSf https://raw.githubusercontent.com/Lubell/thrums/main/install.sh | bash
+```
+
 Status: early development. See `SPEC.md` for the plan and `CHANGELOG.md` for progress.
 
 ## Development

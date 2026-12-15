@@ -4,6 +4,8 @@ Thrums helps you design weaving drafts on your computer: the threading, the tie-
 
 ![The Thrums window with a colorful point twill draft](images/tour.png)
 
+**Is the text too small?** In Thrums, choose **View > Text Size > Large** or **View > Text Size > Larger**. Menus, the sidebar and every window get bigger text, and Thrums remembers your choice. To make the draft itself bigger, hold **Ctrl** and turn the mouse wheel.
+
 ## Where to start
 
 If you have never used Thrums, read these in order. Each one takes about ten minutes.
@@ -25,4 +27,4 @@ If you have never used Thrums, read these in order. Each one takes about ten min
 
 - **You cannot break anything.** Every change can be undone: press **Ctrl+Z** (hold the Ctrl key and press Z), or click the curved arrow on the left side of the window.
 - **Thrums keeps a safety copy.** If your computer crashes or the power goes out, Thrums offers to bring your work back the next time it opens.
-- **Help is one key away.** Press **F1** in Thrums to see every keyboard shortcut.
+- **Help is one key away.** Press **F1** in Thrums to see every keyboard shortcut. **Help > User Guide** opens this guide in your web browser.

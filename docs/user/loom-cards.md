@@ -4,13 +4,22 @@ Loom cards are a printable list of your draft, made to read while you dress and 
 
 ![A loom card: the tie-up for each treadle, the threading in groups with repeats marked, and the treadling with a tick box for each pick](images/loom-card.png)
 
-## Make loom cards
+## Print loom cards
 
 1. Open your draft.
-2. Choose **File > Export Loom Cards...**.
-3. Choose a folder and a name, and click **Save**.
+2. Choose **File > Print Loom Cards...** (Ctrl+P).
+3. Your computer's print window opens. Choose your printer and paper, and click **Print**.
 
-Thrums saves a PDF file. Open it and print it like any other document. If you use metric units, it is set up for A4 paper; with imperial units, for US Letter. (Change units with **View > Units**.)
+When the cards are sent, Thrums tells you how many pages went to which printer. The cards fit the paper you chose in the print window, A4 or US Letter.
+
+## Save loom cards as a PDF file
+
+To keep the cards, or print them somewhere else:
+
+1. Choose **File > Export Loom Cards...**.
+2. Choose a folder and a name, and click **Save**.
+
+Thrums saves a PDF file and tells you where it went. Click **Open** to see it, or **Show in Folder** to find it in your file manager. If you use metric units, it is set up for A4 paper; with imperial units, for US Letter. (Change units with **View > Units**.)
 
 ## What is on the cards
 

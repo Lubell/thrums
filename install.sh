@@ -13,17 +13,19 @@
 # Remove Thrums with:
 #   curl -LsSf https://raw.githubusercontent.com/Lubell/thrums/main/install.sh | bash -s -- --uninstall
 #
-# Set THRUMS_SKIP_SYSTEM=1 to skip step 5 (used by tests).
+# Set THRUMS_SKIP_SYSTEM=1 to skip step 5, and THRUMS_SOURCE to install from somewhere
+# else, such as a local copy of the repository (both used by tests).
 set -euo pipefail
 
-REPO="git+https://github.com/Lubell/thrums"
+REPO="${THRUMS_SOURCE:-git+https://github.com/Lubell/thrums}"
+GUIDE="https://lubell.github.io/thrums/"
 
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 info() { printf '  %s\n' "$*"; }
 fail() {
     printf '\n\033[1mThrums was not installed.\033[0m\n' >&2
     printf '  %s\n' "$@" >&2
-    printf '\n  If you need help, see https://github.com/Lubell/thrums/blob/main/docs/user/install.md\n' >&2
+    printf '\n  If you need help, see %sinstall/#if-something-goes-wrong\n' "$GUIDE" >&2
     exit 1
 }
 
@@ -164,3 +166,4 @@ if [[ "$missing_lib" == "1" ]]; then
 fi
 info ""
 info "To update Thrums later, run the same install line again."
+info "The Thrums User Guide: $GUIDE"
