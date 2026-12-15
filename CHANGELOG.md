@@ -2,6 +2,16 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Phase 2 setup: desktop releases
+
+- MOBILE-SPEC.md (the phone and tablet app) committed; its rules are in CLAUDE.md, and its plan for one main with releases for users is in DECISIONS.md (2026-12-15).
+- Pushing a `desktop-v*` tag builds the wheel, checks it holds `thrums/` only, and attaches it to a GitHub Release (`.github/workflows/desktop-release.yml`, `scripts/check_wheel.py`).
+- `install.sh` installs the newest desktop release's wheel instead of the code on GitHub's main, so users no longer need git. `THRUMS_SOURCE` still overrides it.
+- The version is 0.9.0 (beta), kept only in `thrums/__init__.py`. Releases below 1.0 are titled "(beta)" and marked as pre-releases; install.sh installs them all the same.
+- The user guide's install help no longer mentions git.
+- New CLAUDE.md rule: install.sh on main must work with the latest published desktop release.
+- Tests: new `tests/test_wheel.py`; `tests/test_install_script.py` installs through a made-up release list (a newest beta, then a newest full release) and checks git is never called, and a network test runs install.sh against the real published release. No snapshot images changed.
+
 ## After stage 18: user guide, website and three usability items
 
 - A label by the tie-up, such as "Filled = shaft rises", when the drafting layout's filled cells mean the other motion from the loom's shed (DECISIONS 2026-12-15).

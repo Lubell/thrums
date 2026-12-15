@@ -1,6 +1,7 @@
 [project]
 name = "thrums"
-version = "0.0.0"
+# The version is __version__ in thrums/__init__.py; a desktop-v* tag must match it.
+dynamic = ["version"]
 description = "A desktop editor for handweaving drafts"
 readme = "README.md"
 license = "GPL-3.0-or-later"
@@ -31,6 +32,10 @@ dev = [
 requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
+[tool.hatch.version]
+path = "thrums/__init__.py"
+
+# The wheel holds thrums/ only (scripts/check_wheel.py checks it before each release).
 [tool.hatch.build.targets.wheel]
 packages = ["thrums"]
 

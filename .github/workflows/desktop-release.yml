@@ -1,0 +1,43 @@
+# Release the desktop app (MOBILE-SPEC section 0, DECISIONS 2026-12-15, releases).
+#
+# Pushing a tag named desktop-vVERSION (for example desktop-v1.1) builds the Python wheel,
+# checks that it holds thrums/ only and that its version is the tag's, and attaches it to
+# a new GitHub Release. install.sh installs the wheel of the newest desktop release, so
+# this is the moment desktop users receive a new version. Never push such a tag without
+# approval (CLAUDE.md).
+name: Desktop release
+
+on:
+  push:
+    tags: ["desktop-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Build the wheel
+        run: uv build --wheel --out-dir dist
+      - name: Check the wheel (thrums/ only, version matches the tag)
+        run: uv run --no-project python scripts/check_wheel.py dist/*.whl --tag "$GITHUB_REF_NAME"
+      - name: Create the release with the wheel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Versions below 1.0 are the beta: "(beta)" in the title, marked as a pre-release.
+        # install.sh installs the newest desktop release either way.
+        run: |
+          version="${GITHUB_REF_NAME#desktop-v}"
+          title="Thrums $version for Linux desktops"
+          beta=()
+          if [[ "$version" == 0.* ]]; then
+            title="Thrums $version (beta) for Linux desktops"
+            beta=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/*.whl "${beta[@]}" \
+            --verify-tag \
+            --title "$title" \
+            --notes "Install or update with the one-line installer from https://lubell.github.io/thrums/install/ (it installs this wheel). Changes: see CHANGELOG.md."

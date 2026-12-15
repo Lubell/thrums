@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from hypothesis import given, settings
 
+import thrums
 from tests.helpers import DRAWDOWN_FIXTURES, FIXTURES_DIR, load_fixture
 from tests.strategies import drafts
 from thrums.core.drawcloth import start_drawing
@@ -198,7 +199,7 @@ def test_the_header_and_contents_follow_the_spec() -> None:
         "Date=April 20, 1997",
         "Developers=wif@mhsoft.com",
         "Source Program=Thrums",
-        "Source Version=0.0.0",
+        f"Source Version={thrums.__version__}",
     ]
     sections = re.findall(r"^\[([^\]]+)\]", text, flags=re.MULTILINE)
     contents = text.split("[CONTENTS]\r\n")[1].split("\r\n\r\n")[0].split("\r\n")
