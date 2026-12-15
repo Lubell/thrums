@@ -27,6 +27,12 @@ uv run thrums quantities DRAFT.thrums
 uv run thrums gui [DRAFT.thrums]
 ```
 
+The phone and tablet app is in `web/` (see `MOBILE-SPEC.md`; not published before stage M4). `scripts/check.sh` runs its checks too, through `scripts/check-web.sh`:
+
+```
+cd web && npm ci && npm run dev
+```
+
 The user guide lives in `docs/user/`. To refresh its screenshots and preview its website:
 
 ```
@@ -37,8 +43,10 @@ uv run python scripts/build_site.py --serve
 To open `.thrums` files from your file manager, install Thrums as a tool and add the launcher:
 
 ```
-uv tool install .
+uv tool install ".[gui]"
 scripts/install-desktop.sh
 ```
+
+The window is the optional `gui` extra (PySide6). Without it, `thrums` installs no Qt and offers the text commands only, as in the browser (see `MOBILE-SPEC.md`). `uv sync` installs the window for development.
 
 License: GPL-3.0-or-later (see `LICENSE`).

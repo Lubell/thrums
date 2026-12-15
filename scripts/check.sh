@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The single gate for "done" (SPEC 14.1): ruff, mypy, pytest (headless). The tests also
-# build the user guide website strictly and check the guide against the menus.
+# The single gate for "done" (SPEC 14.1): ruff, mypy, the web app's checks
+# (scripts/check-web.sh), pytest (headless). The tests also build the user guide website
+# strictly and check the guide against the menus.
 # Extra arguments are passed to both pytest steps.
 #
 #   scripts/check.sh            the full check: the gate for "done"
@@ -35,6 +36,11 @@ uv run --locked ruff format --check .
 
 echo "==> mypy"
 uv run --locked mypy
+
+# The web app's gate, once web/ exists (MOBILE-SPEC section 9).
+if [[ -d web ]]; then
+    scripts/check-web.sh
+fi
 
 if $quick; then
     echo "==> pytest: behavior, quick (Hypothesis seed $seed)"

@@ -139,10 +139,25 @@ def cmd_show(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+GUI_INSTALL = (
+    'install Thrums with its window: uv tool install "thrums[gui]", '
+    "or use the install line at https://lubell.github.io/thrums/install/"
+)
+
+
+def _require_qt(needs: str) -> None:
+    """Stop with a plain message when PySide6 (the "gui" extra) is not installed."""
+    try:
+        import PySide6  # noqa: F401
+    except ImportError:
+        raise CliError(f"{needs} needs PySide6, which is not installed; {GUI_INSTALL}") from None
+
+
 def cmd_gui(args: argparse.Namespace) -> int:
     for path in args.files:
         if not path.exists():
             raise CliError(f"{path}: no such file")
+    _require_qt("the Thrums window")
     from thrums.ui.application import run
 
     return run(list(args.files))
@@ -504,6 +519,7 @@ def cmd_yarn_import(args: argparse.Namespace) -> int:
 
 def cmd_render(args: argparse.Namespace) -> int:
     # Qt is imported here so the other commands start quickly and work without it.
+    _require_qt("thrums render")
     from thrums.convention import PRESETS, ConventionName
     from thrums.ui.export import (
         ExportError,
@@ -578,6 +594,7 @@ def cmd_cards(args: argparse.Namespace) -> int:
         atomic_write_text(out, cards_text(cards))
     else:
         # Qt is imported here so the other commands start quickly and work without it.
+        _require_qt("a PDF of loom cards")
         from thrums.ui.cards_pdf import cards_pdf_bytes
         from thrums.ui.export import Paper
 

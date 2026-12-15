@@ -1,0 +1,79 @@
+# The test suite on Linux, Windows and macOS, and the web app's checks (DECISIONS
+# 2026-12-15, M0). Thrums is released for Linux only: a Linux or web failure fails this
+# workflow, while Windows and macOS run on every push as "not yet supported" jobs whose
+# failures are reported (annotations) without failing it. Their known failures are listed
+# in docs/PORTABILITY.md. This workflow does not block releases or the website.
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python tests (${{ matrix.os }}${{ matrix.supported && '' || ', not yet supported' }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            supported: true
+          - os: windows-latest
+            supported: false
+          - os: macos-latest
+            supported: false
+    runs-on: ${{ matrix.os }}
+    # Windows and macOS: reported, not blocking, until their support starts.
+    continue-on-error: ${{ !matrix.supported }}
+    env:
+      QT_QPA_PLATFORM: offscreen
+      # The live installer test asks GitHub's API for the releases; with the token it is
+      # not limited to 60 requests an hour for the runner's shared address.
+      GITHUB_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Qt's system libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - name: Install
+        run: uv sync --locked
+      - name: Tests (without the performance budgets, which need a quiet machine)
+        run: uv run --locked pytest -m "not perf" -p no:cov 2>&1 | tee pytest.log
+      - name: List the failed tests as an annotation (readable without signing in)
+        if: failure()
+        run: |
+          summary="$(grep -E '^(FAILED|ERROR) |^=+ .*(passed|failed|error).* =+$' pytest.log | cut -c1-400 | head -n 120 || true)"
+          [ -n "$summary" ] || summary="$(tail -n 40 pytest.log | cut -c1-400)"
+          summary="${summary//'%'/'%25'}"
+          summary="${summary//$'\n'/'%0A'}"
+          echo "::error title=Python tests on ${{ matrix.os }}::${summary}"
+
+  web:
+    name: Web app checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: "Install the Python core only (the Pyodide test compares against it)"
+        run: uv sync --locked --no-default-groups
+      - name: Chromium and its system libraries, for Playwright
+        run: |
+          cd web
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Web checks
+        run: scripts/check-web.sh

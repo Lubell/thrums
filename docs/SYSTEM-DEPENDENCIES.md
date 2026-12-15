@@ -1,11 +1,12 @@
 # System dependencies
 
-Thrums installs its Python dependencies (including Qt, via PySide6) with `uv`. The GUI also needs a few system libraries that Qt loads at runtime. Headless tests (`QT_QPA_PLATFORM=offscreen`) do not need them.
+Thrums installs its Python dependencies with `uv`. Qt (PySide6) is the optional `gui` extra: `uv tool install "thrums[gui]"` (the one-line installer does this), and `uv sync` includes it for development. Without the extra, nothing below is needed. The GUI also needs a few system libraries that Qt loads at runtime. Headless tests (`QT_QPA_PLATFORM=offscreen`) do not need them.
 
 ## Required tools
 
 - [`uv`](https://docs.astral.sh/uv/) (it downloads Python 3.12 automatically if needed)
 - `git`
+- [Node.js](https://nodejs.org/) 20.19 or newer, for the web app in `web/` (`scripts/check-web.sh`, which `scripts/check.sh` runs). The first run downloads Playwright's Chromium (about 130 MB) into `~/.cache/ms-playwright`, and Pyodide's packages (about 10 MB) into `web/node_modules`.
 
 ## GUI runtime libraries
 
