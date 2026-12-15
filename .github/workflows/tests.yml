@@ -37,7 +37,15 @@ jobs:
       - name: Install
         run: uv sync --locked
       - name: Tests (without the performance budgets, which need a quiet machine)
-        run: uv run --locked pytest -m "not perf" -p no:cov
+        run: uv run --locked pytest -m "not perf" -p no:cov 2>&1 | tee pytest.log
+      - name: List the failed tests as an annotation (readable without signing in)
+        if: failure()
+        run: |
+          summary="$(grep -E '^(FAILED|ERROR) |^=+ .*(passed|failed|error).* =+$' pytest.log | cut -c1-400 | head -n 120 || true)"
+          [ -n "$summary" ] || summary="$(tail -n 40 pytest.log | cut -c1-400)"
+          summary="${summary//'%'/'%25'}"
+          summary="${summary//$'\n'/'%0A'}"
+          echo "::error title=Python tests on ${{ matrix.os }}::${summary}"
 
   web:
     name: Web app checks
