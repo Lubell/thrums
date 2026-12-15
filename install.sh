@@ -6,8 +6,10 @@
 # What it does, in order:
 #   1. checks that curl is available (and says how to get it if not);
 #   2. installs uv, the tool that installs Thrums, if it is missing;
-#   3. installs Thrums from its latest desktop release (a desktop-v* tag on GitHub),
-#      or updates it to that release if it is already installed;
+#   3. installs Thrums with its window (the "gui" extra) from its latest desktop release
+#      (a desktop-v* tag on GitHub), or updates it to that release if it is already
+#      installed. It uses the computer's own Python when it is 3.12 or newer, and
+#      downloads Python only when it is not;
 #   4. adds Thrums to your applications menu and lets .thrums files open in it;
 #   5. checks for the one system library Thrums's window needs, and offers to install it.
 #
@@ -16,8 +18,8 @@
 #
 # Settings, used by tests:
 #   THRUMS_SKIP_SYSTEM=1  skip step 5;
-#   THRUMS_SOURCE         install this instead of the latest release (anything uv can
-#                         install: a wheel, a folder, a git+https:// address);
+#   THRUMS_SOURCE         install this instead of the latest release (a wheel or folder,
+#                         by path or address, or a git+https:// address);
 #   THRUMS_RELEASES       where to look for releases (default: GitHub's list of releases).
 set -euo pipefail
 
@@ -108,19 +110,28 @@ latest_wheel() {
 }
 
 if [[ -n "${THRUMS_SOURCE:-}" ]]; then
-    REPO="$THRUMS_SOURCE"
+    source="$THRUMS_SOURCE"
 else
-    REPO="$(latest_wheel || true)"
-    [[ -n "$REPO" ]] || fail "The newest Thrums release could not be found. Check your internet connection and try again."
+    source="$(latest_wheel || true)"
+    [[ -n "$source" ]] || fail "The newest Thrums release could not be found. Check your internet connection and try again."
 fi
+# The window is the "gui" extra. Releases before it existed (0.9.0) have Qt built in:
+# uv only warns that the extra is missing, and the window still opens.
+REPO="thrums[gui] @ $source"
+# The computer's own Python if it is new enough; uv downloads one only if not. Ask for
+# the Python versions Thrums supports (requires-python in pyproject.toml; a test keeps
+# them equal): uv ignores a package's upper bound when it picks or downloads a Python,
+# and would otherwise download the newest one. UV_PYTHON overrides it (used by tests).
+PYTHONS=">=3.12,<3.15"
+export UV_PYTHON_PREFERENCE="${UV_PYTHON_PREFERENCE:-system}"
 
 if "$UV" tool list 2>/dev/null | grep -q '^thrums '; then
     say "Step 2 of 3: updating Thrums"
-    "$UV" tool install --reinstall --quiet "$REPO" \
+    "$UV" tool install --reinstall --quiet --python "${UV_PYTHON:-$PYTHONS}" "$REPO" \
         || fail "Thrums could not be updated. Check your internet connection and try again."
 else
     say "Step 2 of 3: downloading and installing Thrums"
-    "$UV" tool install --quiet "$REPO" \
+    "$UV" tool install --quiet --python "${UV_PYTHON:-$PYTHONS}" "$REPO" \
         || fail "Thrums could not be installed. Check your internet connection and try again."
 fi
 

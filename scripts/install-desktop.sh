@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install the Thrums launcher, icon, and .thrums file type for the current user
 # (SPEC 14.3), so double-clicking a draft opens it in Thrums.
-# Run after `uv tool install .` (or any install that puts `thrums` on PATH).
+# Run after `uv tool install ".[gui]"` (or any install that puts `thrums` on PATH).
 # Undo with: scripts/install-desktop.sh --uninstall
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -32,7 +32,7 @@ if [[ "${1:-}" == "--uninstall" ]]; then
 fi
 
 if ! command -v thrums >/dev/null 2>&1; then
-    echo "warning: 'thrums' is not on PATH yet; install it with 'uv tool install .'" >&2
+    echo "warning: 'thrums' is not on PATH yet; install it with: uv tool install '.[gui]'" >&2
 fi
 
 install -Dm644 "$src/thrums.desktop" "$apps/thrums.desktop"

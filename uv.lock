@@ -910,9 +910,14 @@ wheels = [
 [[package]]
 name = "thrums"
 source = { editable = "." }
+default-groups = ["dev", "gui"]
 dependencies = [
     { name = "jsonschema" },
     { name = "numpy" },
+]
+
+[package.optional-dependencies]
+gui = [
     { name = "pyside6-essentials" },
 ]
 
@@ -927,13 +932,17 @@ dev = [
     { name = "ruff" },
     { name = "zensical" },
 ]
+gui = [
+    { name = "thrums", extra = ["gui"] },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "jsonschema", specifier = ">=4.23,<5" },
     { name = "numpy", specifier = ">=2.1,<3" },
-    { name = "pyside6-essentials", specifier = ">=6.12,<6.13" },
+    { name = "pyside6-essentials", marker = "extra == 'gui'", specifier = ">=6.12,<6.13" },
 ]
+provides-extras = ["gui"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -946,6 +955,7 @@ dev = [
     { name = "ruff", specifier = ">=0.6" },
     { name = "zensical", specifier = "==0.1.6" },
 ]
+gui = [{ name = "thrums", extras = ["gui"] }]
 
 [[package]]
 name = "tomli"

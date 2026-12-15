@@ -1,6 +1,6 @@
 # System dependencies
 
-Thrums installs its Python dependencies (including Qt, via PySide6) with `uv`. The GUI also needs a few system libraries that Qt loads at runtime. Headless tests (`QT_QPA_PLATFORM=offscreen`) do not need them.
+Thrums installs its Python dependencies with `uv`. Qt (PySide6) is the optional `gui` extra: `uv tool install "thrums[gui]"` (the one-line installer does this), and `uv sync` includes it for development. Without the extra, nothing below is needed. The GUI also needs a few system libraries that Qt loads at runtime. Headless tests (`QT_QPA_PLATFORM=offscreen`) do not need them.
 
 ## Required tools
 

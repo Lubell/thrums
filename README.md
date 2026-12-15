@@ -37,8 +37,10 @@ uv run python scripts/build_site.py --serve
 To open `.thrums` files from your file manager, install Thrums as a tool and add the launcher:
 
 ```
-uv tool install .
+uv tool install ".[gui]"
 scripts/install-desktop.sh
 ```
+
+The window is the optional `gui` extra (PySide6). Without it, `thrums` installs no Qt and offers the text commands only, as in the browser (see `MOBILE-SPEC.md`). `uv sync` installs the window for development.
 
 License: GPL-3.0-or-later (see `LICENSE`).
