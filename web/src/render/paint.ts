@@ -39,6 +39,8 @@ export interface RenderOptions {
   treadlingStyle: CellStyle;
   drawdown: DrawdownMode;
   grain: boolean;
+  /** Settings, Text size (1, 1.25 or 1.5): the numbers beside the grids grow with it. */
+  textScale?: number;
 }
 
 export const DEFAULT_OPTIONS: RenderOptions = {
@@ -540,7 +542,11 @@ class Painter {
     const { ctx } = this;
     const s = this.s;
     const b = this.layout.blocks;
-    const size = Math.min(13, Math.max(8, s * 0.62));
+    // The desktop's size at Normal text. Larger text sizes grow the numbers, but never
+    // past what fits in a cell.
+    const base = Math.min(13, Math.max(8, s * 0.62));
+    const t = this.opt.textScale ?? 1;
+    const size = t > 1 ? Math.max(base, Math.min(13 * t, s * 0.62 * t, s * 0.85)) : base;
     const k = Math.max(1, this.opt.strongEvery);
     ctx.save();
     ctx.font = `400 ${String(size)}px "${this.theme.fonts.numerals}"`;

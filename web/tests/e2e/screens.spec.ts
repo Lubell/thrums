@@ -70,6 +70,19 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Custom" }).click();
     await shot(page, `${label}-settings`);
+    // Larger text: the interface and the numbers beside the grids grow.
+    await page.getByRole("button", { name: "Larger" }).click();
+    await toLibrary(page);
+    await page.locator(".entry-open").filter({ hasText: "Point twill" }).click();
+    await painted(page);
+    if (await page.getByRole("button", { name: "Threading" }).isVisible()) {
+      await page.getByRole("button", { name: "Threading" }).click();
+    }
+    await shot(page, `${label}-viewer-larger-text`);
+    await forgetPaint(page);
+    await toLibrary(page);
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Normal" }).click();
     await page.getByRole("button", { name: "American" }).click();
     await toLibrary(page);
     await page.locator(".entry-open").first().click();

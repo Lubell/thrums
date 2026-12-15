@@ -2,6 +2,17 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage M2: viewer (awaiting review)
+
+- **Library** (`web/src/views/LibraryScreen.tsx`, `web/src/library.ts`): add .thrums and .wif files from the phone, kept on the device (OPFS, IndexedDB fallback), with a thumbnail, the loom line and when each was last opened; the same file twice is caught; delete asks first. Adding a draft opens it.
+- **Viewer** (`web/src/views/Viewer.tsx`, `web/src/render/`): a canvas port of the desktop's renderer, Ink, Color and Thread drawdowns, all drafting layouts, Light and Evening, pinch and drag, Zoom in and out, Whole draft. Phone portrait shows one part at a time with an overview strip; landscape and tablets show the whole draft. The tie-up notation chip shows when the layout's filled cells differ from the loom's shed.
+- **Settings**: colors (same as this device, Light, Evening), drafting layout (American, European, Custom), Text size (Normal, Large, Larger, on top of the phone's own text size).
+- **Opening without Python:** each draft's computed view is cached by content hash, so reopening it never waits for Python. Python starts in the background, from a memory snapshot after the first visit (2.4 s faster; see DECISIONS).
+- **Budgets** on the reference profile, now part of `scripts/check-web.sh`: open a 32-shaft, 1000 x 1000 draft 0.91 s (budget 1.5 s); cold start from cache to library 0.23 s (2 s); Python ready 2.5 s (5 s); reopen without Python, tap to paint 0.30 s (1.5 s); repaint 18 ms (50 ms). First visit, network bound: 21.8 s (report only).
+- **Tests:** layout parity with the desktop on every fixture in all 8 layouts; Qt color math; pan and zoom; library, interface rules, novice scenarios (double taps, taps near Delete, the back button, closing the tab, cancelling every question, turning the phone), tap budgets, the viewer's part buttons; 42 new snapshot images (Light and Evening, phone and tablet). No desktop snapshot images changed.
+- **Tools:** `web/scripts/compare-desktop.mjs` (desktop and web renders side by side, for the review); `scripts/persona_walkthrough.py --target phone` with `web/scripts/phone_device.mjs`.
+- **Persona walkthroughs at phone size** (task: add a draft a friend sent, look at the threading, see the cloth in color). All three finished: new to drafting software in 5 steps, weaker eyesight in 11 (Text size Larger first), less precise hands in 7. Fixed from the findings: the numbers beside the grids now grow with Text size (they stayed tiny at Larger), and a part button no longer stays chosen after Whole draft, the overview or a drag. Open, for the review: the shaft numbers are off screen when the Threading part starts at end 1; "Ink" is not a word a new weaver knows; Zoom in zooms about the middle, pushing the numbers off the top; at Larger text the buttons take about half the screen.
+
 ## Stage M1: core in the browser
 
 - `thrums/bridge.py`: the web app's way into Thrums, JSON in and out, grids as byte buffers, drafts held by id, every change through the desktop's commands (undo, validation and refusals as on the desktop), plain error messages and never a traceback.

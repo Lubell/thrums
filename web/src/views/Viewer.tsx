@@ -23,7 +23,7 @@ import {
   type Size,
   type View2D,
 } from "../render/viewport";
-import { conventionOf, updateSettings, type Settings } from "../settings";
+import { conventionOf, TEXT_SCALES, updateSettings, type Settings } from "../settings";
 import { DraftCanvas } from "./DraftCanvas";
 
 const PORTRAIT = "(orientation: portrait) and (max-width: 599px)";
@@ -91,7 +91,8 @@ export function Viewer({ library, entry, settings, theme, pythonReady, onBack }:
   const [status, setStatus] = useState<Status>({ kind: "opening", waitingForPython: false });
   const [picture, setPicture] = useState<Picture | null>(null);
   const [view, setView] = useState<View2D>({ cell: DEFAULT_CELL, x: 0, y: 0 });
-  const [tab, setTab] = useState<Area>("drawdown");
+  // The part in focus (phone portrait); none once the view moves away from it.
+  const [tab, setTab] = useState<Area | null>("drawdown");
   const size = useRef<Size>({ width: 0, height: 0 });
   const placed = useRef(false);
   const painted = useRef(false);
@@ -119,9 +120,10 @@ export function Viewer({ library, entry, settings, theme, pythonReady, onBack }:
     // The convention is compared by its key.
   }, [library, entry, key]);
 
-  const place = (pic: Picture, canvas: Size, area: Area = tab) => {
+  const place = (pic: Picture, canvas: Size, area: Area = tab ?? "drawdown") => {
     if (canvas.width === 0) return;
     if (portrait) {
+      setTab(area);
       setView(focusOn(pic.layout, area, canvas, DEFAULT_CELL));
     } else {
       // The whole draft when it fits; never larger than the default zoom.
@@ -163,8 +165,9 @@ export function Viewer({ library, entry, settings, theme, pythonReady, onBack }:
       treadlingStyle: "ink" as const,
       drawdown: settings.drawdown,
       grain: true,
+      textScale: TEXT_SCALES[settings.textSize],
     }),
-    [settings.drawdown],
+    [settings.drawdown, settings.textSize],
   );
 
   // The marker says the draft now on screen has been painted (tests and budgets wait on
@@ -256,7 +259,10 @@ export function Viewer({ library, entry, settings, theme, pythonReady, onBack }:
               theme={theme}
               options={options}
               view={view}
-              onView={setView}
+              onView={(v) => {
+                setTab(null);
+                setView(v);
+              }}
               onSize={onSize}
               onPainted={onPainted}
               label={`${title}: ${describe(picture.view)}`}
@@ -270,6 +276,7 @@ export function Viewer({ library, entry, settings, theme, pythonReady, onBack }:
               view={view}
               mainSize={size.current}
               onMove={(v) => {
+                setTab(null);
                 setView(clampOffset(v, picture.layout, size.current));
               }}
             />
@@ -300,6 +307,7 @@ export function Viewer({ library, entry, settings, theme, pythonReady, onBack }:
             class="button"
             type="button"
             onClick={() => {
+              setTab(null);
               setView(fit(picture.layout, size.current));
             }}
           >
