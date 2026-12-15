@@ -1,0 +1,59 @@
+# The test suite on Linux, Windows and macOS, and the web app's checks (DECISIONS
+# 2026-12-15, M0). Information for now: Thrums is released for Linux only, and failures
+# that happen only on Windows or macOS are not fixed yet. This workflow does not block
+# releases or the website.
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      QT_QPA_PLATFORM: offscreen
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Qt's system libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - name: Install
+        run: uv sync --locked
+      - name: Tests (without the performance budgets, which need a quiet machine)
+        run: uv run --locked pytest -m "not perf" -p no:cov
+
+  web:
+    name: Web app checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: "Install the Python core only (the Pyodide test compares against it)"
+        run: uv sync --locked --no-default-groups
+      - name: Chromium and its system libraries, for Playwright
+        run: |
+          cd web
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Web checks
+        run: scripts/check-web.sh

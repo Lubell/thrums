@@ -27,6 +27,12 @@ uv run thrums quantities DRAFT.thrums
 uv run thrums gui [DRAFT.thrums]
 ```
 
+The phone and tablet app is in `web/` (see `MOBILE-SPEC.md`; not published before stage M4). `scripts/check.sh` runs its checks too, through `scripts/check-web.sh`:
+
+```
+cd web && npm ci && npm run dev
+```
+
 The user guide lives in `docs/user/`. To refresh its screenshots and preview its website:
 
 ```
