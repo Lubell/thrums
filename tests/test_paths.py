@@ -54,8 +54,23 @@ def test_empty_or_relative_xdg_folders_are_ignored(
     assert paths.state_dir() == home / ".local" / "state" / "thrums"
 
 
-def test_the_folders_are_absolute_and_separate() -> None:
-    folders = [paths.config_dir(), paths.state_dir()]
+def test_the_folders_are_absolute_and_never_clash(home: Path) -> None:
+    # On macOS settings and state share one folder; what each keeps there must not clash.
+    folders = [
+        paths.config_dir() / "settings.json",
+        paths.user_looms_dir(),
+        paths.user_yarns_dir(),
+        paths.state_dir() / "logs",
+        paths.state_dir() / "recovery",
+    ]
     assert all(f.is_absolute() for f in folders)
-    assert folders[0] != folders[1]
-    assert paths.user_looms_dir().parent == paths.user_yarns_dir().parent == paths.config_dir()
+    assert len(set(folders)) == len(folders)
+
+
+def test_absolute_xdg_folders_are_followed_on_every_system(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "st"))
+    assert paths.config_dir() == tmp_path / "cfg" / paths.APP
+    assert paths.state_dir() == tmp_path / "st" / paths.APP

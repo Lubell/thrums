@@ -23,6 +23,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       QT_QPA_PLATFORM: offscreen
+      # The live installer test asks GitHub's API for the releases; with the token it is
+      # not limited to 60 requests an hour for the runner's shared address.
+      GITHUB_TOKEN: ${{ github.token }}
     defaults:
       run:
         shell: bash

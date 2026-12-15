@@ -147,6 +147,8 @@ def run(
         "UV_CACHE_DIR": _uv_cache(),  # the packages are already there: no downloads
         "UV_NO_PROGRESS": "1",
     }
+    if "GITHUB_TOKEN" in os.environ:  # set in GitHub Actions; see install.sh
+        env["GITHUB_TOKEN"] = os.environ["GITHUB_TOKEN"]
     if pick_python:
         env["UV_PYTHON"] = str(Path(sys.base_prefix) / "bin" / "python3")
     if path_front is not None:
@@ -376,7 +378,10 @@ def _version_key(tag: str) -> tuple[int, ...]:
 
 
 def _release_list() -> list[dict[str, Any]]:
-    request = urllib.request.Request(RELEASES_URL, headers={"Accept": "application/json"})
+    headers = {"Accept": "application/json"}
+    if "GITHUB_TOKEN" in os.environ:  # set in GitHub Actions: its address is shared
+        headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
+    request = urllib.request.Request(RELEASES_URL, headers=headers)
     with urllib.request.urlopen(request, timeout=30) as response:
         listing: list[dict[str, Any]] = json.load(response)
     return listing

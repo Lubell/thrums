@@ -103,8 +103,12 @@ fi
 
 # The newest release comes first in the list; its wheel is the file to install. Beta
 # releases (below 1.0) are marked as pre-releases on GitHub and count like any other.
+# GITHUB_TOKEN, when set (as in GitHub Actions), is sent along: GitHub allows only 60
+# requests an hour without one, shared by everyone on a CI runner's address.
 latest_wheel() {
-    curl -fsSL "$RELEASES" \
+    local auth=()
+    [[ -n "${GITHUB_TOKEN:-}" ]] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
+    curl -fsSL "${auth[@]}" "$RELEASES" \
         | grep -o '"browser_download_url": *"[^"]*/desktop-v[^"/]*/thrums-[^"/]*\.whl"' \
         | head -n 1 | sed -e 's/^.*: *"//' -e 's/"$//'
 }

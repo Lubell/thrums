@@ -7,13 +7,16 @@ On Linux these are exactly the XDG Base Directory folders Thrums has always used
 - logs and recovery files: ``$XDG_STATE_HOME/thrums`` (default ``~/.local/state/thrums``)
 
 An XDG variable that is empty or not an absolute path is ignored, as the specification
-says. On Windows and macOS, platformdirs gives each system's usual folders, under the
-name "Thrums" (for example ``%LOCALAPPDATA%\\Thrums`` and
-``~/Library/Application Support/Thrums``).
+says. An absolute one is followed on every system (the tests rely on it to keep their
+files in a temporary folder). Otherwise, on Windows and macOS, platformdirs gives each
+system's usual folders, under the name "Thrums": on Windows, settings, looms and yarns
+in ``%APPDATA%\\Thrums`` (roaming) and logs and recovery files in
+``%LOCALAPPDATA%\\Thrums``; on macOS, both in ``~/Library/Application Support/Thrums``.
 """
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -23,14 +26,21 @@ import platformdirs
 APP = "Thrums" if sys.platform in ("win32", "darwin") else "thrums"
 
 
+def _xdg(var: str) -> Path | None:
+    value = os.environ.get(var, "")
+    return Path(value) / APP if value and Path(value).is_absolute() else None
+
+
 def config_dir() -> Path:
     """Settings and the user's own looms and yarns."""
-    return Path(platformdirs.user_config_dir(APP, appauthor=False))
+    return _xdg("XDG_CONFIG_HOME") or Path(
+        platformdirs.user_config_dir(APP, appauthor=False, roaming=True)
+    )
 
 
 def state_dir() -> Path:
     """Logs and crash recovery files."""
-    return Path(platformdirs.user_state_dir(APP, appauthor=False))
+    return _xdg("XDG_STATE_HOME") or Path(platformdirs.user_state_dir(APP, appauthor=False))
 
 
 def user_looms_dir() -> Path:
