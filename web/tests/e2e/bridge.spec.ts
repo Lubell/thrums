@@ -1,5 +1,6 @@
 // MOBILE-SPEC stage M1 in a real browser: the page starts Python in a Web Worker with the
 // app's own files (every other address is blocked), and opens drafts through it.
+// (From M2 the drafts open in the library and viewer.)
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
@@ -29,23 +30,33 @@ test("Python starts in a worker from the app's own files and opens drafts", asyn
   });
 
   await page.goto("/");
-  await expect(page.getByRole("status")).toHaveText(/^Ready, with \d+ looms\.$/, {
-    timeout: 60_000,
-  });
-
-  // Reported, not budgeted here: the budget (under 5 s) is for the reference phone.
-  const readyMs = await page.getByRole("status").getAttribute("data-ready-ms");
-  console.log(`Python and Thrums ready in ${String(readyMs)} ms (${test.info().project.name})`);
-
-  const open = page.getByLabel("Open a draft");
-  await open.setInputFiles(join(FIXTURES, "formats", "draft-v4.thrums"));
-  await expect(page.getByTestId("opened")).toHaveText("Format fixture: 4 shafts, 6 ends, 4 picks.");
-  await open.setInputFiles(join(FIXTURES, "wif", "handwritten_liftplan.wif"));
-  await expect(page.getByTestId("opened")).toHaveText(/: \d+ shafts, \d+ ends, \d+ picks\.$/);
-  await open.setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
-  await expect(page.getByTestId("opened")).toHaveText(
-    "notes.txt: Thrums opens .thrums and .wif files.",
+  const ready = await page.waitForFunction(
+    () => document.documentElement.dataset.python ?? null,
+    null,
+    {
+      timeout: 60_000,
+    },
   );
+  const python = (await ready.jsonValue()) as string;
+  expect(python).toMatch(/^ready \d+ (setup|snapshot)$/);
+  // Reported, not budgeted here: the budget (under 5 s) is for the reference profile.
+  console.log(`Python and Thrums ${python} ms (${test.info().project.name})`);
+
+  const add = page.getByLabel("Choose a draft file");
+  await add.setInputFiles(join(FIXTURES, "formats", "draft-v4.thrums"));
+  await expect(page.getByRole("heading", { name: "Format fixture" })).toBeVisible();
+  await expect(page.getByText("6 ends, 4 picks, 4 shafts, 4 treadles")).toBeVisible();
+  await page.getByRole("button", { name: "Library" }).click();
+
+  await add.setInputFiles(join(FIXTURES, "wif", "handwritten_liftplan.wif"));
+  await expect(page.getByText(/^\d+ ends, \d+ picks, \d+ shafts$/)).toBeVisible();
+  await page.getByRole("button", { name: "Library" }).click();
+
+  await add.setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+  await expect(page.getByRole("alert")).toHaveText(
+    "Could not add notes.txt. Thrums opens .thrums and .wif files.OK",
+  );
+  await expect(page.locator(".entry")).toHaveCount(2);
 
   expect(elsewhere).toEqual([]);
   expect(errors).toEqual([]);

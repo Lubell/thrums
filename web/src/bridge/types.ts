@@ -103,6 +103,18 @@ export interface View {
   loom: Record<string, unknown>;
   meta: { title: string; author: string; notes: string; created: string; modified: string };
   violations: Violation[];
+  repeat: Repeat;
+}
+
+/** Shortest repeats, in threads (core/analysis.py); equal to the woven count: none. */
+export interface Repeat {
+  ends: number;
+  picks: number;
+  threading_ends: number;
+  treadling_picks: number;
+  woven_ends: number;
+  woven_picks: number;
+  repeats: boolean;
 }
 
 /** Changes, by stored 0-based indices. */

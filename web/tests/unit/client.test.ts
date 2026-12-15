@@ -44,11 +44,11 @@ describe("BridgeClient", () => {
     expect(await first).toEqual({ ok: false, error: { code: "x", message: "y" } });
   });
 
-  it("says when Python is ready, and how long it took", async () => {
+  it("says when Python is ready, how long it took, and how it started", async () => {
     const worker = new FakeWorker();
     const client = new BridgeClient(worker, URLS);
-    worker.reply({ kind: "ready", ms: 3200 });
-    expect(await client.ready).toEqual({ ok: true, ms: 3200 });
+    worker.reply({ kind: "ready", ms: 3200, from: "snapshot" });
+    expect(await client.ready).toEqual({ ok: true, ms: 3200, from: "snapshot" });
   });
 
   it("answers every call plainly when Python cannot start", async () => {

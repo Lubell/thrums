@@ -13,7 +13,7 @@ export type ToWorker =
 
 export type FromWorker =
   /** Python and Thrums are ready; ``ms`` since the worker started loading. */
-  | { kind: "ready"; ms: number }
+  | { kind: "ready"; ms: number; from: "snapshot" | "setup" }
   | { kind: "failed"; message: string }
   | { kind: "result"; id: number; result: unknown };
 

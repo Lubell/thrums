@@ -1,0 +1,600 @@
+// All grid drawing for the web app: a port of thrums/ui/render.py (SPEC section 10) to a
+// canvas, with the same proportions, rules, colors and drawdown modes. Only what lies in
+// the visible window is drawn, so large drafts pan quickly.
+import type { Grid, View } from "../bridge/types";
+import { darker, lighter, mix, relativeLuminance, rgb, rgba, type RGB } from "./color";
+import { boundaryCount, computeLayout, type Block, type Layout } from "./layout";
+
+export type CellStyle = "ink" | "dot" | "numeral" | "mark";
+export type DrawdownMode = "ink" | "color" | "thread";
+
+export interface ThemeData {
+  name: string;
+  colors: {
+    paper: string;
+    paper_shade: string;
+    ink: string;
+    ink_soft: string;
+    rule_fine: string;
+    rule_strong: string;
+    accent: string;
+    accent_warm: string;
+    warn: string;
+    error: string;
+  };
+  fonts: { ui: string; heading: string; numerals: string };
+  grain_opacity: number;
+  warn_alpha: number;
+  ink_rule_mix: number[];
+}
+
+export interface RenderOptions {
+  /** Logical pixels per cell. */
+  cell: number;
+  /** A stronger rule every N threads, counted from thread 1. */
+  strongEvery: number;
+  threadingStyle: CellStyle;
+  tieupStyle: CellStyle;
+  /** Also the liftplan's. */
+  treadlingStyle: CellStyle;
+  drawdown: DrawdownMode;
+  grain: boolean;
+}
+
+export const DEFAULT_OPTIONS: RenderOptions = {
+  cell: 16,
+  strongEvery: 4,
+  threadingStyle: "ink",
+  tieupStyle: "ink",
+  treadlingStyle: "ink",
+  drawdown: "ink",
+  grain: true,
+};
+
+// Proportions from SPEC section 10 (ui/render.py).
+const INK_INSET = 0.12;
+const INK_RADIUS = 0.15;
+const DOT_DIAMETER = 0.56;
+const MARK_INSET = 0.24;
+const MARK_WIDTH = 0.13;
+const NUMERAL_SIZE = 0.66;
+const SWATCH_ACROSS = 0.62;
+const SWATCH_ALONG = 0.92;
+export const MIN_CELL_FOR_NUMBERS = 9.0;
+const MIN_CELL_FOR_CLOTH_RULES = 12.0;
+const MIN_THREAD_PIXELS = 4;
+const MAX_THREAD_PIXELS = 96;
+const THREAD_WIDTH = 0.84;
+const THREAD_EDGE_SHADE = 0.42;
+const THREAD_END_SHADE = 0.14;
+const THREAD_GAP_SHADE = 0.55;
+
+/** A draft ready to draw: the bridge's view, its layout, and cached cloth images. */
+export interface Picture {
+  view: View;
+  layout: Layout;
+  cache: Map<string, HTMLCanvasElement | OffscreenCanvas>;
+}
+
+export function pictureOf(view: View): Picture {
+  const layout = computeLayout({
+    shafts: view.shape.shafts,
+    treadles: view.shape.treadles,
+    ends: view.shape.ends,
+    picks: view.shape.picks,
+    liftplan: view.liftplan !== null,
+    threadingAbove: view.layout.threading_above,
+    shaftOrder: view.layout.shaft_order,
+    endOrder: view.layout.end_order,
+    pickOrder: view.layout.pick_order,
+  });
+  return { view, layout, cache: new Map() };
+}
+
+/** Where the draft sits on the canvas, and how much of it shows. */
+export interface Viewport {
+  /** The draft's top-left corner, in logical pixels on the canvas. */
+  x: number;
+  y: number;
+  /** The canvas's size, in logical pixels. */
+  width: number;
+  height: number;
+  dpr: number;
+}
+
+type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+type Canvas = HTMLCanvasElement | OffscreenCanvas;
+
+/** A canvas for offscreen work: OffscreenCanvas where there is one. */
+export function makeCanvas(width: number, height: number): Canvas {
+  if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(width, height);
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
+function context2d(canvas: Canvas): Context {
+  const ctx = canvas.getContext("2d") as Context | null;
+  if (!ctx) throw new Error("no 2D canvas");
+  return ctx;
+}
+
+/** The size of the whole draft, in logical pixels, at ``cell``. */
+export function pictureSize(picture: Picture, cell: number): { width: number; height: number } {
+  return { width: picture.layout.width * cell, height: picture.layout.height * cell };
+}
+
+/**
+ * Paints the draft. ``ctx`` must be scaled to logical pixels (``dpr``); the canvas
+ * outside the draft is filled with paper.
+ */
+export function paintDraft(
+  ctx: Context,
+  picture: Picture,
+  theme: ThemeData,
+  options: RenderOptions,
+  viewport: Viewport,
+  grain: CanvasPattern | null = null,
+): void {
+  new Painter(ctx, picture, theme, options, viewport, grain).paint();
+}
+
+class Painter {
+  private readonly c: ThemeData["colors"];
+  private readonly s: number;
+  private readonly layout: Layout;
+
+  constructor(
+    private readonly ctx: Context,
+    private readonly picture: Picture,
+    private readonly theme: ThemeData,
+    private readonly opt: RenderOptions,
+    private readonly vp: Viewport,
+    private readonly grain: CanvasPattern | null,
+  ) {
+    this.c = theme.colors;
+    this.s = opt.cell;
+    this.layout = picture.layout;
+  }
+
+  // ------------------------------------------------------------ geometry
+
+  snap(v: number): number {
+    return Math.round(v * this.vp.dpr) / this.vp.dpr;
+  }
+
+  blockOrigin(b: Block): [number, number] {
+    return [this.snap(this.vp.x + b.x * this.s), this.snap(this.vp.y + b.y * this.s)];
+  }
+
+  blockRect(b: Block): { x: number; y: number; w: number; h: number } {
+    const [x, y] = this.blockOrigin(b);
+    return { x, y, w: b.cols * this.s, h: b.rows * this.s };
+  }
+
+  cellRect(b: Block, r: number, c: number): { x: number; y: number; w: number; h: number } {
+    const [x, y] = this.blockOrigin(b);
+    return { x: x + c * this.s, y: y + r * this.s, w: this.s, h: this.s };
+  }
+
+  /** Displayed rows [r0, r1) and columns [c0, c1) inside the canvas, one cell to spare. */
+  window(b: Block): [number, number, number, number] | null {
+    if (b.rows === 0 || b.cols === 0) return null;
+    const [ox, oy] = this.blockOrigin(b);
+    const s = this.s;
+    const c0 = Math.max(0, Math.floor((0 - ox) / s) - 1);
+    const c1 = Math.min(b.cols, Math.ceil((this.vp.width - ox) / s) + 1);
+    const r0 = Math.max(0, Math.floor((0 - oy) / s) - 1);
+    const r1 = Math.min(b.rows, Math.ceil((this.vp.height - oy) / s) + 1);
+    if (r0 >= r1 || c0 >= c1) return null;
+    return [r0, r1, c0, c1];
+  }
+
+  // ------------------------------------------------------------ painting
+
+  paint(): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.fillStyle = this.c.paper;
+    ctx.fillRect(0, 0, this.vp.width, this.vp.height);
+    this.paper();
+    const b = this.layout.blocks;
+    const v = this.picture.view;
+    if (!b.threading || !b.drawdown) {
+      ctx.restore();
+      return;
+    }
+    this.gridCells(b.threading, v.threading, this.opt.threadingStyle);
+    if (b.tieup && v.tieup) this.gridCells(b.tieup, v.tieup, this.opt.tieupStyle);
+    if (b.treadling && v.treadling)
+      this.gridCells(b.treadling, v.treadling, this.opt.treadlingStyle);
+    if (b.liftplan && v.liftplan) this.gridCells(b.liftplan, v.liftplan, this.opt.treadlingStyle);
+    this.drawdown(b.drawdown);
+    if (b.warp_colors && b.weft_colors) {
+      this.swatches(b.warp_colors, v.warp_colors, true);
+      this.swatches(b.weft_colors, v.weft_colors, false);
+    }
+    if (b.shaft_numbers && this.s >= MIN_CELL_FOR_NUMBERS) this.numbers();
+    ctx.restore();
+  }
+
+  paper(): void {
+    if (!this.opt.grain || !this.grain || this.theme.grain_opacity <= 0) return;
+    const { ctx } = this;
+    ctx.save();
+    ctx.globalCompositeOperation = "soft-light";
+    ctx.globalAlpha = this.theme.grain_opacity;
+    this.grain.setTransform(new DOMMatrix([1, 0, 0, 1, this.vp.x, this.vp.y]));
+    ctx.fillStyle = this.grain;
+    ctx.fillRect(this.vp.x, this.vp.y, this.layout.width * this.s, this.layout.height * this.s);
+    ctx.restore();
+  }
+
+  rules(
+    b: Block,
+    {
+      alpha = 1,
+      base,
+      colors,
+      mode,
+    }: {
+      alpha?: number;
+      base?: string;
+      colors?: [string, string];
+      mode?: GlobalCompositeOperation;
+    } = {},
+  ): void {
+    const win = this.window(b);
+    if (!win) return;
+    const [r0, r1, c0, c1] = win;
+    const { ctx } = this;
+    const dpr = this.vp.dpr;
+    const rect = this.blockRect(b);
+    const k = this.opt.strongEvery;
+    const [fineHex, strongHex] = colors ?? [base ?? this.c.rule_fine, base ?? this.c.rule_strong];
+    const fine = rgba(fineHex, alpha);
+    const strong = rgba(strongHex, alpha);
+    ctx.save();
+    if (mode) ctx.globalCompositeOperation = mode;
+    const thin = 1 / dpr;
+    const thick = Math.max(thin, this.snap(1));
+    const line = (pos: number, vertical: boolean, isStrong: boolean) => {
+      const w = isStrong ? thick : thin;
+      const wDev = Math.max(1, Math.round(w * dpr));
+      const start = (Math.round(pos * dpr) - Math.floor(wDev / 2)) / dpr;
+      ctx.fillStyle = isStrong ? strong : fine;
+      if (vertical) ctx.fillRect(start, rect.y, w, rect.h + thin);
+      else ctx.fillRect(rect.x, start, rect.w + thin, w);
+    };
+    for (const strongPass of [false, true]) {
+      for (let i = c0; i <= c1; i++) {
+        const n = boundaryCount(i, b.cols, b.colsReversed);
+        const isStrong = k > 0 && n % k === 0 && n > 0 && n < b.cols;
+        if (isStrong === strongPass) line(rect.x + i * this.s, true, isStrong);
+      }
+      for (let i = r0; i <= r1; i++) {
+        const n = boundaryCount(i, b.rows, b.rowsReversed);
+        const isStrong = k > 0 && n % k === 0 && n > 0 && n < b.rows;
+        if (isStrong === strongPass) line(rect.y + i * this.s, false, isStrong);
+      }
+    }
+    ctx.restore();
+  }
+
+  gridCells(b: Block, grid: Grid, style: CellStyle): void {
+    this.rules(b);
+    const win = this.window(b);
+    if (!win) return;
+    const [r0, r1, c0, c1] = win;
+    const { ctx } = this;
+    const s = this.s;
+    ctx.save();
+    ctx.fillStyle = this.c.ink;
+    ctx.strokeStyle = this.c.ink;
+    if (style === "mark") {
+      ctx.lineWidth = Math.max(1, s * MARK_WIDTH);
+      ctx.lineCap = "round";
+    } else if (style === "numeral") {
+      ctx.font = `500 ${String(s * NUMERAL_SIZE)}px "${this.theme.fonts.numerals}"`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+    }
+    // The numeral in a cell: the shaft for the threading and tie-up, otherwise the column.
+    const numeral = (r: number, c: number) =>
+      b.area === "threading" || b.area === "tieup" ? b.rowIndex(r) + 1 : c + 1;
+    if (style === "ink") ctx.beginPath();
+    for (let r = r0; r < r1; r++) {
+      for (let c = c0; c < c1; c++) {
+        if (!grid.cells[r * grid.cols + c]) continue;
+        const rect = this.cellRect(b, r, c);
+        if (style === "ink") {
+          const inset = s * INK_INSET;
+          ctx.roundRect(
+            rect.x + inset,
+            rect.y + inset,
+            s - 2 * inset,
+            s - 2 * inset,
+            s * INK_RADIUS,
+          );
+        } else if (style === "dot") {
+          ctx.beginPath();
+          ctx.arc(rect.x + s / 2, rect.y + s / 2, (s * DOT_DIAMETER) / 2, 0, 2 * Math.PI);
+          ctx.fill();
+        } else if (style === "mark") {
+          const m = s * MARK_INSET;
+          ctx.beginPath();
+          ctx.moveTo(rect.x + m, rect.y + s - m);
+          ctx.lineTo(rect.x + s - m, rect.y + m);
+          ctx.stroke();
+        } else {
+          ctx.fillText(String(numeral(r, c)), rect.x + s / 2, rect.y + s / 2);
+        }
+      }
+    }
+    if (style === "ink") ctx.fill();
+    ctx.restore();
+  }
+
+  /** The cloth, one image pixel per cell (ink and color), drawn without smoothing. */
+  clothImage(mode: "ink" | "color"): Canvas {
+    const key = `${mode}:${this.theme.name}`;
+    const cached = this.picture.cache.get(key);
+    if (cached) return cached;
+    const v = this.picture.view;
+    const { rows, cols, cells } = v.drawdown;
+    const canvas = makeCanvas(Math.max(1, cols), Math.max(1, rows));
+    const ctx = context2d(canvas);
+    const image = ctx.createImageData(Math.max(1, cols), Math.max(1, rows));
+    const data = image.data;
+    const ink = rgb(this.c.ink);
+    const palette = v.palette.map((p) => rgb(p.hex));
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c;
+        const up = cells[i] === 1;
+        let color: RGB | null;
+        if (mode === "ink") color = up ? ink : null;
+        else color = palette[(up ? v.warp_colors[c] : v.weft_colors[r]) ?? 0] ?? null;
+        if (!color) continue;
+        data[i * 4] = color[0];
+        data[i * 4 + 1] = color[1];
+        data[i * 4 + 2] = color[2];
+        data[i * 4 + 3] = 255;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    this.picture.cache.set(key, canvas);
+    return canvas;
+  }
+
+  drawdown(b: Block): void {
+    const win = this.window(b);
+    if (!win) return;
+    const [r0, r1, c0, c1] = win;
+    const k = Math.round(this.s * this.vp.dpr);
+    const mode = this.opt.drawdown;
+    if (mode === "thread" && k >= MIN_THREAD_PIXELS) {
+      this.threadDrawdown(b, win, Math.min(k, MAX_THREAD_PIXELS));
+      this.clothEdge(b);
+      return;
+    }
+    const { ctx } = this;
+    if (mode === "ink") this.rules(b);
+    const image = this.clothImage(mode === "ink" ? "ink" : "color");
+    const [ox, oy] = this.blockOrigin(b);
+    const s = this.s;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      image,
+      c0,
+      r0,
+      c1 - c0,
+      r1 - r0,
+      ox + c0 * s,
+      oy + r0 * s,
+      (c1 - c0) * s,
+      (r1 - r0) * s,
+    );
+    ctx.restore();
+    if (mode === "ink") {
+      this.inkRules(b);
+    } else {
+      if (s >= MIN_CELL_FOR_CLOTH_RULES) {
+        // Paper-colored hairlines on cloth that contrasts with the paper, then the usual
+        // rules on cloth close to the paper color (ui/render.py).
+        this.rules(b, { alpha: 0.22, base: this.c.paper });
+        this.rules(b, { mode: this.towardInk() });
+      }
+      this.clothEdge(b);
+    }
+  }
+
+  /** Darken on light paper, lighten on dark paper. */
+  towardInk(): GlobalCompositeOperation {
+    return relativeLuminance(this.c.ink) < relativeLuminance(this.c.paper) ? "darken" : "lighten";
+  }
+
+  inkRules(b: Block): void {
+    const [fineT, strongT] = this.theme.ink_rule_mix as [number, number];
+    const { ink, paper } = this.c;
+    const darkInk = relativeLuminance(ink) < relativeLuminance(paper);
+    this.rules(b, {
+      colors: [mix(ink, paper, fineT), mix(ink, paper, strongT)],
+      mode: darkInk ? "lighten" : "darken",
+    });
+  }
+
+  clothEdge(b: Block): void {
+    if (!this.window(b)) return;
+    const rect = this.blockRect(b);
+    const t = 1 / this.vp.dpr;
+    const { ctx } = this;
+    ctx.save();
+    ctx.fillStyle = this.c.rule_strong;
+    const left = rect.x - t;
+    const top = rect.y - t;
+    ctx.fillRect(left, top, rect.w + 2 * t, t);
+    ctx.fillRect(left, rect.y + rect.h, rect.w + 2 * t, t);
+    ctx.fillRect(left, top, t, rect.h + 2 * t);
+    ctx.fillRect(rect.x + rect.w, top, t, rect.h + 2 * t);
+    ctx.restore();
+  }
+
+  /** One k x k tile per (thread on top, warp color, weft color), drawn per cell. */
+  threadTile(warpOnTop: boolean, warp: number, weft: number, k: number): Canvas {
+    const key = `thread:${String(k)}:${warpOnTop ? "w" : "f"}:${String(warp)}:${String(weft)}`;
+    const cached = this.picture.cache.get(key);
+    if (cached) return cached;
+    const palette = this.picture.view.palette;
+    const wc = rgb(palette[warp]?.hex ?? "#000000");
+    const fc = rgb(palette[weft]?.hex ?? "#000000");
+    const canvas = makeCanvas(k, k);
+    const ctx = context2d(canvas);
+    const image = ctx.createImageData(k, k);
+    const half = THREAD_WIDTH / 2;
+    const t = (i: number) => (i + 0.5) / k - 0.5;
+    const across = (i: number) => 1 - THREAD_EDGE_SHADE * Math.min(1, Math.abs(t(i)) / half) ** 2;
+    const along = (i: number) => 1 - THREAD_END_SHADE * (2 * Math.abs(t(i))) ** 4;
+    const on = (i: number) => Math.abs(t(i)) <= half;
+    for (let y = 0; y < k; y++) {
+      for (let x = 0; x < k; x++) {
+        // A warp on top runs down the cell (across x, along y); a weft the other way.
+        const onTop = warpOnTop ? on(x) : on(y);
+        const shade = warpOnTop ? along(y) * across(x) : across(y) * along(x);
+        const top = warpOnTop ? wc : fc;
+        const under = warpOnTop ? fc : wc;
+        const o = (y * k + x) * 4;
+        for (let ch = 0; ch < 3; ch++) {
+          const value = onTop ? (top[ch] ?? 0) * shade : (under[ch] ?? 0) * THREAD_GAP_SHADE;
+          image.data[o + ch] = Math.max(0, Math.min(255, Math.floor(value)));
+        }
+        image.data[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    this.picture.cache.set(key, canvas);
+    return canvas;
+  }
+
+  threadDrawdown(b: Block, win: [number, number, number, number], k: number): void {
+    const [r0, r1, c0, c1] = win;
+    const v = this.picture.view;
+    const { cols, cells } = v.drawdown;
+    const [ox, oy] = this.blockOrigin(b);
+    const s = this.s;
+    const { ctx } = this;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    for (let r = r0; r < r1; r++) {
+      for (let c = c0; c < c1; c++) {
+        const tile = this.threadTile(
+          cells[r * cols + c] === 1,
+          v.warp_colors[c] ?? 0,
+          v.weft_colors[r] ?? 0,
+          k,
+        );
+        ctx.drawImage(tile, ox + c * s, oy + r * s, s, s);
+      }
+    }
+    ctx.restore();
+  }
+
+  swatches(b: Block, colors: number[], vertical: boolean): void {
+    const win = this.window(b);
+    if (!win) return;
+    const [r0, r1, c0, c1] = win;
+    const { ctx } = this;
+    const s = this.s;
+    const palette = this.picture.view.palette;
+    ctx.save();
+    ctx.strokeStyle = rgba(this.c.ink_soft, 0.55);
+    ctx.lineWidth = 1 / this.vp.dpr;
+    const from = vertical ? c0 : r0;
+    const to = vertical ? c1 : r1;
+    for (let i = from; i < to; i++) {
+      const base = rgb(palette[colors[i] ?? 0]?.hex ?? "#000000");
+      const rect = vertical ? this.cellRect(b, 0, i) : this.cellRect(b, i, 0);
+      const across = s * SWATCH_ACROSS;
+      const along = s * SWATCH_ALONG;
+      const cx = rect.x + s / 2;
+      const cy = rect.y + s / 2;
+      const [w, h] = vertical ? [across, along] : [along, across];
+      const grad = vertical
+        ? ctx.createLinearGradient(cx - across / 2, 0, cx + across / 2, 0)
+        : ctx.createLinearGradient(0, cy - across / 2, 0, cy + across / 2);
+      grad.addColorStop(0, rgba(hexOf(darker(base, 112))));
+      grad.addColorStop(0.45, rgba(hexOf(lighter(base, 108))));
+      grad.addColorStop(1, rgba(hexOf(darker(base, 118))));
+      ctx.beginPath();
+      ctx.roundRect(cx - w / 2, cy - h / 2, w, h, across / 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  numbers(): void {
+    const { ctx } = this;
+    const s = this.s;
+    const b = this.layout.blocks;
+    const size = Math.min(13, Math.max(8, s * 0.62));
+    const k = Math.max(1, this.opt.strongEvery);
+    ctx.save();
+    ctx.font = `400 ${String(size)}px "${this.theme.fonts.numerals}"`;
+    ctx.fillStyle = this.c.ink_soft;
+    ctx.textBaseline = "middle";
+    const rowsOf = (block: Block, each: (i: number) => void) => {
+      const win = this.window(block);
+      if (!win) return;
+      for (let i = win[0]; i < win[1]; i++) each(i);
+    };
+    const colsOf = (block: Block, each: (i: number) => void) => {
+      const win = this.window(block);
+      if (!win) return;
+      for (let i = win[2]; i < win[3]; i++) each(i);
+    };
+    const {
+      shaft_numbers: shafts,
+      right_numbers: right,
+      end_numbers: ends,
+      pick_numbers: picks,
+    } = b;
+    if (!shafts || !right || !ends || !picks) {
+      ctx.restore();
+      return;
+    }
+    ctx.textAlign = "right";
+    rowsOf(shafts, (r) => {
+      const rect = this.cellRect(shafts, r, 0);
+      ctx.fillText(String(shafts.rowIndex(r) + 1), rect.x + 1.7 * s, rect.y + s / 2);
+    });
+    ctx.textAlign = "center";
+    colsOf(right, (c) => {
+      const rect = this.cellRect(right, 0, c);
+      ctx.fillText(String(c + 1), rect.x + s / 2, rect.y + s / 2);
+    });
+    colsOf(ends, (c) => {
+      const n = ends.colIndex(c);
+      if (n === 0 || (n + 1) % k === 0) {
+        const rect = this.cellRect(ends, 0, c);
+        ctx.fillText(String(n + 1), rect.x + s / 2, rect.y + s / 2);
+      }
+    });
+    ctx.textAlign = "left";
+    rowsOf(picks, (r) => {
+      const n = picks.rowIndex(r);
+      if (n === 0 || (n + 1) % k === 0) {
+        const rect = this.cellRect(picks, r, 0);
+        ctx.fillText(String(n + 1), rect.x + 0.25 * s, rect.y + s / 2);
+      }
+    });
+    ctx.restore();
+  }
+}
+
+function hexOf(color: RGB): string {
+  return "#" + color.map((c) => c.toString(16).padStart(2, "0")).join("");
+}

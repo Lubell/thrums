@@ -17,7 +17,8 @@ export interface WorkerPort {
   addEventListener(type: "message", listener: (event: MessageEvent<FromWorker>) => void): void;
 }
 
-export type Readiness = { ok: true; ms: number } | { ok: false; message: string };
+export type Readiness =
+  { ok: true; ms: number; from: "snapshot" | "setup" } | { ok: false; message: string };
 
 type Result<N extends BridgeName> = BridgeResult<BridgeCalls[N]["result"]>;
 
@@ -37,7 +38,7 @@ export class BridgeClient {
     port.addEventListener("message", (event) => {
       const message = event.data;
       if (message.kind === "ready") {
-        settle({ ok: true, ms: message.ms });
+        settle({ ok: true, ms: message.ms, from: message.from });
       } else if (message.kind === "failed") {
         this.failed = true;
         settle({ ok: false, message: message.message });

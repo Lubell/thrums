@@ -1,0 +1,317 @@
+/* Colors and fonts come only from the theme's CSS variables (src/theme.ts, from
+   theme.json). Sizes in rem follow Text Size; touch targets are at least 48 px and
+   buttons side by side at least 16 px apart (MOBILE-SPEC section 5.1). */
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: calc(16px * var(--text-scale, 1));
+  -webkit-text-size-adjust: 100%;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+h1,
+h2 {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.6rem;
+}
+
+h2 {
+  font-size: 1.25rem;
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.top-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  min-height: 64px;
+  background: var(--color-paper-shade);
+  border-bottom: 1px solid var(--color-rule-strong);
+}
+
+.top-bar .title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+}
+
+/* Primary actions sit at the bottom, within thumb reach. */
+.bottom-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: var(--color-paper-shade);
+  border-top: 1px solid var(--color-rule-strong);
+}
+
+.button {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--color-rule-strong);
+  background: var(--color-paper);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.button.primary {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-paper);
+  font-weight: 600;
+  flex: 1;
+}
+
+.button.danger {
+  border-color: var(--color-error);
+  color: var(--color-error);
+}
+
+.button[aria-pressed="true"] {
+  background: var(--color-ink);
+  color: var(--color-paper);
+  border-color: var(--color-ink);
+}
+
+.button:focus-visible,
+.draft-canvas:focus-visible,
+.entry-open:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.secondary {
+  color: var(--color-ink-soft);
+}
+
+/* A result that stays until it is dismissed (never only a passing toast). */
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  margin: 0 0 16px;
+  border-radius: 10px;
+  border: 2px solid var(--color-accent);
+  background: var(--color-paper-shade);
+}
+
+.notice.problem {
+  border-color: var(--color-error);
+}
+
+.notice p {
+  flex: 1;
+  margin: 0;
+}
+
+.entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.entry {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 12px;
+  background: var(--color-paper-shade);
+  padding: 8px;
+}
+
+.entry-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  background: none;
+  border: none;
+  padding: 4px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.entry-open img,
+.entry-open .no-thumbnail {
+  width: 64px;
+  height: 64px;
+  border-radius: 6px;
+  border: 1px solid var(--color-rule-strong);
+  image-rendering: pixelated;
+  flex: none;
+  background: var(--color-paper);
+}
+
+.entry-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.entry-text strong,
+.entry-text span {
+  overflow-wrap: anywhere;
+}
+
+.viewer-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.draft-canvas {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.chip {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--color-paper-shade);
+  border: 1px solid var(--color-rule-strong);
+}
+
+.viewer-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 8px 16px;
+}
+
+.tabs {
+  display: flex;
+  gap: 16px;
+  padding: 8px 16px 0;
+  overflow-x: auto;
+}
+
+.overview {
+  display: block;
+  height: 72px;
+  width: 100%;
+  border-top: 1px solid var(--color-rule-strong);
+  touch-action: none;
+}
+
+.group {
+  border: none;
+  margin: 0 0 24px;
+  padding: 0;
+}
+
+.group legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+
+.check input {
+  width: 28px;
+  height: 28px;
+  margin: 10px;
+}
+
+dialog {
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 14px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  max-width: min(32rem, calc(100vw - 32px));
+  padding: 24px;
+}
+
+dialog::backdrop {
+  background: color-mix(in srgb, var(--color-ink) 45%, transparent);
+}
+
+dialog .choices {
+  margin-top: 24px;
+  justify-content: flex-end;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
