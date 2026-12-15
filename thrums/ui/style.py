@@ -10,6 +10,7 @@ from PySide6.QtGui import QFont, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QDialogButtonBox,
+    QHBoxLayout,
     QProxyStyle,
     QStyle,
     QStyleOption,
@@ -21,7 +22,15 @@ from thrums.ui.theme import Theme, mix
 
 UI_FONT_PX = 14
 RADIUS = 7  # panels and buttons (SPEC: 6 to 8 px)
-DIALOG_BUTTON_GAP = 16  # between a dialog's buttons, so a shaky click misses Cancel
+BUTTON_GAP = 16  # between any two buttons side by side, so a shaky click hits the right one
+DIALOG_BUTTON_GAP = BUTTON_GAP
+
+
+def button_row() -> QHBoxLayout:
+    """A row for buttons side by side, BUTTON_GAP apart (DECISIONS 2026-12-15)."""
+    row = QHBoxLayout()
+    row.setSpacing(BUTTON_GAP)
+    return row
 
 
 class ThrumsStyle(QProxyStyle):

@@ -138,6 +138,7 @@ from thrums.ui.panels.quantities import QuantitiesPanel
 from thrums.ui.panels.warnings import WarningsPanel
 from thrums.ui.panels.yarns import YarnsPanel
 from thrums.ui.render import DrawdownMode
+from thrums.ui.style import button_row
 from thrums.ui.theme import Theme
 from thrums.ui.widgets import WrappedLabel
 
@@ -1741,7 +1742,7 @@ class Sidebar(QScrollArea):
         g.addRow(_caption(self.tr("Shafts")), self.loom_shafts)
         g.addRow(_caption(self.tr("Treadles")), self.loom_treadles)
         g.addRow(_caption(self.tr("Shed")), self.loom_shed)
-        buttons = QHBoxLayout()
+        buttons = button_row()
         self.change_loom_button = QPushButton(self.tr("Change..."))
         self.edit_loom_button = QPushButton(self.tr("Edit..."))
         self.change_loom_button.clicked.connect(window.ask_change_loom)

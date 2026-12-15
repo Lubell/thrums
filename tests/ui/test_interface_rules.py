@@ -9,11 +9,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterator
-from itertools import pairwise
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QAction, QFontInfo
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
@@ -21,7 +20,7 @@ from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QComboBox,
     QDialog,
-    QDialogButtonBox,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMenu,
@@ -57,7 +56,7 @@ MIN_TEXT_PX = 14  # the interface's body text; nothing smaller
 MIN_CARD_TEXT_PT = 10  # printed loom cards, read at the loom
 MIN_TARGET_PX = 24  # WCAG 2.2 target size (minimum), 2.5.8
 MAX_GRADE = 8.0  # Flesch-Kincaid grade of each error or warning message
-MIN_BUTTON_GAP_PX = 16  # between a dialog's main button and Cancel
+MIN_BUTTON_GAP_PX = 16  # between any two buttons side by side
 
 
 def _no(_url: object) -> bool:
@@ -302,16 +301,39 @@ def _small_targets(root: QWidget) -> list[str]:
     ]
 
 
-def _tight_buttons(root: QWidget) -> list[str]:
-    """Neighboring buttons in a dialog's button row that are closer than the minimum."""
+def _tight_buttons(root: QWidget, kinds: tuple[type, ...] = (QPushButton,)) -> list[str]:
+    """Any two buttons side by side that are closer than the minimum.
+
+    Side by side means their rows overlap and no other button sits between them.
+    """
+    buttons = [
+        b
+        for b in root.findChildren(QAbstractButton)
+        if isinstance(b, kinds) and b.isVisible() and not b.objectName().startswith("qt_")
+    ]
+    rects = {b: QRect(b.mapTo(root, QPoint(0, 0)), b.size()) for b in buttons}
     out = []
-    for box in root.findChildren(QDialogButtonBox):
-        buttons = sorted((b for b in box.buttons() if b.isVisible()), key=lambda b: b.x())
-        for a, b in pairwise(buttons):
-            gap = b.x() - (a.x() + a.width())
-            if gap < MIN_BUTTON_GAP_PX:
-                out.append(f"{a.text()!r} and {b.text()!r}: {gap} px apart")
+    for a in buttons:
+        ra = rects[a]
+        right = [
+            b
+            for b in buttons
+            if b is not a
+            and rects[b].left() >= ra.left() + ra.width() // 2
+            and rects[b].top() < ra.bottom()
+            and rects[b].bottom() > ra.top()
+        ]
+        if not right:
+            continue
+        b = min(right, key=lambda x: rects[x].left())
+        gap = rects[b].left() - (ra.left() + ra.width())
+        if gap < MIN_BUTTON_GAP_PX:
+            out.append(f"{_label(a)} and {_label(b)}: {gap} px apart")
     return out
+
+
+def _label(button: QAbstractButton) -> str:
+    return repr(button.text() or button.toolTip() or button.objectName())
 
 
 def test_message_box_buttons_are_far_enough_apart(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
@@ -362,6 +384,35 @@ def test_dialog_text_and_targets_are_large_enough(
                 assert button.text() or button.toolTip(), "a button with no words"
     finally:
         dialog.reject()
+
+
+@pytest.mark.parametrize("size", ["normal", "larger"])
+def test_buttons_side_by_side_are_far_enough_apart(
+    size: str, thrums_app: ThrumsApp, qtbot: QtBot
+) -> None:
+    """Change... and Edit... in the Loom section, and every other pair (DECISIONS 2026-12-15)."""
+    thrums_app.set_text_size(size)
+    w = _open_everything(thrums_app, qtbot)
+    try:
+        assert _tight_buttons(w) == []
+    finally:
+        thrums_app.set_text_size("normal")
+
+
+def test_the_button_gap_check_finds_what_it_should(qtbot: QtBot) -> None:
+    holder = QWidget()
+    qtbot.addWidget(holder)
+    row = QHBoxLayout(holder)
+    row.setSpacing(4)
+    row.addWidget(QPushButton("Change..."))
+    row.addWidget(QPushButton("Edit..."))
+    holder.show()
+    qtbot.waitExposed(holder)
+    assert _tight_buttons(holder) == ["'Change...' and 'Edit...': 4 px apart"]
+    row.setSpacing(MIN_BUTTON_GAP_PX)
+    holder.adjustSize()
+    QTest.qWait(10)
+    assert _tight_buttons(holder) == []
 
 
 def test_draft_cells_and_numbers_are_large_enough_at_the_start() -> None:

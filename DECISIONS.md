@@ -537,3 +537,10 @@ Decisions (user request: fix the six persona walkthrough findings, plus Ctrl+S a
 - **Button spacing:** at least 16 px between neighboring buttons in a dialog's button row, including message boxes. A small proxy style (`ThrumsStyle`, Fusion underneath) sets the button box spacing; the check measures it in 15 dialogs and a message box.
 - **Ctrl+S after Save As:** a test opens Qt's own file chooser, picks a name, then presses Ctrl+S. Without a fix the keystroke went nowhere, because the window did not get the keyboard back when the chooser closed (offscreen, at least). Now every file chooser hands the keyboard back to its window (`MainWindow._after_chooser`).
 - **mypy covers `scripts/`** (pyproject `files`). `make_paper_texture.py` passes `b"PNG"` as the format. `persona_walkthrough.py` has two narrow ignores: the optional `anthropic` package, and a missing `__getitem__` in PySide6's QKeySequence stubs.
+
+## 2026-12-15: Persona fixes, review
+
+Decisions (user review of the persona fixes):
+- **Approved as built:** saves shown in the sidebar File row and the window title (no dialog); refused grid clicks keep the red flash and the status message; the sidebar spacing at 1024 x 700; the Evening error color #E07B69.
+- **Rule for the sidebar's room:** when the sidebar runs out of room, collapse rarely used sections by default. Do not reduce its spacing or padding any further.
+- **Button spacing, any two buttons side by side:** the 16 px rule now covers every pair of buttons in a row, not only a dialog's main button and Cancel. `style.button_row()` makes such rows; the check measures the main window with every sidebar section open (at Normal and Larger text) and 15 dialogs. Widened: Change... and Edit... (Loom), Library... and New..., Colors and Edit... (Yarns), Add and Edit... (Palette), and the color buttons in Color Sequence. Toolbar and palette chips are not buttons with words and are not covered.

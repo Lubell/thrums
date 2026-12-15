@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QAbstractButton,
     QButtonGroup,
     QGridLayout,
-    QHBoxLayout,
     QMenu,
     QPushButton,
     QVBoxLayout,
@@ -28,6 +27,7 @@ from thrums.core.colors import SWATCHES
 from thrums.core.model import Color, Draft
 from thrums.core.validate import format_indices
 from thrums.ui.assets import qcolor
+from thrums.ui.style import button_row
 from thrums.ui.theme import Theme, relative_luminance
 from thrums.ui.widgets import WrappedLabel
 
@@ -145,7 +145,7 @@ class PalettePanel(QWidget):
         self.info = WrappedLabel()
         self.info.setProperty("role", "caption")
         col.addWidget(self.info)
-        row = QHBoxLayout()
+        row = button_row()
         self.add_button = QPushButton(self.tr("Add"))
         self.add_menu = QMenu(self.add_button)
         self.add_button.setMenu(self.add_menu)
@@ -157,7 +157,7 @@ class PalettePanel(QWidget):
         row.addWidget(self.add_button, 1)
         row.addWidget(self.edit_button, 1)
         col.addLayout(row)
-        second = QHBoxLayout()
+        second = button_row()
         second.addWidget(self.remove_button, 1)
         second.addStretch(1)
         col.addLayout(second)
