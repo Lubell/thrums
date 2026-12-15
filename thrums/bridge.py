@@ -63,7 +63,7 @@ _next_id = 0
 class BridgeError(Exception):
     """A request that cannot be done. ``code`` is for the program, ``message`` for people."""
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(self, message: str, code: str) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
@@ -99,7 +99,7 @@ def _error(code: str, message: str) -> Result:
 def _document(doc_id: str) -> Document:
     doc = _documents.get(doc_id)
     if doc is None:
-        raise BridgeError("no_such_draft", "That draft is not open any more.")
+        raise BridgeError("That draft is not open any more.", "no_such_draft")
     return doc
 
 
@@ -147,8 +147,7 @@ def open_bytes(data: bytes, filename: str) -> Result:
             draft, notes = loads_wif(bytes(data))
         else:
             raise BridgeError(
-                "unknown_type",
-                f"{filename}: Thrums opens {THRUMS_EXT} and {WIF_EXT} files.",
+                f"{filename}: Thrums opens {THRUMS_EXT} and {WIF_EXT} files.", "unknown_type"
             )
     except NewerVersionError as exc:
         raise NewerVersionError(f"{filename}: {exc}", exc.version) from None
@@ -163,10 +162,10 @@ def new_draft(loom_preset_id: str, num_ends: int, num_picks: int) -> Result:
     """A new, empty draft for a built-in loom preset."""
     preset = load_presets(LOOM_PRESETS_DIR, None).get(loom_preset_id)
     if preset is None:
-        raise BridgeError("no_such_loom", "That loom is not in the list of looms.")
+        raise BridgeError("That loom is not in the list of looms.", "no_such_loom")
     for count, what in ((num_ends, "ends"), (num_picks, "picks")):
         if not isinstance(count, int) or not 1 <= count <= MAX_THREADS:
-            raise BridgeError("bad_size", f"The number of {what} must be 1 to {MAX_THREADS}.")
+            raise BridgeError(f"The number of {what} must be 1 to {MAX_THREADS}.", "bad_size")
     doc_id = _add(Draft.new(preset.profile, num_ends, num_picks))
     return {"doc_id": doc_id, "summary": _summary(doc_id)}
 
@@ -191,7 +190,7 @@ def _convention(value: str | dict[str, Any]) -> Convention:
             return PRESETS[ConventionName(value)]
         except (ValueError, KeyError):
             raise BridgeError(
-                "bad_layout", f"There is no drafting layout called {value}."
+                f"There is no drafting layout called {value}.", "bad_layout"
             ) from None
     try:
         return Convention(
@@ -201,7 +200,7 @@ def _convention(value: str | dict[str, Any]) -> Convention:
             filled_means=ShedType(str(value.get("filled_means", "rising")).upper()),
         )
     except (AttributeError, ValueError):
-        raise BridgeError("bad_layout", "That drafting layout is not complete.") from None
+        raise BridgeError("That drafting layout is not complete.", "bad_layout") from None
 
 
 def _grid(grid: BoolGrid) -> Result:
@@ -295,19 +294,19 @@ def _arg(command: dict[str, Any], key: str, kind: type, *, optional: bool = Fals
     if key not in command or command[key] is None:
         if optional:
             return None
-        raise BridgeError("bad_command", f"The change is missing its {key}.")
+        raise BridgeError(f"The change is missing its {key}.", "bad_command")
     value = command[key]
     if kind is int and (isinstance(value, bool) or not isinstance(value, int)):
-        raise BridgeError("bad_command", f"The change's {key} must be a whole number.")
+        raise BridgeError(f"The change's {key} must be a whole number.", "bad_command")
     if kind is not int and not isinstance(value, kind):
-        raise BridgeError("bad_command", f"The change's {key} is not valid.")
+        raise BridgeError(f"The change's {key} is not valid.", "bad_command")
     return value
 
 
 def _quadrant(command: dict[str, Any]) -> Quadrant:
     q = _QUADRANTS.get(str(command.get("quadrant", "")).lower())
     if q is None:
-        raise BridgeError("bad_command", "The change does not say which grid it is for.")
+        raise BridgeError("The change does not say which grid it is for.", "bad_command")
     return q
 
 
@@ -320,7 +319,7 @@ def _cells(command: dict[str, Any]) -> list[tuple[int, int]]:
             and len(cell) == 2
             and all(isinstance(x, int) and not isinstance(x, bool) for x in cell)
         ):
-            raise BridgeError("bad_command", "Each cell must be a [row, column] pair.")
+            raise BridgeError("Each cell must be a [row, column] pair.", "bad_command")
         out.append((int(cell[0]), int(cell[1])))
     return out
 
@@ -328,7 +327,7 @@ def _cells(command: dict[str, Any]) -> list[tuple[int, int]]:
 def _ints(command: dict[str, Any], key: str) -> list[int]:
     values = _arg(command, key, list)
     if not all(isinstance(x, int) and not isinstance(x, bool) for x in values):
-        raise BridgeError("bad_command", f"The change's {key} must be whole numbers.")
+        raise BridgeError(f"The change's {key} must be whole numbers.", "bad_command")
     return [int(x) for x in values]
 
 
@@ -355,7 +354,7 @@ def _command(command: dict[str, Any]) -> Command:
         color = _ints(command, "color") if sequence else _arg(command, "color", int)
         cls = SetWarpColor if kind == "set_warp_color" else SetWeftColor
         return cls(_ints(command, "indices"), color, stroke=stroke)
-    raise BridgeError("unknown_command", f"Thrums does not know the change {kind!r}.")
+    raise BridgeError(f"Thrums does not know the change {kind!r}.", "unknown_command")
 
 
 class _Changes:
@@ -402,7 +401,7 @@ def execute(doc_id: str, command: dict[str, Any]) -> Result:
     it was, and ``refused`` gives the reasons (``ok`` is still True: nothing failed)."""
     doc = _document(doc_id)
     if not isinstance(command, dict):
-        raise BridgeError("bad_command", "The change is not valid.")
+        raise BridgeError("The change is not valid.", "bad_command")
     if command.get("type") == "end_stroke":
         doc.end_merge()
         return {"applied": True, "refused": [], "changed_region": _Changes(doc).result()}
@@ -447,7 +446,7 @@ def save_bytes(doc_id: str, fmt: str = "thrums") -> Result:
         data = write_wif(doc.draft).encode("utf-8")
         ext = WIF_EXT
     else:
-        raise BridgeError("bad_format", f"Thrums saves {THRUMS_EXT} and {WIF_EXT} files.")
+        raise BridgeError(f"Thrums saves {THRUMS_EXT} and {WIF_EXT} files.", "bad_format")
     return {"data": data, "extension": ext, "summary": _summary(doc_id)}
 
 
