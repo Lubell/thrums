@@ -72,5 +72,6 @@ def test_absolute_xdg_folders_are_followed_on_every_system(
 ) -> None:
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "st"))
-    assert paths.config_dir() == tmp_path / "cfg" / paths.APP
-    assert paths.state_dir() == tmp_path / "st" / paths.APP
+    # Compared as text: Windows paths compare equal whatever the case.
+    assert str(paths.config_dir()) == str(tmp_path / "cfg" / "thrums")
+    assert str(paths.state_dir()) == str(tmp_path / "st" / "thrums")
