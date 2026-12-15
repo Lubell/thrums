@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from thrums.core.loom import LoomProfile, PresetLibrary
-from thrums.core.model import Draft
+from thrums.core.model import MAX_THREADS, Draft
 from thrums.ui.dialogs.common import loom_summary, tr
 from thrums.ui.dialogs.loom_browser import LoomBrowser
 from thrums.ui.dialogs.loom_editor import LoomEditor
@@ -29,7 +29,7 @@ from thrums.ui.widgets import WrappedLabel
 
 DEFAULT_LOOM_ID = "generic/jack-4s-6t"  # until the user has chosen one
 DEFAULT_SIZE = 24
-MAX_SIZE = 4000
+MAX_SIZE = MAX_THREADS
 
 
 class NewDraftDialog(QDialog):

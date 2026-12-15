@@ -6,6 +6,8 @@ import { defineConfig } from "vite";
 export default defineConfig({
   base: "./",
   build: { outDir: "dist", sourcemap: true },
+  // The Python worker is an ES module; Pyodide itself is loaded from public/pyodide/.
+  worker: { format: "es" },
   test: {
     include: ["tests/unit/**/*.test.ts", "tests/pyodide/**/*.test.ts"],
     environment: "node",

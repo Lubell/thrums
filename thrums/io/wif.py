@@ -628,6 +628,17 @@ def _decode(data: bytes) -> str:
         return data.decode("cp1252", errors="replace")  # older Windows programs
 
 
+def loads_wif(data: bytes) -> tuple[Draft, list[str]]:
+    """Read a WIF file's bytes (for files that are not on disk, such as the web app's).
+    Errors say what is wrong without naming a file; notes say what was not read as-is."""
+    try:
+        return read_wif(_decode(data))
+    except DraftFormatError:
+        raise
+    except ValueError as exc:  # a value the model refuses
+        raise DraftFormatError(str(exc)) from None
+
+
 def load_wif(path: Path) -> tuple[Draft, list[str]]:
     """Read a WIF file. Errors name the file; notes say what was not read as-is."""
     path = Path(path)
@@ -636,10 +647,8 @@ def load_wif(path: Path) -> tuple[Draft, list[str]]:
     except OSError as exc:
         raise DraftFormatError(f"{path}: {exc.strerror or exc}") from None
     try:
-        return read_wif(_decode(data))
+        return loads_wif(data)
     except DraftFormatError as exc:
-        raise DraftFormatError(f"{path} could not be read as a WIF file: {exc}") from None
-    except ValueError as exc:  # a value the model refuses
         raise DraftFormatError(f"{path} could not be read as a WIF file: {exc}") from None
 
 

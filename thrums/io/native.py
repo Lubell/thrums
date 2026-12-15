@@ -479,6 +479,22 @@ def draft_from_dict(data: Any) -> Draft:
     )
 
 
+def loads(text: str) -> Draft:
+    """Read a ``.thrums`` draft from its text (for files that are not on disk, such as
+    the web app's). Errors say what is wrong without naming a file."""
+    if not text.strip():
+        raise DraftFormatError("the file is empty")
+    try:
+        data = json.loads(text)
+    except RecursionError:
+        raise DraftFormatError("the file is damaged and cannot be read") from None
+    except json.JSONDecodeError as exc:
+        raise DraftFormatError(
+            f"the file is damaged and cannot be read (line {exc.lineno}, column {exc.colno})"
+        ) from None
+    return draft_from_dict(data)
+
+
 def load(path: Path) -> Draft:
     """Read a ``.thrums`` file. Errors name the file and the problem."""
     try:
@@ -489,19 +505,8 @@ def load(path: Path) -> Draft:
         raise DraftFormatError(f"{path}: cannot read file ({exc.strerror})") from None
     except UnicodeDecodeError:
         raise DraftFormatError(f"{path}: not a text file") from None
-    if not text.strip():
-        raise DraftFormatError(f"{path}: the file is empty")
     try:
-        data = json.loads(text)
-    except RecursionError:
-        raise DraftFormatError(f"{path}: the file is damaged and cannot be read") from None
-    except json.JSONDecodeError as exc:
-        raise DraftFormatError(
-            f"{path}: the file is damaged and cannot be read (line {exc.lineno}, "
-            f"column {exc.colno})"
-        ) from None
-    try:
-        return draft_from_dict(data)
+        return loads(text)
     except NewerVersionError as exc:
         raise NewerVersionError(f"{path}: {exc}", exc.version) from None
     except DraftFormatError as exc:

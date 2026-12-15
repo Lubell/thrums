@@ -33,6 +33,10 @@ class ControlMode(Enum):
     LIFTPLAN = "LIFTPLAN"
 
 
+MAX_THREADS = 4000
+"""The most ends or picks a draft may have (the New Draft and Resize limits)."""
+
+
 class Quadrant(Enum):
     THREADING = "THREADING"
     TIEUP = "TIEUP"

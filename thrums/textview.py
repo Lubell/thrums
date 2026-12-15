@@ -105,15 +105,8 @@ def render_draft_in(draft: Draft, convention: Convention, mode: TextMode = TextM
     label_w = len(str(max(shafts, picks, 1)))
     left_w = max(ends, len("Threading"))
 
-    shaft_order = list(range(shafts))
-    if convention.threading_above:
-        shaft_order.reverse()  # shaft 1 at the bottom, next to the drawdown
-    end_order = list(range(ends))
-    if convention.end1_right:
-        end_order.reverse()
-    pick_order = list(range(picks))
-    if not convention.picks_top_down:
-        pick_order.reverse()
+    order = convention.layout(shafts, ends, picks)
+    shaft_order, end_order, pick_order = order.shaft_order, order.end_order, order.pick_order
 
     threading = draft.threading.T[shaft_order][:, end_order]
     dd = compute_drawdown(draft)[pick_order][:, end_order]
