@@ -35,6 +35,8 @@ A WIF file does not say which loom it was made for, so a draft opened from one g
 
 You can choose to include the whole draft or just the cloth.
 
+If the filled squares of the tie-up (or liftplan) mean the other motion from your loom's shed, for example in the American layout on a sinking-shed loom, the picture says so in a line below the draft, such as *Filled tie-up squares: shafts that rise*. Anyone weaving from the picture then ties up the right shafts.
+
 ## After an export: Open or Show in Folder
 
 When **Export WIF...**, **Export Image...** or **Export Loom Cards...** has saved its file, a small window tells you where it went, for example *Loom cards saved to /home/you/Documents/towel.pdf*.

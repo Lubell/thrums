@@ -14,7 +14,7 @@ Thrums remembers the loom you chose last and uses it for your next new draft.
 
 ## Change the loom of a draft you already have
 
-Choose **Draft > Change Loom...** (Ctrl+L), pick a loom, and click **Use This Loom**. You can also open the **Loom** section of the sidebar (click its heading) and click **Change...**.
+Choose **Draft > Change Loom...** (Ctrl+L), pick a loom, and click **Use This Loom**. You can also click **Change...** in the **Loom** section of the sidebar.
 
 ![The Change Loom window with the list of looms and a description of the selected one](images/change-loom-dialog.png)
 

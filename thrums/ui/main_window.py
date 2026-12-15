@@ -1717,8 +1717,8 @@ class Section(QFrame):
 
 
 class Sidebar(QScrollArea):
-    """Right-hand panels. Only Draft starts expanded; the others start collapsed, with their
-    headings (and counts or summaries) still showing (DECISIONS 2026-12-11, 2026-12-15)."""
+    """Right-hand panels. Only Draft and Loom start expanded; the others start collapsed,
+    with their headings (and counts or summaries) still showing (DECISIONS 2026-12-11)."""
 
     def __init__(self, window: MainWindow) -> None:
         super().__init__(window)
@@ -1741,6 +1741,7 @@ class Sidebar(QScrollArea):
         self.size_value.setObjectName("size_value")
         self.size_value.setToolTip(self.tr("Change the size of the draft (Resize Draft)"))
         self.size_value.clicked.connect(window.ask_resize)
+        self.size_value.setCursor(Qt.CursorShape.PointingHandCursor)
         self.mode_value = QLabel()
         self.editing_value = QLabel()
         self.file_value = WrappedLabel()
@@ -1751,9 +1752,7 @@ class Sidebar(QScrollArea):
         f.addRow(_caption(self.tr("Editing")), self.editing_value)
         f.addRow(_caption(self.tr("File")), self.file_value)
 
-        # Loom starts closed: it is set once per draft, and the status bar names the loom.
-        # Closing it made room for the Size button at 1024 x 700 (DECISIONS 2026-12-15).
-        self.loom_section = Section(self.tr("Loom"), inner, expanded=False)
+        self.loom_section = Section(self.tr("Loom"), inner)
         self.loom_name = WrappedLabel()
         self.loom_shafts = QLabel()
         self.loom_treadles = QLabel()
@@ -1854,11 +1853,6 @@ class Sidebar(QScrollArea):
         )
         self.loom_shed.setText(
             self.tr("Rising") if loom.shed_type is ShedType.RISING else self.tr("Sinking")
-        )
-        self.loom_section.set_summary(
-            self.tr("{0} shafts, rising shed").format(loom.num_shafts)
-            if loom.shed_type is ShedType.RISING
-            else self.tr("{0} shafts, sinking shed").format(loom.num_shafts)
         )
 
     def file_text(self) -> str:

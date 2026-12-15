@@ -3,9 +3,9 @@
 
 The installer installs from this working tree (THRUMS_SOURCE), with packages from uv's
 existing cache, and skips the system library check (THRUMS_SKIP_SYSTEM=1), so it changes
-nothing outside the temporary folder. uv may check its package index over the network
-(offline, it can only resolve when that index is already cached), which takes about a
-second.
+nothing outside the temporary folder. uv checks its package index over the network
+(offline, it can only resolve when that index is already cached), so the install test
+is marked `network`: offline it is skipped, and the run's summary says "no network".
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -25,6 +26,19 @@ SCRIPT = ROOT / "install.sh"
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux" or shutil.which("uv") is None, reason="Linux with uv only"
 )
+
+
+INDEX = ("pypi.org", 443)  # where uv checks its package index
+NO_NETWORK = "no network: install.sh needs uv to reach pypi.org"
+
+
+def require_network(address: tuple[str, int] = INDEX) -> None:
+    """Skip, saying so, when the package index cannot be reached. Never a silent pass:
+    pytest lists the skip and its reason at the end of every run (-ra)."""
+    try:
+        socket.create_connection(address, timeout=5).close()
+    except OSError:
+        pytest.skip(NO_NETWORK)
 
 
 def _uv_cache() -> str:
@@ -66,7 +80,9 @@ def _exec_line(desktop: Path) -> list[str]:
     return shlex.split(line.removeprefix("Exec="))
 
 
+@pytest.mark.network
 def test_install_update_and_uninstall(home: Path) -> None:
+    require_network()
     data = home / ".local" / "share"
     desktop = data / "applications" / "thrums.desktop"
     program = home / ".local" / "bin" / "thrums"
@@ -124,3 +140,14 @@ def test_a_failure_points_to_the_guide(home: Path) -> None:
     assert result.returncode == 1
     assert "Thrums was not installed." in result.stderr
     assert "https://lubell.github.io/thrums/install/#if-something-goes-wrong" in result.stderr
+
+
+def test_offline_the_install_test_is_skipped_and_says_why(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unreachable(*_args: object, **_kwargs: object) -> socket.socket:
+        raise OSError("Network is unreachable")
+
+    monkeypatch.setattr(socket, "create_connection", unreachable)
+    with pytest.raises(pytest.skip.Exception, match=r"^no network: "):
+        require_network()

@@ -11,6 +11,7 @@ treadling and there is no tie-up.
 
 from __future__ import annotations
 
+import re
 from enum import Enum
 
 from thrums.convention import Convention
@@ -43,11 +44,15 @@ def drawdown_lines(draft: Draft, mode: TextMode = TextMode.ASCII) -> list[str]:
 
 
 def describe_loom(draft: Draft) -> str:
+    """ "Generic jack loom, 4 shafts, 6 treadles, rising shed, treadling". Counts already
+    in the loom's name are not repeated."""
     loom = draft.loom
-    parts = [loom.name or loom.loom_type.value.replace("_", " ").lower()]
-    parts.append(f"{loom.num_shafts} shafts")
+    name = loom.name or loom.loom_type.value.replace("_", " ").lower()
+    parts = [name]
+    counts = [f"{loom.num_shafts} shafts"]
     if loom.control_mode is ControlMode.TREADLE:
-        parts.append(f"{loom.num_treadles} treadles")
+        counts.append(f"{loom.num_treadles} treadles")
+    parts += [c for c in counts if not re.search(rf"(?<!\d){c}\b", name, re.IGNORECASE)]
     parts.append("rising shed" if loom.shed_type is ShedType.RISING else "sinking shed")
     parts.append("treadling" if loom.control_mode is ControlMode.TREADLE else "liftplan")
     return ", ".join(parts)

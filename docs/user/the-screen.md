@@ -30,9 +30,9 @@ In the tie-up (or the liftplan), a filled square normally means what your loom d
 
 ## The sidebar sections
 
-Only **Draft** is open when Thrums starts. Click any heading to open it; a closed heading still shows a short summary, such as **Loom - 4 shafts, rising shed**.
+**Draft** and **Loom** are open when Thrums starts. Click any heading to open or close its section. A closed **Draft** section still shows the title, such as **Draft - Point twill towel**.
 
-- **Draft**: the title and the size of the draft, whether it uses a treadling or a liftplan, whether you are editing threads or drawing the cloth, and **File**: whether the draft is saved (for example *Saved as towel.thrums*, or *towel.thrums, with unsaved changes*). Click the size (for example **36 ends, 30 picks**) to make the draft bigger or smaller.
+- **Draft**: the title and the size of the draft, whether it uses a treadling or a liftplan, whether you are editing threads or drawing the cloth, and **File**: whether the draft is saved (for example *Saved as towel.thrums*, or *towel.thrums, with unsaved changes*). The size is underlined, like a link on a web page: click it (for example **36 ends, 30 picks**) to make the draft bigger or smaller.
 - **Loom**: the loom this draft is for. **Change...** picks a different loom; **Edit...** adjusts this one. See **[Your loom](your-loom.md)**.
 - **Cloth**: the sett (ends per centimeter or inch) and picks per centimeter or inch.
 - **Yarns**: the yarns in this draft.

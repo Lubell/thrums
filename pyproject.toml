@@ -79,6 +79,7 @@ testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
 markers = [
     "perf: performance budget tests (deselect with -m 'not perf')",
+    "network: needs the internet; skipped, with the reason shown, when offline",
 ]
 qt_api = "pyside6"
 pythonpath = ["."]

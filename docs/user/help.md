@@ -21,7 +21,7 @@ The drawdown is drawn for you from the threading, tie-up and treadling, so you c
 
 ## "The cloth looks inside out"
 
-Some drafts are written for looms where the treadles **lower** shafts (a sinking shed), others for looms where they **lift** them (a rising shed). The heading of the **Loom** section in the sidebar says which yours is, for example **Loom - 4 shafts, rising shed**. If the draft you are copying was written for the other kind, choose **Draft > Flip Shed**: the tie-up stays the same, and the loom switches between rising and sinking. To change your loom itself, use **Draft > Edit Loom...**.
+Some drafts are written for looms where the treadles **lower** shafts (a sinking shed), others for looms where they **lift** them (a rising shed). The **Shed** line in the **Loom** section of the sidebar says which yours is. If the draft you are copying was written for the other kind, choose **Draft > Flip Shed**: the tie-up stays the same, and the loom switches between rising and sinking. To change your loom itself, use **Draft > Edit Loom...**.
 
 If you see a label such as **Filled = shaft rises** by the tie-up, the filled squares do not mean what your loom does. See **[Which shafts does a filled square mean?](the-screen.md#which-shafts-does-a-filled-square-mean)**.
 
@@ -51,7 +51,7 @@ See the end of **[Install Thrums](install.md#if-something-goes-wrong)**.
 
 ## Getting help
 
-Open an issue at **https://github.com/Lubell/thrums/issues** (you need a free GitHub account). Please include:
+Open an issue at **[github.com/Lubell/thrums/issues](https://github.com/Lubell/thrums/issues)** (you need a free GitHub account). Please include:
 
 - what you were trying to do,
 - what happened instead,

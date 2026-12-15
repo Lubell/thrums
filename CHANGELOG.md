@@ -5,15 +5,18 @@ One entry per completed stage (see `SPEC.md` section 12).
 ## After stage 18: user guide, website and three usability items
 
 - A label by the tie-up, such as "Filled = shaft rises", when the drafting layout's filled cells mean the other motion from the loom's shed (DECISIONS 2026-12-15).
-- The draft size in the sidebar is a button that opens Resize Draft. To make room, the Loom section starts closed, with a summary in its heading ("Loom - 4 shafts, rising shed").
+- The draft size in the sidebar is a link-style button that opens Resize Draft.
+- Loom cards, image headers and text views no longer repeat a loom's shafts and treadles when its name already has them.
+- Exported images (and `thrums render`) get a line below the drawing, such as "Filled tie-up squares: shafts that rise", when the layout and the shed disagree.
+- A weekly workflow checks the guide's links to other websites and opens an issue when one is broken; it never blocks a deploy.
 - Help > User Guide opens the guide's website.
 - Persona review follow-ups: 16 px between any two buttons side by side (Loom, Yarns, Palette, Color Sequence); sidebar room rule recorded.
 - The user guide (`docs/user/`) and `install.sh` are in the repository, up to date with the app, with fresh screenshots. The README starts with the guide and the install line.
 - The guide is published as a website with Zensical 0.1.6 (`scripts/build_site.py`, `zensical.toml`), in the app's colors and fonts, with search, by `.github/workflows/user-guide.yml` on every push to main.
-- Dev dependencies added: Pillow, Zensical (pinned).
+- Dev dependencies added: Pillow, Zensical (pinned). New pytest marker: `network`.
 - Tests:
   - New: `tests/ui/test_extras.py` (the notation label, the size button, shortcuts that confirm like menus, Help > User Guide), `tests/ui/test_user_guide.py` (every menu path in the guide exists), `tests/test_install_script.py` (install, update, uninstall in a temporary home folder), `tests/test_site.py` (the site builds strictly, in order, readable), and a button-gap check over the main window in `tests/ui/test_interface_rules.py`.
-  - Changed: `test_only_draft_and_loom_start_expanded` is now `test_only_draft_starts_expanded` (Loom starts closed, by the new sidebar rule), and it also checks the Loom summary.
+  - Also new: `tests/test_loom_details.py` (loom details said once; the notation line in exports). The install test is marked `network` and is skipped, with the reason shown, when offline.
   - No snapshot images changed.
 
 ## After stage 18: persona fixes

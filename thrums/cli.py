@@ -534,6 +534,7 @@ def cmd_render(args: argparse.Namespace) -> int:
         drawdown=DrawdownMode(args.drawdown),
         header=not args.no_header,
         cloth_only=args.cloth_only,
+        notation=True,
     )
     theme = THEMES[args.theme]
     if fmt is ImageFormat.PNG:
