@@ -43,6 +43,24 @@ class Convention:
                 return name
         return ConventionName.CUSTOM
 
+    def layout(self, shafts: int, ends: int, picks: int) -> Layout:
+        """Which shaft, end and pick each displayed row or column shows (0-based).
+
+        Shaft 1 is always next to the drawdown: the bottom threading row when the
+        threading is above, the top row when it is below. The desktop canvas, the text
+        view and the web app (through thrums/bridge.py) all lay drafts out with this.
+        """
+        shaft_order = list(range(shafts))
+        if self.threading_above:
+            shaft_order.reverse()  # shaft 1 at the bottom, next to the drawdown
+        end_order = list(range(ends))
+        if self.end1_right:
+            end_order.reverse()
+        pick_order = list(range(picks))
+        if not self.picks_top_down:
+            pick_order.reverse()
+        return Layout(shaft_order, end_order, pick_order)
+
     def displayed_selection(self, stored: BoolGrid, shed: ShedType) -> BoolGrid:
         """Tie-up or liftplan cells as shown in this notation.
 
@@ -51,6 +69,22 @@ class Convention:
         speaks of the other motion, the complement is shown.
         """
         return stored if shed is self.filled_means else np.logical_not(stored)
+
+
+@dataclass(frozen=True)
+class Layout:
+    """Display order: entry i is the shaft, end or pick shown in row or column i.
+
+    Treadle 1 and shaft 1 of the tie-up and liftplan columns are always next to the
+    drawdown (the leftmost column), so treadles and liftplan shafts keep their order.
+    """
+
+    shaft_order: list[int]
+    """Threading and tie-up rows, top to bottom."""
+    end_order: list[int]
+    """Threading and drawdown columns, left to right."""
+    pick_order: list[int]
+    """Drawdown and treadling (or liftplan) rows, top to bottom."""
 
 
 AMERICAN = Convention(

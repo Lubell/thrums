@@ -2,6 +2,14 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage M1: core in the browser
+
+- `thrums/bridge.py`: the web app's way into Thrums, JSON in and out, grids as byte buffers, drafts held by id, every change through the desktop's commands (undo, validation and refusals as on the desktop), plain error messages and never a traceback.
+- `thrums/convention.py` lays drafts out for both the text view and the web app (`Convention.layout()`); `thrums/io` reads .thrums and WIF files from memory (`loads`, `loads_wif`).
+- `web/`: Python (Pyodide 314.0.8) runs Thrums in a Web Worker, from the app's own files: Pyodide, its packages and the thrums wheel built from the checkout (`web/scripts/prepare-python.mjs`). A typed client (`web/src/bridge/`) calls it. The placeholder page starts it and can open a draft.
+- The bridge contract (`tests/bridge_contract.py`) runs on the desktop and in Pyodide on all 12 draft fixtures, and the results are equal: drawdowns in three layouts, edits, undo, saved files, errors. Files saved on either side open on the other as the same drafts.
+- Tests: new `tests/test_bridge.py`, `web/tests/pyodide/bridge.test.ts`, `web/tests/unit/client.test.ts`, `web/tests/e2e/bridge.spec.ts`; `tests/test_no_qt.py` now includes thrums.bridge. No snapshot images changed.
+
 ## Stage M0: groundwork for the phone and tablet app
 
 - PySide6 is the optional `gui` extra: `thrums` without extras installs no Qt. The window, `thrums render` and PDF loom cards say what to install when it is missing.

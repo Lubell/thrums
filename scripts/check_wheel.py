@@ -21,6 +21,7 @@ TAG_PREFIX = "desktop-v"
 REQUIRED = (
     "thrums/__init__.py",
     "thrums/cli.py",
+    "thrums/bridge.py",  # the web app calls Thrums through it (MOBILE-SPEC section 4)
     "thrums/core/__init__.py",
     "thrums/io/__init__.py",
     "thrums/app/__init__.py",

@@ -6,7 +6,7 @@ Thrums installs its Python dependencies with `uv`. Qt (PySide6) is the optional 
 
 - [`uv`](https://docs.astral.sh/uv/) (it downloads Python 3.12 automatically if needed)
 - `git`
-- [Node.js](https://nodejs.org/) 20.19 or newer, for the web app in `web/` (`scripts/check-web.sh`, which `scripts/check.sh` runs). The first run downloads Playwright's Chromium (about 130 MB) into `~/.cache/ms-playwright`, and Pyodide's packages (about 10 MB) into `web/node_modules`.
+- [Node.js](https://nodejs.org/) 20.19 or newer, for the web app in `web/` (`scripts/check-web.sh`, which `scripts/check.sh` runs). The first run downloads Playwright's Chromium (about 130 MB) into `~/.cache/ms-playwright`, and Pyodide's packages: the ones the app ships (about 4 MB) into `web/.pyodide-cache`, and for one more test into `web/node_modules`. The app's Python files are built with `uv`.
 
 ## GUI runtime libraries
 

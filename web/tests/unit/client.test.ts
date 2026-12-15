@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { BridgeClient, type WorkerPort } from "../../src/bridge/client";
+import { NOT_READY, type FromWorker, type ToWorker } from "../../src/bridge/protocol";
+
+class FakeWorker implements WorkerPort {
+  sent: ToWorker[] = [];
+  private listener: ((event: MessageEvent<FromWorker>) => void) | null = null;
+  postMessage(message: ToWorker): void {
+    this.sent.push(message);
+  }
+  addEventListener(_type: "message", listener: (event: MessageEvent<FromWorker>) => void): void {
+    this.listener = listener;
+  }
+  reply(message: FromWorker): void {
+    this.listener?.({ data: message } as MessageEvent<FromWorker>);
+  }
+}
+
+const URLS = { indexURL: "https://app.example/pyodide/", pythonURL: "https://app.example/python/" };
+
+describe("BridgeClient", () => {
+  it("starts the worker with the app's own files", () => {
+    const worker = new FakeWorker();
+    new BridgeClient(worker, URLS);
+    expect(worker.sent).toEqual([{ kind: "start", ...URLS }]);
+  });
+
+  it("matches answers to calls, in any order", async () => {
+    const worker = new FakeWorker();
+    const client = new BridgeClient(worker, URLS);
+    const first = client.view("d1", "european");
+    const second = client.undo("d1");
+    expect(worker.sent.slice(1)).toEqual([
+      { kind: "call", id: 1, name: "view", args: ["d1", "european"] },
+      { kind: "call", id: 2, name: "undo", args: ["d1"] },
+    ]);
+    worker.reply({ kind: "result", id: 2, result: { ok: true, done: false } });
+    worker.reply({
+      kind: "result",
+      id: 1,
+      result: { ok: false, error: { code: "x", message: "y" } },
+    });
+    expect(await second).toEqual({ ok: true, done: false });
+    expect(await first).toEqual({ ok: false, error: { code: "x", message: "y" } });
+  });
+
+  it("says when Python is ready, and how long it took", async () => {
+    const worker = new FakeWorker();
+    const client = new BridgeClient(worker, URLS);
+    worker.reply({ kind: "ready", ms: 3200 });
+    expect(await client.ready).toEqual({ ok: true, ms: 3200 });
+  });
+
+  it("answers every call plainly when Python cannot start", async () => {
+    const worker = new FakeWorker();
+    const client = new BridgeClient(worker, URLS);
+    const waiting = client.presets();
+    worker.reply({ kind: "failed", message: "no wasm" });
+    expect(await client.ready).toEqual({ ok: false, message: "no wasm" });
+    expect(await waiting).toEqual(NOT_READY);
+    expect(await client.yarns()).toEqual(NOT_READY);
+    expect(NOT_READY.error.message).not.toMatch(/—|Traceback/);
+  });
+});

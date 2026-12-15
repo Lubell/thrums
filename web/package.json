@@ -9,8 +9,9 @@
     "node": ">=20.19"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "prepare-python": "node scripts/prepare-python.mjs",
+    "dev": "node scripts/prepare-python.mjs && vite",
+    "build": "node scripts/prepare-python.mjs && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The web app's gate (MOBILE-SPEC section 9): lint, format, type check, unit tests (with
-# the Pyodide checks), build, and end-to-end tests in Chromium on a phone and a laptop.
+# The web app's gate (MOBILE-SPEC section 9): the app's Python files, lint, format, type
+# check, unit tests (with the Pyodide bridge contract), build, and end-to-end tests in
+# Chromium on a phone and a laptop.
 # scripts/check.sh runs it whenever web/ exists, so "done" is still one green gate.
 #
 #   scripts/check-web.sh            everything
@@ -18,6 +19,9 @@ fi
 
 echo "==> web: npm ci"
 npm ci --prefer-offline --no-audit --no-fund --loglevel=error
+
+echo "==> web: Python files for the app (Pyodide, its packages, the thrums wheel)"
+node scripts/prepare-python.mjs
 
 echo "==> web: eslint"
 npx eslint .
