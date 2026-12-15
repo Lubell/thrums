@@ -491,7 +491,7 @@ def test_window_title(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
     assert np.array_equal(w.document.draft.threading, load_fixture("twill_2_2").draft.threading)
 
 
-def test_only_draft_and_loom_start_expanded(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+def test_only_draft_starts_expanded(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
     w = open_window(thrums_app, qtbot)
     s = w.sidebar
     expanded = {
@@ -507,7 +507,9 @@ def test_only_draft_and_loom_start_expanded(thrums_app: ThrumsApp, qtbot: QtBot)
             s.warnings_section,
         )
     }
-    assert [t for t, on in expanded.items() if on] == ["Draft", "Loom"]
+    assert [t for t, on in expanded.items() if on] == ["Draft"]
+    # Loom starts closed (DECISIONS 2026-12-15) but its heading still says what it is.
+    assert s.loom_section.header.text() == "Loom - 4 shafts, rising shed"
     assert s.draft_section.body.isVisible()
     assert not s.cloth_section.body.isVisible()
     s.cloth_section.header.click()

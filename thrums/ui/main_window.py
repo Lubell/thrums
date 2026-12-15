@@ -587,6 +587,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ appearance
 
     def apply_theme(self, theme: Theme) -> None:
+        self.canvas.text_scale = self.app.settings.text_scale
         self.canvas.set_theme(theme)
         self.overlay.theme = theme
         self.overlay.scale = self.app.settings.text_scale
@@ -1702,8 +1703,8 @@ class Section(QFrame):
 
 
 class Sidebar(QScrollArea):
-    """Right-hand panels. Only Draft and Loom start expanded; the others start collapsed,
-    with their headings (and counts) still showing (DECISIONS 2026-12-11)."""
+    """Right-hand panels. Only Draft starts expanded; the others start collapsed, with their
+    headings (and counts or summaries) still showing (DECISIONS 2026-12-11, 2026-12-15)."""
 
     def __init__(self, window: MainWindow) -> None:
         super().__init__(window)
@@ -1721,7 +1722,11 @@ class Sidebar(QScrollArea):
         self.title_edit = QLineEdit()
         self.title_edit.setPlaceholderText(self.tr("Untitled draft"))
         self.title_edit.editingFinished.connect(self._title_edited)
-        self.size_value = QLabel()
+        # The size opens Resize Draft: new users clicked it expecting to change it.
+        self.size_value = QPushButton()
+        self.size_value.setObjectName("size_value")
+        self.size_value.setToolTip(self.tr("Change the size of the draft (Resize Draft)"))
+        self.size_value.clicked.connect(window.ask_resize)
         self.mode_value = QLabel()
         self.editing_value = QLabel()
         self.file_value = WrappedLabel()
@@ -1732,7 +1737,9 @@ class Sidebar(QScrollArea):
         f.addRow(_caption(self.tr("Editing")), self.editing_value)
         f.addRow(_caption(self.tr("File")), self.file_value)
 
-        self.loom_section = Section(self.tr("Loom"), inner)
+        # Loom starts closed: it is set once per draft, and the status bar names the loom.
+        # Closing it made room for the Size button at 1024 x 700 (DECISIONS 2026-12-15).
+        self.loom_section = Section(self.tr("Loom"), inner, expanded=False)
         self.loom_name = WrappedLabel()
         self.loom_shafts = QLabel()
         self.loom_treadles = QLabel()
@@ -1807,7 +1814,9 @@ class Sidebar(QScrollArea):
         if not self.title_edit.hasFocus():
             self.title_edit.setText(d.meta.title)
         self.draft_section.set_summary(d.meta.title.strip() or self.tr("Untitled draft"))
-        self.size_value.setText(self.tr("{0} ends, {1} picks").format(d.num_ends, d.num_picks))
+        size = self.tr("{0} ends, {1} picks").format(d.num_ends, d.num_picks)
+        self.size_value.setText(size)
+        self.size_value.setAccessibleName(self.tr("Size: {0}. Change...").format(size))
         self.mode_value.setText(
             self.tr("Treadling") if d.control_mode is ControlMode.TREADLE else self.tr("Liftplan")
         )
@@ -1831,6 +1840,11 @@ class Sidebar(QScrollArea):
         )
         self.loom_shed.setText(
             self.tr("Rising") if loom.shed_type is ShedType.RISING else self.tr("Sinking")
+        )
+        self.loom_section.set_summary(
+            self.tr("{0} shafts, rising shed").format(loom.num_shafts)
+            if loom.shed_type is ShedType.RISING
+            else self.tr("{0} shafts, sinking shed").format(loom.num_shafts)
         )
 
     def file_text(self) -> str:
