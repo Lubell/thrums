@@ -2,6 +2,20 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## After stage 18: user guide, website and three usability items
+
+- A label by the tie-up, such as "Filled = shaft rises", when the drafting layout's filled cells mean the other motion from the loom's shed (DECISIONS 2026-12-15).
+- The draft size in the sidebar is a button that opens Resize Draft. To make room, the Loom section starts closed, with a summary in its heading ("Loom - 4 shafts, rising shed").
+- Help > User Guide opens the guide's website.
+- Persona review follow-ups: 16 px between any two buttons side by side (Loom, Yarns, Palette, Color Sequence); sidebar room rule recorded.
+- The user guide (`docs/user/`) and `install.sh` are in the repository, up to date with the app, with fresh screenshots. The README starts with the guide and the install line.
+- The guide is published as a website with Zensical 0.1.6 (`scripts/build_site.py`, `zensical.toml`), in the app's colors and fonts, with search, by `.github/workflows/user-guide.yml` on every push to main.
+- Dev dependencies added: Pillow, Zensical (pinned).
+- Tests:
+  - New: `tests/ui/test_extras.py` (the notation label, the size button, shortcuts that confirm like menus, Help > User Guide), `tests/ui/test_user_guide.py` (every menu path in the guide exists), `tests/test_install_script.py` (install, update, uninstall in a temporary home folder), `tests/test_site.py` (the site builds strictly, in order, readable), and a button-gap check over the main window in `tests/ui/test_interface_rules.py`.
+  - Changed: `test_only_draft_and_loom_start_expanded` is now `test_only_draft_starts_expanded` (Loom starts closed, by the new sidebar rule), and it also checks the Loom summary.
+  - No snapshot images changed.
+
 ## After stage 18: persona fixes
 
 - File > Print Loom Cards (Ctrl+P), with the system print dialog (DECISIONS 2026-12-14, persona fixes).

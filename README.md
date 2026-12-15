@@ -27,6 +27,13 @@ uv run thrums quantities DRAFT.thrums
 uv run thrums gui [DRAFT.thrums]
 ```
 
+The user guide lives in `docs/user/`. To refresh its screenshots and preview its website:
+
+```
+uv run python docs/user/tools/make_screenshots.py
+uv run python scripts/build_site.py --serve
+```
+
 To open `.thrums` files from your file manager, install Thrums as a tool and add the launcher:
 
 ```

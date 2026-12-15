@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The single gate for "done" (SPEC 14.1): ruff, mypy, pytest (headless).
+# The single gate for "done" (SPEC 14.1): ruff, mypy, pytest (headless). The tests also
+# build the user guide website strictly and check the guide against the menus.
 # Extra arguments are passed to both pytest steps.
 #
 #   scripts/check.sh            the full check: the gate for "done"
