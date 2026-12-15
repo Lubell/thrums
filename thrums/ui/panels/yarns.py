@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QMenu, QPushButton, QVBoxLayo
 from thrums.core.model import Color, Draft
 from thrums.core.yarn import Yarn
 from thrums.ui.panels.palette import color_name, paint_skein
+from thrums.ui.style import button_row
 from thrums.ui.theme import Theme
 from thrums.ui.widgets import WrappedLabel
 
@@ -145,7 +146,7 @@ class YarnsPanel(QWidget):
         )
         self.empty.setProperty("role", "caption")
         col.addWidget(self.empty)
-        row = QHBoxLayout()
+        row = button_row()
         self.library_button = QPushButton(self.tr("Library..."))
         self.new_button = QPushButton(self.tr("New..."))
         self.library_button.clicked.connect(self.library_requested.emit)
@@ -153,7 +154,7 @@ class YarnsPanel(QWidget):
         row.addWidget(self.library_button, 1)
         row.addWidget(self.new_button, 1)
         col.addLayout(row)
-        row2 = QHBoxLayout()
+        row2 = button_row()
         self.colors_button = QPushButton(self.tr("Colors"))
         self.colors_button.setToolTip(self.tr("Choose which palette colors are the selected yarn"))
         self.colors_menu = QMenu(self.colors_button)
@@ -166,7 +167,7 @@ class YarnsPanel(QWidget):
         self.remove_button.clicked.connect(self._remove)
         row2.addWidget(self.edit_button, 1)
         col.addLayout(row2)
-        row3 = QHBoxLayout()  # two buttons per row fit the sidebar even with a scroll bar
+        row3 = button_row()  # two buttons per row fit the sidebar even with a scroll bar
         row3.addWidget(self.remove_button, 1)
         row3.addStretch(1)
         col.addLayout(row3)

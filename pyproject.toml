@@ -55,7 +55,7 @@ skip_empty = true
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
 python_version = "3.12"
-files = ["thrums", "tests"]
+files = ["thrums", "tests", "scripts"]
 warn_unused_configs = true
 warn_unused_ignores = true
 warn_redundant_casts = true

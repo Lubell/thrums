@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QAction, QFontInfo
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
@@ -19,9 +20,11 @@ from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QComboBox,
     QDialog,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMenu,
+    QMessageBox,
     QPushButton,
     QToolButton,
     QWidget,
@@ -41,6 +44,7 @@ from thrums.ui.dialogs.loom_browser import ChooseLoomDialog
 from thrums.ui.dialogs.loom_editor import LoomEditor
 from thrums.ui.dialogs.new_draft import NewDraftDialog
 from thrums.ui.dialogs.resize import ResizeDialog
+from thrums.ui.dialogs.saved import SavedDialog
 from thrums.ui.dialogs.transform import Kind, TransformDialog
 from thrums.ui.dialogs.yarn_browser import YarnBrowser
 from thrums.ui.dialogs.yarn_editor import YarnEditor
@@ -52,6 +56,11 @@ MIN_TEXT_PX = 14  # the interface's body text; nothing smaller
 MIN_CARD_TEXT_PT = 10  # printed loom cards, read at the loom
 MIN_TARGET_PX = 24  # WCAG 2.2 target size (minimum), 2.5.8
 MAX_GRADE = 8.0  # Flesch-Kincaid grade of each error or warning message
+MIN_BUTTON_GAP_PX = 16  # between any two buttons side by side
+
+
+def _no(_url: object) -> bool:
+    return False
 
 
 # ---------------------------------------------------------------- text
@@ -230,6 +239,8 @@ DIALOGS = [
     "Color Sequence",
     "Yarn Library",
     "New Yarn",
+    "Fill to Edge",
+    "Export Saved",
 ]
 
 
@@ -248,6 +259,13 @@ def _dialogs(w: MainWindow) -> Iterator[tuple[str, Callable[[], QDialog]]]:
     yield "Color Sequence", lambda: SequenceDialog(d, app.theme, w)
     yield "Yarn Library", lambda: YarnBrowser(app.yarns, w)
     yield "New Yarn", lambda: YarnEditor(None, app.theme, w)
+    yield "Fill to Edge", lambda: TransformDialog(Kind.FILL, d, None, w)
+    yield (
+        "Export Saved",
+        lambda: SavedDialog(
+            "Loom Cards Saved", "Loom cards saved to /tmp/cards.pdf", Path("/tmp/cards.pdf"), _no, w
+        ),
+    )
 
 
 def _controls(root: QWidget) -> Iterator[QWidget]:
@@ -283,6 +301,58 @@ def _small_targets(root: QWidget) -> list[str]:
     ]
 
 
+def _tight_buttons(root: QWidget, kinds: tuple[type, ...] = (QPushButton,)) -> list[str]:
+    """Any two buttons side by side that are closer than the minimum.
+
+    Side by side means their rows overlap and no other button sits between them.
+    """
+    buttons = [
+        b
+        for b in root.findChildren(QAbstractButton)
+        if isinstance(b, kinds) and b.isVisible() and not b.objectName().startswith("qt_")
+    ]
+    rects = {b: QRect(b.mapTo(root, QPoint(0, 0)), b.size()) for b in buttons}
+    out = []
+    for a in buttons:
+        ra = rects[a]
+        right = [
+            b
+            for b in buttons
+            if b is not a
+            and rects[b].left() >= ra.left() + ra.width() // 2
+            and rects[b].top() < ra.bottom()
+            and rects[b].bottom() > ra.top()
+        ]
+        if not right:
+            continue
+        b = min(right, key=lambda x: rects[x].left())
+        gap = rects[b].left() - (ra.left() + ra.width())
+        if gap < MIN_BUTTON_GAP_PX:
+            out.append(f"{_label(a)} and {_label(b)}: {gap} px apart")
+    return out
+
+
+def _label(button: QAbstractButton) -> str:
+    return repr(button.text() or button.toolTip() or button.objectName())
+
+
+def test_message_box_buttons_are_far_enough_apart(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    """Questions such as Unsaved Changes (Save, Discard, Cancel) use the same spacing."""
+    box = QMessageBox(
+        QMessageBox.Icon.Question,
+        "Unsaved Changes",
+        "Save the changes?",
+        QMessageBox.StandardButton.Save
+        | QMessageBox.StandardButton.Discard
+        | QMessageBox.StandardButton.Cancel,
+    )
+    qtbot.addWidget(box)
+    box.show()
+    qtbot.waitExposed(box)
+    assert len(box.buttons()) == 3
+    assert _tight_buttons(box) == []
+
+
 def test_text_is_large_enough(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
     w = _open_everything(thrums_app, qtbot)
     assert _small_text(w) == []
@@ -308,11 +378,41 @@ def test_dialog_text_and_targets_are_large_enough(
         assert len(list(_controls(dialog))) >= 2  # the check sees the dialog's controls
         assert _small_text(dialog) == []
         assert _small_targets(dialog) == []
+        assert _tight_buttons(dialog) == []
         for button in dialog.findChildren(QPushButton):
             if button.isVisible():
                 assert button.text() or button.toolTip(), "a button with no words"
     finally:
         dialog.reject()
+
+
+@pytest.mark.parametrize("size", ["normal", "larger"])
+def test_buttons_side_by_side_are_far_enough_apart(
+    size: str, thrums_app: ThrumsApp, qtbot: QtBot
+) -> None:
+    """Change... and Edit... in the Loom section, and every other pair (DECISIONS 2026-12-15)."""
+    thrums_app.set_text_size(size)
+    w = _open_everything(thrums_app, qtbot)
+    try:
+        assert _tight_buttons(w) == []
+    finally:
+        thrums_app.set_text_size("normal")
+
+
+def test_the_button_gap_check_finds_what_it_should(qtbot: QtBot) -> None:
+    holder = QWidget()
+    qtbot.addWidget(holder)
+    row = QHBoxLayout(holder)
+    row.setSpacing(4)
+    row.addWidget(QPushButton("Change..."))
+    row.addWidget(QPushButton("Edit..."))
+    holder.show()
+    qtbot.waitExposed(holder)
+    assert _tight_buttons(holder) == ["'Change...' and 'Edit...': 4 px apart"]
+    row.setSpacing(MIN_BUTTON_GAP_PX)
+    holder.adjustSize()
+    QTest.qWait(10)
+    assert _tight_buttons(holder) == []
 
 
 def test_draft_cells_and_numbers_are_large_enough_at_the_start() -> None:
@@ -328,3 +428,259 @@ def test_painted_text_is_large_enough() -> None:
 def test_loom_card_text_is_large_enough_to_read_at_the_loom() -> None:
     small = {name: size for name, size in CARD_FONT_SIZES.items() if size < MIN_CARD_TEXT_PT}
     assert small == {}
+
+
+# ---------------------------------------------------------------- results
+
+
+RESULT_WORDS = re.compile(r"\b(saved|exported|sent|printed|could not)\b", re.IGNORECASE)
+OTHER_CHANNELS = {
+    "show_error",
+    "show_saved",
+    "show_notes",
+    "show_warning",
+    "show_blocked",
+    "report_problems",
+    "_report_saved",
+    "_refresh_all",  # the sidebar's File row and the window title
+}
+
+
+def _status_only_results(source: str) -> list[str]:
+    """Functions that put a result (a save, an export, a print, a failure) in the status
+    bar without also reporting it somewhere the weaver will see it."""
+    import ast
+
+    out = []
+    for fn in ast.walk(ast.parse(source)):
+        if not isinstance(fn, ast.FunctionDef):
+            continue
+        calls = [n for n in ast.walk(fn) if isinstance(n, ast.Call)]
+        names = {
+            c.func.attr if isinstance(c.func, ast.Attribute) else getattr(c.func, "id", "")
+            for c in calls
+        }
+        for call in calls:
+            if not (isinstance(call.func, ast.Attribute) and call.func.attr == "showMessage"):
+                continue
+            arg = ast.unparse(call.args[0]) if call.args else ""
+            if ("problems" in arg or RESULT_WORDS.search(arg)) and not names & OTHER_CHANNELS:
+                out.append(f"{fn.name}: {arg}")
+    return out
+
+
+def test_results_are_never_only_in_the_status_bar() -> None:
+    """Saves, exports, prints and failures also show in a dialog, a note or the sidebar.
+    (A refused click on the grid flashes the cell where the weaver is looking.)"""
+    from pathlib import Path
+
+    import thrums.ui.application as application
+    import thrums.ui.main_window as main_window
+
+    found = []
+    for module in (main_window, application):
+        found += _status_only_results(Path(module.__file__ or "").read_text())
+    assert found == []
+
+
+def test_the_status_bar_rule_finds_what_it_should() -> None:
+    bad = (
+        "def f(self):\n    self.statusBar().showMessage(self.tr('Saved {0}'))\n"
+        "def g(self):\n    self.statusBar().showMessage(problems[0].message)\n"
+        "def h(self):\n    self.statusBar().showMessage('Saved')\n    self.show_error('a', 'b')\n"
+        "def k(self):\n    self.statusBar().showMessage('Painting with red')\n"
+    )
+    assert [line.split(":")[0] for line in _status_only_results(bad)] == ["f", "g"]
+
+
+# ---------------------------------------------------------------- contrast
+
+
+MIN_CONTRAST = 4.5  # WCAG 2.2 AA for text, 1.4.3
+
+
+def test_text_colors_meet_aa_in_both_themes() -> None:
+    """Every text color on every background it is drawn on, including grey secondary
+    text and the tints behind a hovered or selected item."""
+    from thrums.ui.style import surfaces
+    from thrums.ui.theme import THEMES, contrast_ratio
+
+    low = []
+    for t in THEMES.values():
+        c = t.colors
+        backgrounds = {"paper": c.paper, "paper_shade": c.paper_shade}
+        pairs = [
+            (fg, bg_name, bg)
+            for fg in ("ink", "ink_soft", "error", "accent")
+            for bg_name, bg in backgrounds.items()
+        ]
+        pairs += [("ink", name, value) for name, value in surfaces(t).items()]
+        for fg, bg_name, bg in pairs:
+            ratio = contrast_ratio(getattr(c, fg), bg)
+            if ratio < MIN_CONTRAST:
+                low.append(f"{t.name}: {fg} on {bg_name} is {ratio:.2f}:1")
+    assert low == []
+
+
+def _low_contrast(root: QWidget) -> list[str]:
+    """Text widgets whose color, against the background actually painted behind them,
+    is below AA. Disabled controls are exempt (WCAG 1.4.3)."""
+    from collections import Counter
+
+    from thrums.ui.theme import contrast_ratio
+
+    image = root.grab().toImage()
+    out = []
+    for x in _text_widgets(root):
+        if not x.isEnabled():
+            continue
+        text = x.currentText() if isinstance(x, QComboBox) else getattr(x, "text", str)()
+        if not isinstance(text, str) or not text.strip():
+            continue
+        fg = x.palette().color(x.foregroundRole()).name().upper()
+        top_left = x.mapTo(root, x.rect().topLeft())
+        seen: Counter[str] = Counter()
+        dpr = image.devicePixelRatio()  # the grab is in device pixels (200% scale)
+        for yy in range(top_left.y(), top_left.y() + x.height(), 2):
+            for xx in range(top_left.x(), top_left.x() + x.width(), 2):
+                px, py = round(xx * dpr), round(yy * dpr)
+                if 0 <= px < image.width() and 0 <= py < image.height():
+                    seen[image.pixelColor(px, py).name().upper()] += 1
+        if not seen:
+            continue
+        bg = seen.most_common(1)[0][0]
+        ratio = contrast_ratio(fg, bg)
+        if ratio < MIN_CONTRAST:
+            out.append(f"{type(x).__name__} {text[:30]!r}: {fg} on {bg}, {ratio:.2f}:1")
+    return out
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_window_text_contrast_as_drawn(theme: str, thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    thrums_app.set_theme(theme)
+    w = _open_everything(thrums_app, qtbot)
+    w.statusBar().showMessage("Painting with Red (color 2 of 3)")
+    assert len(list(_text_widgets(w))) > 20  # the check sees the window
+    assert _low_contrast(w) == []
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_dialog_text_contrast_as_drawn(theme: str, thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    thrums_app.set_theme(theme)
+    w = open_window(thrums_app, qtbot)
+    low = []
+    for name, make in _dialogs(w):
+        dialog = make()
+        if isinstance(dialog, SavedDialog):  # with its error line showing
+            dialog.open_file()
+        dialog.show()
+        qtbot.waitExposed(dialog)
+        low += [f"{name}: {line}" for line in _low_contrast(dialog)]
+        dialog.reject()
+    assert low == []
+
+
+def test_the_contrast_check_finds_what_it_should(qtbot: QtBot) -> None:
+    holder = QWidget()
+    holder.setStyleSheet("background: #FFFFFF;")
+    faint = QLabel("Faint words", holder)
+    faint.setStyleSheet("color: #BBBBBB; background: #FFFFFF;")
+    clear = QLabel("Clear words", holder)
+    clear.setStyleSheet("color: #222222; background: #FFFFFF;")
+    clear.move(0, 40)
+    qtbot.addWidget(holder)
+    holder.show()
+    qtbot.waitExposed(holder)
+    assert [line.split(":")[0] for line in _low_contrast(holder)] == ["QLabel 'Faint words'"]
+
+
+# ---------------------------------------------------------------- text size and small windows
+
+SMALL_WINDOWS = [(1100, 760), (1024, 700)]
+
+
+@pytest.mark.parametrize("size", ["normal", "large", "larger"])
+def test_text_size_scales_the_interface_text(
+    size: str, thrums_app: ThrumsApp, qtbot: QtBot
+) -> None:
+    from thrums.app.settings import TEXT_SIZES
+
+    w = open_window(thrums_app, qtbot)
+    w.actions_by_name[f"text_{size}"].trigger()
+    scale = TEXT_SIZES[size]
+    assert thrums_app.settings.text_size == size
+    assert w.actions_by_name[f"text_{size}"].isChecked()
+    expected = round(MIN_TEXT_PX * scale)
+    for widget in (
+        w.menuBar(),
+        w.sidebar.size_value,
+        w.zoom_label,
+        w.sidebar.change_loom_button,
+    ):
+        assert QFontInfo(widget.font()).pixelSize() == expected, widget
+    dialog = ResizeDialog(w.document.draft, w)
+    qtbot.addWidget(dialog)
+    assert QFontInfo(dialog.continue_button.font()).pixelSize() == expected
+    assert w.overlay.scale == scale
+    w.actions_by_name["text_normal"].trigger()
+
+
+@pytest.mark.parametrize("size", ["normal", "large", "larger"])
+@pytest.mark.parametrize("window", SMALL_WINDOWS, ids=lambda s: f"{s[0]}x{s[1]}")
+def test_no_sidebar_heading_is_cut_off(
+    window: tuple[int, int], size: str, thrums_app: ThrumsApp, qtbot: QtBot
+) -> None:
+    """Each section heading can be seen whole, scrolling the sidebar if needed, and is
+    never squeezed or shortened. At Normal size in the smaller window, every heading
+    shows without scrolling."""
+    thrums_app.set_text_size(size)
+    w = open_window(thrums_app, qtbot)
+    w.resize(*window)
+    thrums_app.qapp.processEvents()
+    sidebar = w.sidebar
+    viewport = sidebar.viewport()
+    sections = [s for n in dir(sidebar) if n.endswith("_section") for s in [getattr(sidebar, n)]]
+    assert len(sections) == 8
+    problems = []
+    for section in sections:
+        header = section.header
+        if header.height() < header.sizeHint().height():
+            problems.append(f"{section.title}: squeezed")
+        if not header.text().startswith(section.title):
+            problems.append(f"{section.title}: shown as {header.text()!r}")
+    if size == "normal":
+        for section in sections:
+            top = section.header.mapTo(viewport, section.header.rect().topLeft()).y()
+            if top < 0 or top + section.header.height() > viewport.height():
+                problems.append(f"{section.title}: off the bottom without scrolling")
+    for section in sections:
+        sidebar.ensureWidgetVisible(section.header, 0, 0)
+        thrums_app.qapp.processEvents()
+        top = section.header.mapTo(viewport, section.header.rect().topLeft()).y()
+        if top < 0 or top + section.header.height() > viewport.height():
+            problems.append(f"{section.title}: cannot be scrolled into view")
+    thrums_app.set_text_size("normal")
+    assert problems == []
+
+
+@pytest.mark.parametrize("size", ["normal", "large", "larger"])
+@pytest.mark.parametrize("window", SMALL_WINDOWS, ids=lambda s: f"{s[0]}x{s[1]}")
+def test_every_shortcut_can_be_reached_on_the_sheet(
+    window: tuple[int, int], size: str, thrums_app: ThrumsApp, qtbot: QtBot
+) -> None:
+    """The shortcuts sheet fits the window, or scrolls to its last line with the keys."""
+    thrums_app.set_text_size(size)
+    w = open_window(thrums_app, qtbot)
+    w.resize(*window)
+    w.show_shortcuts()
+    sheet = w.overlay
+    card = sheet.card_rect()
+    assert card.top() >= 0
+    assert card.bottom() <= sheet.height()
+    if sheet.max_offset() > 0:
+        QTest.keyClick(sheet, Qt.Key.Key_End)
+        assert sheet.isVisible()
+        assert sheet.offset == sheet.max_offset()
+    QTest.keyClick(sheet, Qt.Key.Key_Escape)
+    assert not sheet.isVisible()
+    thrums_app.set_text_size("normal")

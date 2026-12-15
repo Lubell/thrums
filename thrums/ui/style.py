@@ -7,13 +7,49 @@ No colors are written here; every value comes from ``theme.py``.
 from __future__ import annotations
 
 from PySide6.QtGui import QFont, QPalette
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialogButtonBox,
+    QHBoxLayout,
+    QProxyStyle,
+    QStyle,
+    QStyleOption,
+    QWidget,
+)
 
 from thrums.ui.assets import font, load_fonts, qcolor
 from thrums.ui.theme import Theme, mix
 
 UI_FONT_PX = 14
 RADIUS = 7  # panels and buttons (SPEC: 6 to 8 px)
+BUTTON_GAP = 16  # between any two buttons side by side, so a shaky click hits the right one
+DIALOG_BUTTON_GAP = BUTTON_GAP
+
+
+def button_row() -> QHBoxLayout:
+    """A row for buttons side by side, BUTTON_GAP apart (DECISIONS 2026-12-15)."""
+    row = QHBoxLayout()
+    row.setSpacing(BUTTON_GAP)
+    return row
+
+
+class ThrumsStyle(QProxyStyle):
+    """Fusion, with more room between a dialog's buttons (DECISIONS 2026-12-14)."""
+
+    def __init__(self) -> None:
+        super().__init__("Fusion")
+
+    def pixelMetric(  # noqa: N802 (Qt API)
+        self,
+        metric: QStyle.PixelMetric,
+        option: QStyleOption | None = None,
+        widget: QWidget | None = None,
+    ) -> int:
+        if metric is QStyle.PixelMetric.PM_LayoutHorizontalSpacing and isinstance(
+            widget, QDialogButtonBox
+        ):
+            return DIALOG_BUTTON_GAP
+        return super().pixelMetric(metric, option, widget)
 
 
 def palette(theme: Theme) -> QPalette:
@@ -51,25 +87,45 @@ def palette(theme: Theme) -> QPalette:
     return pal
 
 
-def stylesheet(theme: Theme) -> str:
+def surfaces(theme: Theme) -> dict[str, str]:
+    """The tinted backgrounds behind text when the pointer is over something, for the
+    contrast checks as well as the stylesheet."""
     c = theme.colors
-    hover = mix(c.paper_shade, c.accent_warm, 0.14)
-    pressed = mix(c.paper_shade, c.accent, 0.18)
-    checked = mix(c.paper_shade, c.accent, 0.16)
-    menu_sel = mix(c.paper, c.accent, 0.16)
+    return {
+        "hover": mix(c.paper_shade, c.accent_warm, 0.14),
+        "pressed": mix(c.paper_shade, c.accent, 0.18),
+        "checked": mix(c.paper_shade, c.accent, 0.16),
+        "menu_selected": mix(c.paper, c.accent, 0.16),
+    }
+
+
+def stylesheet(theme: Theme, scale: float = 1.0) -> str:
+    """``scale`` is View > Text Size: text and the padding around it grow together."""
+
+    def px(value: float) -> str:
+        return f"{round(value * scale)}px"
+
+    c = theme.colors
+    tint = surfaces(theme)
+    hover, pressed, checked, menu_sel = (
+        tint["hover"],
+        tint["pressed"],
+        tint["checked"],
+        tint["menu_selected"],
+    )
     f = theme.fonts
     return f"""
-QWidget {{ font-family: "{f.ui}"; font-size: {UI_FONT_PX}px; color: {c.ink}; }}
+QWidget {{ font-family: "{f.ui}"; font-size: {px(UI_FONT_PX)}; color: {c.ink}; }}
 QMainWindow, QDialog {{ background: {c.paper_shade}; }}
 QToolTip {{ background: {c.paper}; color: {c.ink}; border: 1px solid {c.rule_strong};
-    border-radius: 5px; padding: 4px 8px; }}
+    border-radius: 5px; padding: {px(4)} {px(8)}; }}
 
 QMenuBar {{ background: {c.paper_shade}; padding: 2px 6px; }}
-QMenuBar::item {{ padding: 5px 10px; border-radius: 5px; background: transparent; }}
+QMenuBar::item {{ padding: {px(5)} {px(10)}; border-radius: 5px; background: transparent; }}
 QMenuBar::item:selected {{ background: {hover}; }}
 QMenu {{ background: {c.paper}; border: 1px solid {c.rule_fine}; border-radius: 8px;
     padding: 6px; }}
-QMenu::item {{ padding: 6px 28px 6px 22px; border-radius: 5px; }}
+QMenu::item {{ padding: {px(6)} {px(28)} {px(6)} {px(22)}; border-radius: 5px; }}
 QMenu::item:selected {{ background: {menu_sel}; color: {c.ink}; }}
 QMenu::item:disabled {{ color: {c.ink_soft}; }}
 QMenu::separator {{ height: 1px; background: {c.rule_fine}; margin: 5px 8px; }}
@@ -88,7 +144,8 @@ QStatusBar QLabel {{ color: {c.ink_soft}; padding: 0 10px; }}
 #Section {{ background: {c.paper}; border-radius: {RADIUS + 1}px; }}
 #SectionHeader, #SectionHeader:checked, #SectionHeader:pressed {{ border: none;
     background: transparent; text-align: left;
-    font-family: "{f.heading}"; font-size: 17px; font-weight: 600; padding: 10px 14px 6px; }}
+    font-family: "{f.heading}"; font-size: {px(17)}; font-weight: 600;
+    padding: {px(8)} {px(14)} {px(5)}; }}
 #SectionHeader:hover {{ color: {c.accent}; background: transparent; }}
 #SectionBody QLabel {{ color: {c.ink}; }}
 #SectionBody QLabel[role="caption"] {{ color: {c.ink_soft}; }}
@@ -97,11 +154,11 @@ QStatusBar QLabel {{ color: {c.ink_soft}; padding: 0 10px; }}
 #WarningRow:focus {{ border: 1px solid {c.accent}; }}
 
 QLabel[role="caption"] {{ color: {c.ink_soft}; }}
-QLabel[role="heading"] {{ font-family: "{f.heading}"; font-size: 17px; font-weight: 600; }}
+QLabel[role="heading"] {{ font-family: "{f.heading}"; font-size: {px(17)}; font-weight: 600; }}
 QLabel[role="error"] {{ color: {c.error}; }}
 
 QLineEdit, QPlainTextEdit, QAbstractSpinBox, QComboBox {{ background: {c.paper};
-    border: 1px solid {c.rule_strong}; border-radius: 5px; padding: 4px 6px;
+    border: 1px solid {c.rule_strong}; border-radius: 5px; padding: {px(4)} {px(6)};
     selection-background-color: {c.accent}; selection-color: {c.paper}; }}
 QLineEdit:focus, QPlainTextEdit:focus, QAbstractSpinBox:focus, QComboBox:focus {{
     border: 1px solid {c.accent}; }}
@@ -111,7 +168,7 @@ QComboBox QAbstractItemView {{ background: {c.paper}; border: 1px solid {c.rule_
     selection-background-color: {menu_sel}; selection-color: {c.ink}; }}
 
 QPushButton {{ background: {c.paper}; border: 1px solid {c.rule_strong};
-    border-radius: {RADIUS}px; padding: 6px 16px; }}
+    border-radius: {RADIUS}px; padding: {px(6)} {px(16)}; }}
 QPushButton:hover {{ background: {hover}; }}
 QPushButton:pressed {{ background: {pressed}; }}
 QPushButton:default {{ border: 1px solid {c.accent}; }}
@@ -130,12 +187,14 @@ QMessageBox QLabel {{ color: {c.ink}; }}
 """
 
 
-def apply_theme(app: QApplication, theme: Theme) -> None:
-    """Fusion style, palette, font, and stylesheet for the whole application."""
+def apply_theme(app: QApplication, theme: Theme, scale: float = 1.0) -> None:
+    """Fusion style, palette, font, and stylesheet for the whole application.
+    ``scale`` is View > Text Size."""
     load_fonts()
-    app.setStyle("Fusion")
+    if not isinstance(app.style(), ThrumsStyle):
+        app.setStyle(ThrumsStyle())
     app.setPalette(palette(theme))
-    base = font(theme.fonts.ui, UI_FONT_PX)
+    base = font(theme.fonts.ui, UI_FONT_PX * scale)
     base.setHintingPreference(QFont.HintingPreference.PreferDefaultHinting)
     app.setFont(base)
-    app.setStyleSheet(stylesheet(theme))
+    app.setStyleSheet(stylesheet(theme, scale))

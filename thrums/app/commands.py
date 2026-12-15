@@ -549,25 +549,31 @@ class ResizeDraft(_Snapshot):
     """Change the number of ends, picks, shafts, or treadles (None keeps the current value).
 
     Content outside the new size is removed; the UI confirms that first (SPEC 14.2).
+    With ``continue_pattern``, added ends and picks continue the pattern of the ones
+    before them (``transforms.continue_pattern``) instead of staying empty; either
+    way it is one undo step.
     """
 
     num_ends: int | None = None
     num_picks: int | None = None
     num_shafts: int | None = None
     num_treadles: int | None = None
+    continue_pattern: bool = False
     label: str = "Resize draft"
 
     def build(self, draft: Draft) -> Draft:
         try:
-            return rederive(  # draw cloth mode: the grids follow the resized drawing
-                resize(
-                    draft,
-                    num_ends=self.num_ends,
-                    num_picks=self.num_picks,
-                    num_shafts=self.num_shafts,
-                    num_treadles=self.num_treadles,
-                )
+            resized = resize(
+                draft,
+                num_ends=self.num_ends,
+                num_picks=self.num_picks,
+                num_shafts=self.num_shafts,
+                num_treadles=self.num_treadles,
             )
+            if self.continue_pattern:
+                resized = transforms.continue_pattern(resized, Axis.ENDS, draft.num_ends)
+                resized = transforms.continue_pattern(resized, Axis.PICKS, draft.num_picks)
+            return rederive(resized)  # draw cloth mode: the grids follow the resized drawing
         except ValueError as exc:
             raise CommandRejectedError(str(exc)) from None
 

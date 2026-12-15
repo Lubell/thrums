@@ -96,3 +96,15 @@ def test_units_and_sett_margin_round_trip_and_fall_back() -> None:
     loaded, warnings = s.from_dict({"units": "furlongs", "sett_margin": 5})
     assert (loaded.units, loaded.sett_margin) == ("metric", s.DEFAULT_SETT_MARGIN)
     assert len(warnings) == 2
+
+
+def test_text_size_is_remembered_and_falls_back(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    s.save(s.Settings(text_size="larger"), path)
+    loaded = s.load(path)
+    assert loaded.text_size == "larger"
+    assert loaded.text_scale == 1.5
+    assert s.Settings().text_scale == 1.0
+    bad, warnings = s.from_dict({"text_size": "huge"})
+    assert bad.text_size == "normal"
+    assert len(warnings) == 1

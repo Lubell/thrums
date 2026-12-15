@@ -14,6 +14,7 @@ from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QMarginsF, QPointF, Q
 from PySide6.QtGui import (
     QFont,
     QFontMetricsF,
+    QPagedPaintDevice,
     QPageLayout,
     QPageSize,
     QPainter,
@@ -308,8 +309,6 @@ def _pick_row(step: Step, label_w: float, f: _Fonts, right: Qt.AlignmentFlag) ->
 
 def cards_pdf_bytes(cards: LoomCards, paper: Paper = Paper.LETTER) -> bytes:
     """The cards as a PDF document."""
-    pages = layout_pages(cards, paper)
-    width, height = page_points(paper)
     data = QByteArray()
     buffer = QBuffer(data)
     buffer.open(QIODevice.OpenModeFlag.WriteOnly)
@@ -317,18 +316,31 @@ def cards_pdf_bytes(cards: LoomCards, paper: Paper = Paper.LETTER) -> bytes:
     writer.setResolution(POINTS)
     writer.setTitle(f"{cards.title}: loom cards")
     writer.setCreator("Thrums")
+    paint_cards(writer, cards, paper)
+    buffer.close()
+    return bytes(data.data())
+
+
+def paint_cards(device: QPagedPaintDevice, cards: LoomCards, paper: Paper) -> int:
+    """Paint the cards onto ``device`` (a PDF writer or a printer), one page after
+    another. The device must be set to 72 dots per inch, so one unit is one point.
+    Returns the number of pages."""
+    pages = layout_pages(cards, paper)
+    width, height = page_points(paper)
     page = QPageSize(
         QPageSize.PageSizeId.Letter if paper is Paper.LETTER else QPageSize.PageSizeId.A4
     )
-    writer.setPageLayout(QPageLayout(page, QPageLayout.Orientation.Portrait, QMarginsF(0, 0, 0, 0)))
+    device.setPageLayout(QPageLayout(page, QPageLayout.Orientation.Portrait, QMarginsF(0, 0, 0, 0)))
     c = LIGHT.colors
     f = _Fonts()
-    painter = QPainter(writer)
+    painter = QPainter()
+    if not painter.begin(device):
+        raise OSError("the printer could not start")
     try:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         for number, ops in enumerate(pages, start=1):
             if number > 1:
-                writer.newPage()
+                device.newPage()
             for op in ops:
                 _paint(painter, op)
             footer = f"{cards.title} · loom cards · page {number} of {len(pages)}"
@@ -344,8 +356,7 @@ def cards_pdf_bytes(cards: LoomCards, paper: Paper = Paper.LETTER) -> bytes:
             )
     finally:
         painter.end()
-    buffer.close()
-    return bytes(data.data())
+    return len(pages)
 
 
 def _paint(painter: QPainter, op: Op) -> None:

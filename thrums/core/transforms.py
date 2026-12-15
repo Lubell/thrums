@@ -199,6 +199,67 @@ def fill(draft: Draft, axis: Axis, span: Span) -> Draft:
     return rearrange(draft, axis, _fill_order(draft, axis, span))
 
 
+def _keys(draft: Draft, axis: Axis, stop: int) -> np.ndarray:
+    """One row per thread before ``stop``: its grid row and its color, so two threads
+    match only if both are the same."""
+    rows = _rows(draft, axis)[:stop].astype(np.intp)
+    colors = _colors(draft, axis)[:stop].reshape(-1, 1)
+    return np.concatenate([rows, colors], axis=1)
+
+
+def _period(keys: np.ndarray) -> int:
+    """Length of the shortest cycle the rows of ``keys`` repeat (all of them if none).
+    A trailing partial repeat counts: ABCAB has period 3."""
+    n = keys.shape[0]
+    if n == 0:
+        return 0
+    _, ids = np.unique(keys, axis=0, return_inverse=True)
+    seq = [int(i) for i in ids.ravel()]
+    fail = [0] * n
+    k = 0
+    for i in range(1, n):
+        while k and seq[i] != seq[k]:
+            k = fail[k - 1]
+        if seq[i] == seq[k]:
+            k += 1
+        fail[i] = k
+    return int(n - fail[-1])
+
+
+def continue_pattern(draft: Draft, axis: Axis, old_count: int) -> Draft:
+    """Threads from ``old_count`` on continue the pattern of the threads before them:
+    the shortest repeat of the first ``old_count`` threads (threading or treadling and
+    color), or all of them if they do not repeat. Used when Resize Draft adds threads
+    (DECISIONS 2026-12-14, persona fixes)."""
+    n = count(draft, axis)
+    if old_count <= 0 or n <= old_count:
+        return draft
+    p = _period(_keys(draft, axis, old_count))
+    return rearrange(draft, axis, [*range(old_count), *(i % p for i in range(old_count, n))])
+
+
+def fill_suggestion(draft: Draft, axis: Axis) -> Span | None:
+    """The range Fill to Edge starts with: the shortest repeat of the threads before the
+    first blank one (unthreaded end, undrafted pick). None if the first thread is blank."""
+    content = has_content(draft, axis)
+    blank = np.flatnonzero(~content)
+    leading = int(blank[0]) if blank.size else count(draft, axis)
+    if leading == 0:
+        return None
+    return Span(0, _period(_keys(draft, axis, leading)))
+
+
+def fill_changes_nothing(draft: Draft, axis: Axis, span: Span) -> bool:
+    """The threads after ``span`` already repeat it to the edge."""
+    _check(draft, axis, span)
+    n = count(draft, axis)
+    if span.stop == n:
+        return True
+    order = np.asarray(_fill_order(draft, axis, span))
+    keys = _keys(draft, axis, n)
+    return bool((keys[span.stop :] == keys[order[span.stop :]]).all())
+
+
 def point(draft: Draft, axis: Axis, span: Span) -> Draft:
     """Add the range reversed after it, without repeating the turning threads:
     1 2 3 4 becomes 1 2 3 4 3 2."""

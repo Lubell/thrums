@@ -32,6 +32,7 @@ from thrums.core.validate import format_indices
 from thrums.core.yarn import Yarn
 from thrums.ui.dialogs.common import tr
 from thrums.ui.panels.palette import color_name, paint_skein, skein_icon
+from thrums.ui.style import BUTTON_GAP
 from thrums.ui.theme import Theme
 from thrums.ui.widgets import WrappedLabel
 
@@ -228,7 +229,7 @@ class SequenceDialog(QDialog):
         # The palette's colors, by name: click one to add it to the order.
         self.color_buttons: list[QPushButton] = []
         chips = QGridLayout()
-        chips.setHorizontalSpacing(4)
+        chips.setHorizontalSpacing(BUTTON_GAP)
         chips.setVerticalSpacing(4)
         for i, entry in enumerate(draft.palette):
             name = color_name(draft, i)

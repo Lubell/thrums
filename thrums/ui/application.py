@@ -18,7 +18,7 @@ from thrums.app import recovery
 from thrums.app import settings as settings_mod
 from thrums.app.document import Document
 from thrums.app.logs import setup_logging
-from thrums.app.settings import Settings
+from thrums.app.settings import TEXT_SIZES, Settings
 from thrums.convention import Convention
 from thrums.core.loom import LoomProfile, LoomType, PresetLibrary, load_presets
 from thrums.core.model import ControlMode, Draft, ShedType
@@ -82,7 +82,7 @@ class ThrumsApp(QObject):
         self._yarns: YarnLibrary | None = None
         self.crash = CrashHandler(self.write_all_recovery, self.quit_after_crash, self._active)
         load_fonts()
-        apply_theme(qapp, self.theme)
+        apply_theme(qapp, self.theme, self.settings.text_scale)
         icon_path = DESKTOP_DIR / "thrums.svg"
         if icon_path.is_file():
             qapp.setWindowIcon(QIcon(str(icon_path)))
@@ -118,7 +118,16 @@ class ThrumsApp(QObject):
 
     def set_theme(self, name: str) -> None:
         self.settings.theme = name if name in THEMES else "light"
-        apply_theme(self.qapp, self.theme)
+        apply_theme(self.qapp, self.theme, self.settings.text_scale)
+        for w in self.windows:
+            w.apply_theme(self.theme)
+        self.save_settings()
+
+    def set_text_size(self, name: str) -> None:
+        """View > Text Size: every window's menus, sidebar, dialogs, status bar and
+        shortcuts sheet. The draft's zoom is separate."""
+        self.settings.text_size = name if name in TEXT_SIZES else "normal"
+        apply_theme(self.qapp, self.theme, self.settings.text_scale)
         for w in self.windows:
             w.apply_theme(self.theme)
         self.save_settings()

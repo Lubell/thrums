@@ -331,7 +331,7 @@ class Harness:
         sequence = QKeySequence(text)
         if sequence.isEmpty():
             return f"unknown key {text!r}"
-        combo = sequence[0]
+        combo = sequence[0]  # type: ignore[index]  # indexable at run time; the stubs miss __getitem__
         widget = self._focus()
         if widget is None:
             return "pressed a key with nothing to receive it"
@@ -406,7 +406,7 @@ class ApiDriver:
 
     def __init__(self, system: str) -> None:
         try:
-            import anthropic
+            import anthropic  # type: ignore[import-not-found]  # optional, not a Thrums dependency
         except ImportError:
             sys.exit(
                 "The api driver needs the anthropic package, which Thrums does not "

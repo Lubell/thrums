@@ -1,8 +1,10 @@
 """One dialog for the range transforms: insert, delete, repeat, fill, point, reverse.
 
 It starts from the canvas selection (or all ends) and the range can be edited here
-(DECISIONS 2026-12-10). A line under the fields says what will happen; OK is off
-while the range does not work for the transform.
+(DECISIONS 2026-12-10). Fill to Edge without a selection starts from the repeat it
+finds, so OK does something straight away (DECISIONS 2026-12-14). A line under the
+fields says what will happen; OK is off while the range does not work for the
+transform, and the line then says why.
 """
 
 from __future__ import annotations
@@ -15,14 +17,22 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QLabel,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
-from thrums.core.model import Draft
-from thrums.core.transforms import Axis, Span, count
+from thrums.core.model import ControlMode, Draft
+from thrums.core.transforms import (
+    Axis,
+    Span,
+    count,
+    fill_changes_nothing,
+    fill_suggestion,
+    has_content,
+)
 from thrums.ui.widgets import WrappedLabel
 
 MAX_TIMES = 99
@@ -66,6 +76,13 @@ def _threads(axis: Axis, n: int) -> str:
     return f"{n} {word}"
 
 
+def _range(axis: Axis, span: Span) -> str:
+    """ "ends 1 to 6", or "end 3" for one thread (1-based)."""
+    if len(span) == 1:
+        return f"{axis.word} {span.start + 1}"
+    return f"{axis.word}s {span.start + 1} to {span.stop}"
+
+
 class TransformDialog(QDialog):
     def __init__(
         self,
@@ -83,9 +100,9 @@ class TransformDialog(QDialog):
         self.axis = QComboBox()
         self.axis.addItem(tr("Ends"), Axis.ENDS)
         self.axis.addItem(tr("Picks"), Axis.PICKS)
-        axis, span = selection or (Axis.ENDS, Span(0, max(draft.num_ends, 1)))
+        axis, span = selection or (Axis.ENDS, self._starting_span(Axis.ENDS))
         self.axis.setCurrentIndex(self.axis.findData(axis))
-        form.addRow(tr("Threads"), self.axis)
+        form.addRow(tr("Repeat") if kind is Kind.FILL else tr("Threads"), self.axis)
         self.first = QSpinBox()
         self.last = QSpinBox()
         self.before = QSpinBox()
@@ -97,8 +114,10 @@ class TransformDialog(QDialog):
             form.addRow(tr("Before"), self.before)
             form.addRow(tr("How many"), self.how_many)
         else:
-            form.addRow(tr("From"), self.first)
-            form.addRow(tr("To"), self.last)
+            self.first_label = QLabel()
+            self.last_label = QLabel()
+            form.addRow(self.first_label, self.first)
+            form.addRow(self.last_label, self.last)
         if kind is Kind.REPEAT:
             form.addRow(tr("Copies"), self.times)
         col.addLayout(form)
@@ -139,17 +158,31 @@ class TransformDialog(QDialog):
 
     # -------------------------------------------------------------- live feedback
 
+    def _starting_span(self, axis: Axis) -> Span:
+        """All the threads, or for Fill to Edge the repeat it finds."""
+        if self.kind is Kind.FILL:
+            found = fill_suggestion(self.draft, axis)
+            if found is not None:
+                return found
+        return Span(0, max(count(self.draft, axis), 1))
+
     def _set_ranges(self) -> None:
-        n = count(self.draft, self.chosen_axis())
+        axis = self.chosen_axis()
+        n = count(self.draft, axis)
         for box in (self.first, self.last):
             box.setRange(1, max(n, 1))
         self.before.setRange(1, n + 1)
+        if self.kind is not Kind.INSERT:
+            self.first_label.setText(tr("First {0}").format(axis.word))
+            self.last_label.setText(tr("Last {0}").format(axis.word))
 
     def _axis_changed(self) -> None:
         self._set_ranges()
-        n = count(self.draft, self.chosen_axis())
-        self.first.setValue(1)
-        self.last.setValue(max(n, 1))
+        axis = self.chosen_axis()
+        n = count(self.draft, axis)
+        span = self._starting_span(axis)
+        self.first.setValue(span.start + 1)
+        self.last.setValue(span.stop)
         self.before.setValue(n + 1)
 
     def problem(self) -> str:
@@ -165,10 +198,35 @@ class TransformDialog(QDialog):
             return tr("The first {0} must come before the last.").format(axis.word)
         if self.kind is Kind.POINT and len(span) < 3:
             return tr("A point needs at least 3 {0} to turn on.").format(word)
-        if self.kind is Kind.FILL and span.stop == n:
-            return tr("Nothing to fill: the range reaches the last {0}.").format(axis.word)
+        if self.kind is Kind.FILL:
+            return self._fill_problem(axis, span, n)
         if self.kind is Kind.DELETE and len(span) == n:
             return tr("Keep at least one {0}.").format(axis.word)
+        return ""
+
+    def _fill_problem(self, axis: Axis, span: Span, n: int) -> str:
+        word = axis.word + "s"
+        if span.stop == n:
+            if span.start == 0:
+                return tr(
+                    "Nothing to fill: {0} are the whole draft. Choose the {1} of one repeat, "
+                    "such as the first few."
+                ).format(_range(axis, span), word)
+            return tr("Nothing to fill: the repeat already reaches the last {0}.").format(axis.word)
+        if not has_content(self.draft, axis)[span.start : span.stop].any():
+            if axis is Axis.ENDS:
+                what = tr("threading")
+            elif self.draft.control_mode is ControlMode.TREADLE:
+                what = tr("treadling")
+            else:
+                what = tr("liftplan")
+            return tr("Nothing to repeat: there is no {0} in {1} yet.").format(
+                what, _range(axis, span)
+            )
+        if fill_changes_nothing(self.draft, axis, span):
+            return tr("Nothing to fill: the rest of the draft already repeats {0}.").format(
+                _range(axis, span)
+            )
         return ""
 
     def effect_text(self) -> str:
@@ -196,9 +254,10 @@ class TransformDialog(QDialog):
                 _threads(axis, n + k * len(span)),
             )
         if self.kind is Kind.FILL:
-            return tr("Repeats {0} over {1}, to the edge; the size stays {2}.").format(
-                what, Span(span.stop, n).describe(axis), _threads(axis, n)
-            )
+            return tr(
+                "Repeats {0} across the rest of the draft, so {1} become copies of them. "
+                "The draft stays {2}."
+            ).format(_range(axis, span), _range(axis, Span(span.stop, n)), _threads(axis, n))
         if self.kind is Kind.POINT:
             return tr(
                 "Adds {0} reversed after them, turning on the last and first: {1} in all."

@@ -77,7 +77,7 @@ EVENING = Theme(
         accent="#7FA2C2",  # indigo, lightened
         accent_warm="#D48B5F",  # madder, lightened
         warn="#DDB847",  # weld, lightened
-        error="#D9705F",
+        error="#E07B69",  # lightened from #D9705F for text on panels (4.5:1)
     ),
 )
 
@@ -127,6 +127,6 @@ REQUIRED_CONTRAST: tuple[tuple[str, str, float], ...] = (
     ("accent", "paper", GRAPHIC),
     ("accent", "paper_shade", GRAPHIC),
     ("accent_warm", "paper", GRAPHIC),
-    ("error", "paper", GRAPHIC),
-    ("error", "paper_shade", GRAPHIC),
+    ("error", "paper", TEXT),  # error messages in dialogs are text
+    ("error", "paper_shade", TEXT),
 )
