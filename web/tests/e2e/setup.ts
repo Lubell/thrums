@@ -7,7 +7,8 @@ export const DRAFTS = resolve("test-results/drafts");
 
 export default function setup(): void {
   mkdirSync(DRAFTS, { recursive: true });
-  execFileSync("uv", ["run", "--project", "..", "python", "tests/e2e/make_drafts.py", DRAFTS], {
+  // The desktop's Python as installed (as the other tests use it), without syncing.
+  execFileSync(resolve("..", ".venv", "bin", "python"), ["tests/e2e/make_drafts.py", DRAFTS], {
     stdio: "inherit",
   });
 }

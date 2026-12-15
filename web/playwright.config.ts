@@ -12,7 +12,11 @@ export default defineConfig({
   reporter: process.env.GITHUB_ACTIONS ? [["list"], ["github"]] : [["list"]],
   globalSetup: "./tests/e2e/setup.ts",
   use: { baseURL: `http://127.0.0.1:${PORT}` },
-  expect: { toHaveScreenshot: { animations: "disabled", caret: "hide" } },
+  // As the desktop's snapshots (SPEC section 12, DECISIONS): at most 0.2% of the pixels
+  // may differ, for text drawn a little differently on another machine.
+  expect: {
+    toHaveScreenshot: { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.002 },
+  },
   webServer: {
     command: `npx vite preview --host 127.0.0.1 --port ${PORT} --strictPort`,
     url: `http://127.0.0.1:${PORT}`,
