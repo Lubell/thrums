@@ -1,15 +1,21 @@
 """install.sh in a temporary home folder: install, run again to update, then --uninstall
 (DECISIONS 2026-12-15).
 
-The installer installs from this working tree (THRUMS_SOURCE), with packages from uv's
-existing cache, and skips the system library check (THRUMS_SKIP_SYSTEM=1), so it changes
-nothing outside the temporary folder. uv checks its package index over the network
-(offline, it can only resolve when that index is already cached), so the install test
-is marked `network`: offline it is skipped, and the run's summary says "no network".
+install.sh installs the wheel of the latest desktop release. Here it finds a wheel built
+from this working tree, through a made-up list of releases (THRUMS_RELEASES, a file://
+address shaped like GitHub's), with packages from uv's existing cache, and it skips the
+system library check (THRUMS_SKIP_SYSTEM=1), so it changes nothing outside the temporary
+folder. A `git` that records any call comes first on PATH: users no longer need git.
+
+Building the wheel and resolving its dependencies make uv check its package index over
+the network (offline, it can only resolve when that index is already cached), so the
+install test is marked `network`: offline it is skipped, and the run's summary says
+"no network".
 """
 
 from __future__ import annotations
 
+import json
 import os
 import shlex
 import shutil
@@ -54,17 +60,49 @@ def home(tmp_path: Path) -> Path:
     return path
 
 
-def run(home: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def _asset(tag: str, name: str) -> dict[str, str]:
+    url = f"https://github.com/Lubell/thrums/releases/download/{tag}/{name}"
+    return {"name": name, "browser_download_url": url}
+
+
+def releases(tmp_path: Path, *entries: tuple[str, list[dict[str, str]]]) -> str:
+    """A file:// address of a release list shaped like GitHub's, newest first."""
+    path = tmp_path / "releases.json"
+    data = [{"tag_name": tag, "assets": assets} for tag, assets in entries]
+    path.write_text(json.dumps(data, indent=2))  # GitHub writes '"key": "value"'
+    return path.as_uri()
+
+
+@pytest.fixture
+def no_git(tmp_path: Path) -> tuple[Path, Path]:
+    """A folder for the front of PATH whose `git` records that it was called, and fails."""
+    folder = tmp_path / "no-git"
+    folder.mkdir()
+    called = tmp_path / "git-was-called"
+    git = folder / "git"
+    git.write_text(f'#!/bin/sh\necho "$@" >> "{called}"\nexit 1\n')
+    git.chmod(0o755)
+    return folder, called
+
+
+def run(
+    home: Path, *args: str, releases: str = "", source: str = "", path_front: Path | None = None
+) -> subprocess.CompletedProcess[str]:
     env = {
         "HOME": str(home),
         "PATH": os.environ["PATH"],
         "LANG": "C.UTF-8",
         "THRUMS_SKIP_SYSTEM": "1",
-        "THRUMS_SOURCE": str(ROOT),
         "UV_CACHE_DIR": _uv_cache(),  # the packages are already there: no downloads
         "UV_PYTHON": str(Path(sys.base_prefix) / "bin" / "python3"),
         "UV_NO_PROGRESS": "1",
     }
+    if path_front is not None:
+        env["PATH"] = f"{path_front}{os.pathsep}{env['PATH']}"
+    if releases:
+        env["THRUMS_RELEASES"] = releases
+    if source:
+        env["THRUMS_SOURCE"] = source
     return subprocess.run(
         ["bash", str(SCRIPT), *args],
         env=env,
@@ -81,13 +119,33 @@ def _exec_line(desktop: Path) -> list[str]:
 
 
 @pytest.mark.network
-def test_install_update_and_uninstall(home: Path) -> None:
+def test_install_update_and_uninstall(
+    home: Path, tmp_path: Path, no_git: tuple[Path, Path]
+) -> None:
     require_network()
     data = home / ".local" / "share"
     desktop = data / "applications" / "thrums.desktop"
     program = home / ".local" / "bin" / "thrums"
 
-    first = run(home)
+    # The newest desktop release, built from this working tree, sits between a newer
+    # release of something else and an older desktop release that no longer exists.
+    built = tmp_path / "download" / "desktop-v9.9"
+    subprocess.run(
+        ["uv", "build", "--wheel", "--quiet", "--out-dir", str(built), str(ROOT)],
+        check=True,
+        env={**os.environ, "UV_CACHE_DIR": _uv_cache()},
+    )
+    (wheel,) = built.glob("thrums-*.whl")
+    newest = {"name": wheel.name, "browser_download_url": wheel.as_uri()}
+    listing = releases(
+        tmp_path,
+        ("mobile-v0.1", [_asset("mobile-v0.1", "thrums-web.zip")]),
+        ("desktop-v9.9", [_asset("desktop-v9.9", "notes.txt"), newest]),
+        ("desktop-v0.1", [_asset("desktop-v0.1", "thrums-0.1-py3-none-any.whl")]),
+    )
+    git_folder, git_called = no_git
+
+    first = run(home, releases=listing, path_front=git_folder)
     assert first.returncode == 0, first.stdout + first.stderr
     assert "Step 2 of 3: downloading and installing Thrums" in first.stdout
     assert "Thrums is installed." in first.stdout
@@ -106,10 +164,12 @@ def test_install_update_and_uninstall(home: Path) -> None:
     works = subprocess.run([str(program), "--help"], capture_output=True, text=True, check=False)
     assert works.returncode == 0, works.stderr
 
-    second = run(home)
+    second = run(home, releases=listing, path_front=git_folder)
     assert second.returncode == 0, second.stdout + second.stderr
     assert "Step 2 of 3: updating Thrums" in second.stdout
     assert _exec_line(desktop)[0] == str(program)
+
+    assert not git_called.exists(), "install.sh or uv called git: " + git_called.read_text()
 
     gone = run(home, "--uninstall")
     assert gone.returncode == 0, gone.stdout + gone.stderr
@@ -121,25 +181,25 @@ def test_install_update_and_uninstall(home: Path) -> None:
 
 
 def test_a_failure_points_to_the_guide(home: Path) -> None:
-    env_source = home / "no-such-folder"
-    result = subprocess.run(
-        ["bash", str(SCRIPT)],
-        env={
-            "HOME": str(home),
-            "PATH": os.environ["PATH"],
-            "THRUMS_SKIP_SYSTEM": "1",
-            "THRUMS_SOURCE": str(env_source),
-            "UV_CACHE_DIR": _uv_cache(),
-            "UV_PYTHON": str(Path(sys.base_prefix) / "bin" / "python3"),
-        },
-        capture_output=True,
-        text=True,
-        timeout=300,
-        check=False,
-    )
+    result = run(home, source=str(home / "no-such-folder"))
     assert result.returncode == 1
     assert "Thrums was not installed." in result.stderr
     assert "https://lubell.github.io/thrums/install/#if-something-goes-wrong" in result.stderr
+
+
+def test_without_a_desktop_release_nothing_is_installed(home: Path, tmp_path: Path) -> None:
+    listing = releases(tmp_path, ("mobile-v0.1", [_asset("mobile-v0.1", "thrums-web.zip")]))
+    result = run(home, releases=listing)
+    assert result.returncode == 1
+    assert "The newest Thrums release could not be found." in result.stderr
+    assert "https://lubell.github.io/thrums/install/#if-something-goes-wrong" in result.stderr
+    assert not (home / ".local" / "bin" / "thrums").exists()
+
+
+def test_an_unreachable_release_list_says_so(home: Path, tmp_path: Path) -> None:
+    result = run(home, releases=(tmp_path / "missing.json").as_uri())
+    assert result.returncode == 1
+    assert "Check your internet connection" in result.stderr
 
 
 def test_offline_the_install_test_is_skipped_and_says_why(

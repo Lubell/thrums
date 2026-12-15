@@ -71,7 +71,7 @@ Next: **[Your first draft](first-draft.md)**.
 
 ## Updating Thrums
 
-Run the same install line again (steps 1 to 4). It replaces your copy of Thrums with the newest one. Your drafts and settings are not touched.
+Run the same install line again (steps 1 to 4). It replaces your copy of Thrums with the newest release. Your drafts and settings are not touched.
 
 ## Removing Thrums
 
@@ -85,8 +85,14 @@ Your drafts are not deleted. They stay wherever you saved them.
 
 ## If something goes wrong
 
-**"Thrums needs a program called git"**
-The installer shows you one line to type, for example `sudo apt install git`. Type it exactly, press Enter, type your password when asked, then run the install line again.
+**"curl: command not found"**
+The install line uses a small program called curl, and your computer does not have it. Type this in the Terminal, press Enter, and type your password when asked:
+
+```
+sudo apt install curl
+```
+
+On Fedora: `sudo dnf install curl`. On Arch: `sudo pacman -S curl`. Then run the install line again.
 
 **"Check your internet connection and try again"**
 Make sure you are online (open a web page to check), then run the install line again. It is safe to run it as many times as you like.

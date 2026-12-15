@@ -4,20 +4,24 @@
 #   curl -LsSf https://raw.githubusercontent.com/Lubell/thrums/main/install.sh | bash
 #
 # What it does, in order:
-#   1. checks that git and curl are available (and says how to get them if not);
+#   1. checks that curl is available (and says how to get it if not);
 #   2. installs uv, the tool that installs Thrums, if it is missing;
-#   3. installs Thrums, or updates it if it is already installed;
+#   3. installs Thrums from its latest desktop release (a desktop-v* tag on GitHub),
+#      or updates it to that release if it is already installed;
 #   4. adds Thrums to your applications menu and lets .thrums files open in it;
 #   5. checks for the one system library Thrums's window needs, and offers to install it.
 #
 # Remove Thrums with:
 #   curl -LsSf https://raw.githubusercontent.com/Lubell/thrums/main/install.sh | bash -s -- --uninstall
 #
-# Set THRUMS_SKIP_SYSTEM=1 to skip step 5, and THRUMS_SOURCE to install from somewhere
-# else, such as a local copy of the repository (both used by tests).
+# Settings, used by tests:
+#   THRUMS_SKIP_SYSTEM=1  skip step 5;
+#   THRUMS_SOURCE         install this instead of the latest release (anything uv can
+#                         install: a wheel, a folder, a git+https:// address);
+#   THRUMS_RELEASES       where to look for releases (default: GitHub's list of releases).
 set -euo pipefail
 
-REPO="${THRUMS_SOURCE:-git+https://github.com/Lubell/thrums}"
+RELEASES="${THRUMS_RELEASES:-https://api.github.com/repos/Lubell/thrums/releases}"
 GUIDE="https://lubell.github.io/thrums/"
 
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
@@ -71,10 +75,10 @@ fi
 say "Installing Thrums"
 info "This takes a few minutes the first time. Please leave this window open until it says it is done."
 
-if ! command -v git >/dev/null 2>&1; then
-    fail "Thrums needs a program called git to download itself, and it is not installed." \
+if ! command -v curl >/dev/null 2>&1; then
+    fail "Thrums needs a program called curl to download itself, and it is not installed." \
          "Install it by typing this line, pressing Enter, and typing your password when asked:" \
-         "" "    $(install_hint git git git git)" "" \
+         "" "    $(install_hint curl curl curl curl)" "" \
          "Then run the Thrums install line again."
 fi
 
@@ -86,7 +90,6 @@ elif [[ -x "$HOME/.local/bin/uv" ]]; then
     UV="$HOME/.local/bin/uv"
 else
     say "Step 1 of 3: getting the installer tool (uv)"
-    command -v curl >/dev/null 2>&1 || fail "Thrums needs curl, and it is not installed." "" "    $(install_hint curl curl curl curl)"
     curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=0 sh >/dev/null \
         || fail "The installer tool (uv) could not be downloaded. Check your internet connection and try again."
     UV="$HOME/.local/bin/uv"
@@ -95,6 +98,20 @@ else
 fi
 
 # ----------------------------------------------------------------- 3. Thrums
+
+# The newest release comes first in the list; its wheel is the file to install.
+latest_wheel() {
+    curl -fsSL "$RELEASES" \
+        | grep -o '"browser_download_url": *"[^"]*/desktop-v[^"/]*/thrums-[^"/]*\.whl"' \
+        | head -n 1 | sed -e 's/^.*: *"//' -e 's/"$//'
+}
+
+if [[ -n "${THRUMS_SOURCE:-}" ]]; then
+    REPO="$THRUMS_SOURCE"
+else
+    REPO="$(latest_wheel || true)"
+    [[ -n "$REPO" ]] || fail "The newest Thrums release could not be found. Check your internet connection and try again."
+fi
 
 if "$UV" tool list 2>/dev/null | grep -q '^thrums '; then
     say "Step 2 of 3: updating Thrums"

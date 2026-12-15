@@ -29,6 +29,12 @@ Current stage: **18** (update this line when a stage is approved and the next on
 - Do not weaken, skip, or delete a test to make it pass. If a test seems wrong, explain why and ask.
 - If the spec is ambiguous or seems wrong, stop and ask. When the question is settled, record it in `DECISIONS.md`.
 - User-facing text: American English, 1-based numbering ("End 1", "Shaft 4"), no em dashes.
+- Mobile work follows `MOBILE-SPEC.md`; stages are named M0, M1, ... Each stage gets a short-lived branch from `main` (`mobile-mN-name`) and merges back only after approval (section 0).
+- Users install releases, not `main`. Never push a `desktop-v*` tag without approval.
+- Shared Python code (`core/`, `io/`, `app/`, `bridge.py`, `convention.py`) must never import Qt; the Qt-blocked import test enforces it.
+- Any change to shared Python code must pass both `scripts/check.sh` and `scripts/check-web.sh`.
+- Never change the `.thrums` format for the web app alone; format changes follow `SPEC.md` section 9 (versioned, migrated, tested both ways).
+- Colors and fonts in `web/` come only from the generated `theme.json`.
 
 ## Commands
 
