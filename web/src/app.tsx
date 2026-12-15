@@ -1,7 +1,7 @@
 // The app's screens (MOBILE-SPEC stage M2): the library, the viewer and settings. Each
 // screen is a browser history entry, so the phone's back button goes back, and a
 // reload comes back to the same screen.
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { BridgeClient } from "./bridge/client";
 import { Library, type DraftEntry } from "./library";
 import type { ThemeData } from "./render/paint";
@@ -12,6 +12,12 @@ import { SettingsScreen } from "./views/SettingsScreen";
 import { Viewer } from "./views/Viewer";
 
 type Screen = { screen: "library" } | { screen: "viewer"; id: string } | { screen: "settings" };
+
+/** How many of the app's own screens are behind this one in the browser's history. */
+function depthOf(state: unknown): number {
+  const depth = (state as { depth?: unknown } | null)?.depth;
+  return typeof depth === "number" && depth > 0 ? depth : 0;
+}
 
 function screenOf(state: unknown): Screen {
   const s = state as Partial<{ screen: string; id: string }> | null;
@@ -65,9 +71,13 @@ export function App({ bridge }: { bridge: BridgeClient }) {
     });
   }, [bridge]);
 
+  // Set while a step back is under way, so a double tap steps back once.
+  const goingBack = useRef(false);
+
   useEffect(() => {
-    if (!history.state) history.replaceState({ screen: "library" }, "");
+    if (!history.state) history.replaceState({ screen: "library", depth: 0 }, "");
     const pop = (event: PopStateEvent) => {
+      goingBack.current = false;
       setScreen(screenOf(event.state));
     };
     window.addEventListener("popstate", pop);
@@ -83,21 +93,25 @@ export function App({ bridge }: { bridge: BridgeClient }) {
       const found = entries.find((e) => e.id === screen.id);
       if (found) setEntry(found);
       else {
-        history.replaceState({ screen: "library" }, "");
+        history.replaceState({ screen: "library", depth: depthOf(history.state) }, "");
         setScreen({ screen: "library" });
       }
     });
   }, [screen, entry, library]);
 
   const go = (next: Screen) => {
-    history.pushState(next, "");
+    history.pushState({ ...next, depth: depthOf(history.state) + 1 }, "");
     setScreen(next);
   };
+  // The app's own way back: a step back in the browser's history when the screen before
+  // is the app's, never out of the app.
   const back = () => {
-    if (history.length > 1 && (history.state as Screen | null)?.screen !== "library")
+    if (goingBack.current) return;
+    if (depthOf(history.state) > 0) {
+      goingBack.current = true;
       history.back();
-    else {
-      history.replaceState({ screen: "library" }, "");
+    } else {
+      history.replaceState({ screen: "library", depth: 0 }, "");
       setScreen({ screen: "library" });
     }
   };

@@ -7,7 +7,9 @@
 }
 
 html {
-  font-size: calc(16px * var(--text-scale, 1));
+  /* 100%: the browser's own text size, which carries the system text size; Text Size
+     scales it. */
+  font-size: calc(100% * var(--text-scale, 1));
   -webkit-text-size-adjust: 100%;
 }
 
@@ -98,6 +100,8 @@ h2 {
   justify-content: center;
   gap: 8px;
   text-decoration: none;
+  /* A label on one line; a row that runs out of room scrolls or wraps whole buttons. */
+  white-space: nowrap;
 }
 
 .button.primary {
@@ -249,6 +253,10 @@ h2 {
   gap: 16px;
   padding: 8px 16px 0;
   overflow-x: auto;
+}
+
+.tabs .button {
+  flex: none;
 }
 
 .overview {

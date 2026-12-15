@@ -1,13 +1,17 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// End-to-end tests against the built app (vite preview), on a phone and a laptop.
+// End-to-end tests against the built app (vite preview), on a phone and a laptop; the
+// screen snapshots on a phone and a tablet (MOBILE-SPEC stage M2).
 const PORT = "4173";
+const SNAPSHOTS = /screens\.spec\.ts/;
 
 export default defineConfig({
   testDir: "tests/e2e",
   forbidOnly: true,
   reporter: [["list"]],
+  globalSetup: "./tests/e2e/setup.ts",
   use: { baseURL: `http://127.0.0.1:${PORT}` },
+  expect: { toHaveScreenshot: { animations: "disabled", caret: "hide" } },
   webServer: {
     command: `npx vite preview --host 127.0.0.1 --port ${PORT} --strictPort`,
     url: `http://127.0.0.1:${PORT}`,
@@ -15,6 +19,7 @@ export default defineConfig({
   },
   projects: [
     { name: "phone", use: { ...devices["Pixel 7"] } },
-    { name: "laptop", use: { ...devices["Desktop Chrome"] } },
+    { name: "laptop", use: { ...devices["Desktop Chrome"] }, testIgnore: SNAPSHOTS },
+    { name: "tablet", use: { ...devices["Galaxy Tab S9"] }, testMatch: SNAPSHOTS },
   ],
 });

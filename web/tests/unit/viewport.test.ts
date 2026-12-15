@@ -1,0 +1,105 @@
+// Pan and zoom arithmetic (src/render/viewport.ts).
+import { describe, expect, it } from "vitest";
+import type { Layout } from "../../src/render/layout";
+import {
+  DEFAULT_CELL,
+  focusOn,
+  MAX_CELL,
+  MIN_CELL,
+  clampCell,
+  clampOffset,
+  fit,
+  keepCenter,
+  zoomAt,
+} from "../../src/render/viewport";
+
+const layout = (width: number, height: number): Layout => ({ blocks: {}, width, height });
+
+function withBlock(colsReversed: boolean, rowsReversed: boolean): Layout {
+  return {
+    width: 100,
+    height: 100,
+    blocks: {
+      drawdown: {
+        area: "drawdown",
+        x: 10,
+        y: 20,
+        cols: 80,
+        rows: 70,
+        colIndex: (c) => c,
+        rowIndex: (r) => r,
+        colsReversed,
+        rowsReversed,
+      },
+    },
+  };
+}
+
+describe("pan and zoom", () => {
+  it("keeps the desktop's zoom range and default", () => {
+    expect([MIN_CELL, MAX_CELL, DEFAULT_CELL]).toEqual([4, 64, 24]);
+    expect(clampCell(1)).toBe(4);
+    expect(clampCell(100)).toBe(64);
+  });
+
+  it("zooms about the point under the fingers", () => {
+    const view = { cell: 10, x: 30, y: 40 };
+    const zoomed = zoomAt(view, 2, 130, 140);
+    // The cell under (130, 140) before is still under it after.
+    const before = { cx: (130 - view.x) / view.cell, cy: (140 - view.y) / view.cell };
+    expect((130 - zoomed.x) / zoomed.cell).toBeCloseTo(before.cx, 9);
+    expect((140 - zoomed.y) / zoomed.cell).toBeCloseTo(before.cy, 9);
+    expect(zoomed.cell).toBe(20);
+  });
+
+  it("stops zooming at the ends of the range without moving the point", () => {
+    const zoomed = zoomAt({ cell: 60, x: 0, y: 0 }, 2, 100, 100);
+    expect(zoomed.cell).toBe(64);
+    expect((100 - zoomed.x) / zoomed.cell).toBeCloseTo(100 / 60, 9);
+  });
+
+  it("never lets the draft leave the screen", () => {
+    const canvas = { width: 400, height: 800 };
+    const far = clampOffset({ cell: 10, x: -100_000, y: 100_000 }, layout(100, 100), canvas);
+    // At least 48 px of the 1000 px draft stays on each axis.
+    expect(far.x + 100 * 10).toBe(48);
+    expect(far.y).toBe(800 - 48);
+  });
+
+  it("fits the whole draft, centered, within the zoom range", () => {
+    const whole = fit(layout(50, 20), { width: 500, height: 1000 });
+    expect(whole.cell).toBe(10);
+    expect(whole.x).toBe(0);
+    expect(whole.y).toBe((1000 - 200) / 2);
+    expect(fit(layout(1000, 1000), { width: 400, height: 400 }).cell).toBe(MIN_CELL);
+  });
+
+  it("keeps the middle in the middle when the screen turns", () => {
+    const view = { cell: 24, x: 10, y: 20 };
+    const turned = keepCenter(view, { width: 400, height: 800 }, { width: 800, height: 400 });
+    expect(turned).toEqual({ cell: 24, x: 210, y: -180 });
+  });
+
+  it("shows a part too long for the screen from the corner where its thread 1 is", () => {
+    const canvas = { width: 400, height: 600 };
+    // End 1 at the left, pick 1 at the top: the block's top left, with room for numbers.
+    expect(focusOn(withBlock(false, false), "drawdown", canvas, 10)).toEqual({
+      cell: 10,
+      x: -70,
+      y: -170,
+    });
+    // End 1 at the right, pick 1 at the bottom: its bottom right shows.
+    const far = focusOn(withBlock(true, true), "drawdown", canvas, 10);
+    expect(far.x + (10 + 80 + 3) * 10).toBe(400);
+    expect(far.y + (20 + 70 + 3) * 10).toBe(600);
+  });
+
+  it("shows a part that fits from its top left", () => {
+    const big = { width: 1200, height: 1200 };
+    expect(focusOn(withBlock(true, true), "drawdown", big, 10)).toEqual({
+      cell: 10,
+      x: -70,
+      y: -170,
+    });
+  });
+});

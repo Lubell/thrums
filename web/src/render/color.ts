@@ -60,66 +60,79 @@ export function rgba(color: string, alpha = 1): string {
   return `rgba(${String(r)}, ${String(g)}, ${String(b)}, ${String(alpha)})`;
 }
 
-// Qt's HSV with integer channels (QColor::toHsv, ::fromHsv), for darker() and lighter().
-function toHsv([r, g, b]: RGB): [number, number, number] {
+// Qt 6's HSV, for darker() and lighter() (qcolor.cpp): 16-bit channels, single-precision
+// float arithmetic, and 8-bit values rounded back by dividing by 257.
+const USHRT_MAX = 65535;
+const f32 = Math.fround;
+
+/** qRound for a float: halves away from zero. */
+function qRound(x: number): number {
+  return x >= 0 ? Math.trunc(f32(x + 0.5)) : Math.trunc(f32(x - 0.5));
+}
+
+/** qt_div_257: a 16-bit channel back to 8 bits, rounded. */
+function div257(x: number): number {
+  return Math.round(x / 257);
+}
+
+/** QColor::toHsv: hue in hundredths of a degree (65535 when undefined), s and v 16-bit. */
+function toHsv([r8, g8, b8]: RGB): [number, number, number] {
+  const r = f32((r8 * 0x101) / USHRT_MAX);
+  const g = f32((g8 * 0x101) / USHRT_MAX);
+  const b = f32((b8 * 0x101) / USHRT_MAX);
   const max = Math.max(r, g, b);
   const min = Math.min(r, g, b);
-  const delta = max - min;
-  const v = max;
-  const s = max === 0 ? 0 : Math.round((255 * delta) / max);
-  let h = -1;
-  if (delta !== 0) {
-    let hue: number;
-    if (r === max) hue = (g - b) / delta;
-    else if (g === max) hue = 2 + (b - r) / delta;
-    else hue = 4 + (r - g) / delta;
-    hue *= 60;
-    if (hue < 0) hue += 360;
-    h = Math.round(hue) % 360;
-  }
-  return [h, s, v];
+  const delta = f32(max - min);
+  const v = qRound(f32(max * USHRT_MAX));
+  if (delta === 0) return [USHRT_MAX, 0, v];
+  const s = qRound(f32(f32(delta / max) * USHRT_MAX));
+  let hue: number;
+  if (r === max) hue = f32((g - b) / delta);
+  else if (g === max) hue = f32(2 + f32((b - r) / delta));
+  else hue = f32(4 + f32((r - g) / delta));
+  hue = f32(hue * 60);
+  if (hue < 0) hue = f32(hue + 360);
+  return [qRound(f32(hue * 100)), s, v];
 }
 
-function fromHsv(h: number, s: number, v: number): RGB {
-  if (s === 0 || h === -1) return [v, v, v];
-  const hf = h / 60;
-  const i = Math.floor(hf);
-  const f = hf - i;
-  const sv = s / 255;
-  const p = Math.round(v * (1 - sv));
-  const q = Math.round(v * (1 - sv * f));
-  const t = Math.round(v * (1 - sv * (1 - f)));
-  switch (i % 6) {
-    case 0:
-      return [v, t, p];
-    case 1:
-      return [q, v, p];
-    case 2:
-      return [p, v, t];
-    case 3:
-      return [p, q, v];
-    case 4:
-      return [t, p, v];
-    default:
-      return [v, p, q];
+/** QColor's conversion from HSV back to 8-bit RGB. */
+function fromHsv(hue: number, sat: number, val: number): RGB {
+  if (sat === 0 || hue === USHRT_MAX) {
+    const c = div257(val);
+    return [c, c, c];
   }
+  const h = hue === 36000 ? 0 : f32(hue / 6000);
+  const s = f32(sat / USHRT_MAX);
+  const v = f32(val / USHRT_MAX);
+  const i = Math.trunc(h);
+  const f = f32(h - i);
+  const p = f32(v * f32(1 - s));
+  let rgbf: [number, number, number];
+  if (i & 1) {
+    const q = f32(v * f32(1 - f32(s * f)));
+    rgbf = i === 1 ? [q, v, p] : i === 3 ? [p, q, v] : [v, p, q];
+  } else {
+    const t = f32(v * f32(1 - f32(s * f32(1 - f))));
+    rgbf = i === 0 ? [v, t, p] : i === 2 ? [p, v, t] : [t, p, v];
+  }
+  const [r, g, b] = rgbf.map((c) => div257(qRound(f32(c * USHRT_MAX))));
+  return [r ?? 0, g ?? 0, b ?? 0];
 }
 
-/** QColor.darker(factor): value divided by factor / 100. */
+/** QColor.darker(factor): the value divided by factor / 100. */
 export function darker(color: RGB, factor: number): RGB {
   const [h, s, v] = toHsv(color);
   return fromHsv(h, s, Math.floor((v * 100) / factor));
 }
 
-/** QColor.lighter(factor): value times factor / 100; past white, saturation drops. */
+/** QColor.lighter(factor): the value times factor / 100; past white, saturation drops. */
 export function lighter(color: RGB, factor: number): RGB {
   const [h, s0, v0] = toHsv(color);
   let s = s0;
   let v = Math.floor((factor * v0) / 100);
-  if (v > 255) {
-    s -= v - 255;
-    if (s < 0) s = 0;
-    v = 255;
+  if (v > USHRT_MAX) {
+    s = Math.max(0, s - (v - USHRT_MAX));
+    v = USHRT_MAX;
   }
   return fromHsv(h, s, v);
 }

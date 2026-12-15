@@ -39,7 +39,7 @@ uv run --locked mypy
 
 # The web app's gate, once web/ exists (MOBILE-SPEC section 9).
 if [[ -d web ]]; then
-    scripts/check-web.sh
+    if $quick; then scripts/check-web.sh --quick; else scripts/check-web.sh; fi
 fi
 
 if $quick; then

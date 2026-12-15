@@ -1,6 +1,6 @@
 // The library (MOBILE-SPEC section 7): the drafts on this device, newest opened first,
 // with a small picture of the cloth. Add a .thrums or .wif file; open; delete.
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { DraftEntry, Library } from "../library";
 import type { Convention } from "../library";
 
@@ -62,7 +62,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
     void refresh();
   }, [library]);
 
-  useEffect(() => {
+  // A layout effect, so the question is up in the same frame as the tap.
+  useLayoutEffect(() => {
     if (deleting) dialog.current?.showModal();
     else dialog.current?.close();
   }, [deleting]);

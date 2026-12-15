@@ -167,6 +167,15 @@ export function Viewer({ library, entry, settings, theme, pythonReady, onBack }:
     [settings.drawdown],
   );
 
+  // The marker says the draft now on screen has been painted (tests and budgets wait on
+  // it), so it goes when the viewer does.
+  useEffect(
+    () => () => {
+      delete document.documentElement.dataset.draftPainted;
+    },
+    [],
+  );
+
   const onPainted = () => {
     if (painted.current || !picture) return;
     painted.current = true;
