@@ -27,9 +27,17 @@ jobs:
       - name: Create the release with the wheel
         env:
           GH_TOKEN: ${{ github.token }}
+        # Versions below 1.0 are the beta: "(beta)" in the title, marked as a pre-release.
+        # install.sh installs the newest desktop release either way.
         run: |
           version="${GITHUB_REF_NAME#desktop-v}"
-          gh release create "$GITHUB_REF_NAME" dist/*.whl \
+          title="Thrums $version for Linux desktops"
+          beta=()
+          if [[ "$version" == 0.* ]]; then
+            title="Thrums $version (beta) for Linux desktops"
+            beta=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/*.whl "${beta[@]}" \
             --verify-tag \
-            --title "Thrums $version for Linux desktops" \
+            --title "$title" \
             --notes "Install or update with the one-line installer from https://lubell.github.io/thrums/install/ (it installs this wheel). Changes: see CHANGELOG.md."

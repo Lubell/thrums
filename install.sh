@@ -99,7 +99,8 @@ fi
 
 # ----------------------------------------------------------------- 3. Thrums
 
-# The newest release comes first in the list; its wheel is the file to install.
+# The newest release comes first in the list; its wheel is the file to install. Beta
+# releases (below 1.0) are marked as pre-releases on GitHub and count like any other.
 latest_wheel() {
     curl -fsSL "$RELEASES" \
         | grep -o '"browser_download_url": *"[^"]*/desktop-v[^"/]*/thrums-[^"/]*\.whl"' \

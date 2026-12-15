@@ -22,6 +22,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -36,15 +37,18 @@ pytestmark = pytest.mark.skipif(
 
 INDEX = ("pypi.org", 443)  # where uv checks its package index
 NO_NETWORK = "no network: install.sh needs uv to reach pypi.org"
+GITHUB_API = ("api.github.com", 443)  # where install.sh finds the releases
+NO_GITHUB = "no network: install.sh needs to reach api.github.com for the releases"
+RELEASES_URL = "https://api.github.com/repos/Lubell/thrums/releases"
 
 
-def require_network(address: tuple[str, int] = INDEX) -> None:
-    """Skip, saying so, when the package index cannot be reached. Never a silent pass:
-    pytest lists the skip and its reason at the end of every run (-ra)."""
+def require_network(address: tuple[str, int] = INDEX, reason: str = NO_NETWORK) -> None:
+    """Skip, saying so, when `address` cannot be reached. Never a silent pass: pytest
+    lists the skip and its reason at the end of every run (-ra)."""
     try:
         socket.create_connection(address, timeout=5).close()
     except OSError:
-        pytest.skip(NO_NETWORK)
+        pytest.skip(reason)
 
 
 def _uv_cache() -> str:
@@ -65,10 +69,11 @@ def _asset(tag: str, name: str) -> dict[str, str]:
     return {"name": name, "browser_download_url": url}
 
 
-def releases(tmp_path: Path, *entries: tuple[str, list[dict[str, str]]]) -> str:
-    """A file:// address of a release list shaped like GitHub's, newest first."""
-    path = tmp_path / "releases.json"
-    data = [{"tag_name": tag, "assets": assets} for tag, assets in entries]
+def releases(tmp_path: Path, name: str, *entries: tuple[str, bool, list[dict[str, str]]]) -> str:
+    """A file:// address of a release list shaped like GitHub's, newest first. Each entry
+    is (tag, marked as pre-release, assets)."""
+    path = tmp_path / f"{name}.json"
+    data = [{"tag_name": tag, "prerelease": pre, "assets": assets} for tag, pre, assets in entries]
     path.write_text(json.dumps(data, indent=2))  # GitHub writes '"key": "value"'
     return path.as_uri()
 
@@ -128,7 +133,8 @@ def test_install_update_and_uninstall(
     program = home / ".local" / "bin" / "thrums"
 
     # The newest desktop release, built from this working tree, sits between a newer
-    # release of something else and an older desktop release that no longer exists.
+    # release of something else and an older desktop release that no longer exists
+    # (installing that one would fail). The newest is a beta, marked as a pre-release.
     built = tmp_path / "download" / "desktop-v9.9"
     subprocess.run(
         ["uv", "build", "--wheel", "--quiet", "--out-dir", str(built), str(ROOT)],
@@ -139,9 +145,25 @@ def test_install_update_and_uninstall(
     newest = {"name": wheel.name, "browser_download_url": wheel.as_uri()}
     listing = releases(
         tmp_path,
-        ("mobile-v0.1", [_asset("mobile-v0.1", "thrums-web.zip")]),
-        ("desktop-v9.9", [_asset("desktop-v9.9", "notes.txt"), newest]),
-        ("desktop-v0.1", [_asset("desktop-v0.1", "thrums-0.1-py3-none-any.whl")]),
+        "beta-newest",
+        ("mobile-v0.1", False, [_asset("mobile-v0.1", "thrums-web.zip")]),
+        ("desktop-v9.9", True, [_asset("desktop-v9.9", "notes.txt"), newest]),
+        ("desktop-v0.1", False, [_asset("desktop-v0.1", "thrums-0.1-py3-none-any.whl")]),
+    )
+    # For the update, the newest desktop release is a full release, and the beta before
+    # it no longer exists.
+    full = tmp_path / "download" / "desktop-v10.0"
+    full.mkdir()
+    shutil.copy(wheel, full / wheel.name)
+    update_listing = releases(
+        tmp_path,
+        "full-newest",
+        (
+            "desktop-v10.0",
+            False,
+            [{"name": wheel.name, "browser_download_url": (full / wheel.name).as_uri()}],
+        ),
+        ("desktop-v9.9", True, [_asset("desktop-v9.9", wheel.name)]),
     )
     git_folder, git_called = no_git
 
@@ -164,7 +186,7 @@ def test_install_update_and_uninstall(
     works = subprocess.run([str(program), "--help"], capture_output=True, text=True, check=False)
     assert works.returncode == 0, works.stderr
 
-    second = run(home, releases=listing, path_front=git_folder)
+    second = run(home, releases=update_listing, path_front=git_folder)
     assert second.returncode == 0, second.stdout + second.stderr
     assert "Step 2 of 3: updating Thrums" in second.stdout
     assert _exec_line(desktop)[0] == str(program)
@@ -188,7 +210,9 @@ def test_a_failure_points_to_the_guide(home: Path) -> None:
 
 
 def test_without_a_desktop_release_nothing_is_installed(home: Path, tmp_path: Path) -> None:
-    listing = releases(tmp_path, ("mobile-v0.1", [_asset("mobile-v0.1", "thrums-web.zip")]))
+    listing = releases(
+        tmp_path, "no-desktop", ("mobile-v0.1", False, [_asset("mobile-v0.1", "thrums-web.zip")])
+    )
     result = run(home, releases=listing)
     assert result.returncode == 1
     assert "The newest Thrums release could not be found." in result.stderr
@@ -211,3 +235,47 @@ def test_offline_the_install_test_is_skipped_and_says_why(
     monkeypatch.setattr(socket, "create_connection", unreachable)
     with pytest.raises(pytest.skip.Exception, match=r"^no network: "):
         require_network()
+
+
+def _published_release() -> tuple[str, str]:
+    """The newest published desktop release on GitHub, pre-release or not: (tag, wheel)."""
+    request = urllib.request.Request(RELEASES_URL, headers={"Accept": "application/json"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        listing = json.load(response)
+    for release in listing:
+        wheels = [a["name"] for a in release["assets"] if a["name"].endswith(".whl")]
+        if release["tag_name"].startswith("desktop-v") and wheels and not release["draft"]:
+            return release["tag_name"], wheels[0]
+    pytest.fail(f"no desktop-v* release with a wheel is published at {RELEASES_URL}")
+
+
+@pytest.mark.network
+def test_this_install_sh_works_with_the_published_release(home: Path) -> None:
+    """install.sh on main must work with the latest published desktop release (CLAUDE.md).
+    This runs this install.sh as users get it, against GitHub's real list of releases."""
+    require_network()
+    require_network(GITHUB_API, NO_GITHUB)
+    tag, wheel = _published_release()
+    program = home / ".local" / "bin" / "thrums"
+
+    result = run(home)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Thrums is installed." in result.stdout
+
+    version = subprocess.run(
+        [str(program), "--version"], capture_output=True, text=True, check=True
+    ).stdout.split()[-1]
+    assert version == tag.removeprefix("desktop-v")
+    assert wheel == f"thrums-{version}-py3-none-any.whl"
+    tool_python = home / ".local" / "share" / "uv" / "tools" / "thrums" / "bin" / "python"
+    window = subprocess.run(
+        [str(tool_python), "-c", "import PySide6.QtWidgets"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert window.returncode == 0, window.stderr
+
+    gone = run(home, "--uninstall")
+    assert gone.returncode == 0, gone.stdout + gone.stderr
+    assert not program.exists()
