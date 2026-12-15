@@ -17,6 +17,7 @@ import pytest
 from tests import bridge_contract
 from tests.helpers import DRAWDOWN_FIXTURES, FIXTURES_DIR, load_fixture
 from thrums import bridge
+from thrums.core.analysis import find_repeat
 from thrums.core.drawdown import compute_drawdown
 from thrums.core.model import BoolGrid, ControlMode
 from thrums.io.native import dumps, loads
@@ -236,3 +237,22 @@ def test_the_contract_runs_on_every_fixture(tmp_path: Path) -> None:
     assert all(f["round_trip"] for f in result["files"].values())
     assert len(result["editing"]) == len(result["presets"]) > 0
     json.dumps(result)  # plain JSON, so the Pyodide run can be compared with it
+
+
+def test_views_carry_the_repeat() -> None:
+    name, data = next(f for f in FILES if f[0] == "plain_weave.thrums")
+    draft = core_draft(name, data)
+    repeat = ok(bridge.view(opened(name, data), "american"))["repeat"]
+    expected = find_repeat(draft)
+    assert repeat == {
+        "ends": expected.ends,
+        "picks": expected.picks,
+        "threading_ends": expected.threading_ends,
+        "treadling_picks": expected.treadling_picks,
+        "woven_ends": expected.woven_ends,
+        "woven_picks": expected.woven_picks,
+        "repeats": expected.repeats,
+    }
+    assert repeat["repeats"] is True
+    assert repeat["ends"] == 2
+    assert repeat["woven_ends"] == 4
