@@ -1,7 +1,8 @@
 # The test suite on Linux, Windows and macOS, and the web app's checks (DECISIONS
-# 2026-12-15, M0). Information for now: Thrums is released for Linux only, and failures
-# that happen only on Windows or macOS are not fixed yet. This workflow does not block
-# releases or the website.
+# 2026-12-15, M0). Thrums is released for Linux only: a Linux or web failure fails this
+# workflow, while Windows and macOS run on every push as "not yet supported" jobs whose
+# failures are reported (annotations) without failing it. Their known failures are listed
+# in docs/PORTABILITY.md. This workflow does not block releases or the website.
 name: Tests
 
 on:
@@ -15,12 +16,20 @@ permissions:
 
 jobs:
   python:
-    name: Python tests (${{ matrix.os }})
+    name: Python tests (${{ matrix.os }}${{ matrix.supported && '' || ', not yet supported' }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+            supported: true
+          - os: windows-latest
+            supported: false
+          - os: macos-latest
+            supported: false
     runs-on: ${{ matrix.os }}
+    # Windows and macOS: reported, not blocking, until their support starts.
+    continue-on-error: ${{ !matrix.supported }}
     env:
       QT_QPA_PLATFORM: offscreen
       # The live installer test asks GitHub's API for the releases; with the token it is
