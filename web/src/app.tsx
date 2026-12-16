@@ -41,6 +41,28 @@ function usePrefersDark(): boolean {
   return dark;
 }
 
+const DOWNLOADED = "thrums.python-downloaded";
+const downloadedAtStart = (() => {
+  try {
+    return localStorage.getItem(DOWNLOADED) === "yes";
+  } catch {
+    return false;
+  }
+})();
+
+/** Whether Python was ready on this device before this page started. */
+function downloadedBefore(): boolean {
+  return downloadedAtStart;
+}
+
+function rememberDownloaded(): void {
+  try {
+    localStorage.setItem(DOWNLOADED, "yes");
+  } catch {
+    // Private browsing: the notice may show again on the next visit.
+  }
+}
+
 export function App({ bridge }: { bridge: BridgeClient }) {
   const library = useMemo(() => new Library(bridge), [bridge]);
   const settings = useSettings();
@@ -49,9 +71,12 @@ export function App({ bridge }: { bridge: BridgeClient }) {
   const [entry, setEntry] = useState<DraftEntry | null>(null);
   const [pythonReady, setPythonReady] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  // The first visit's download of Python's files, while it lasts.
-  const [download, setDownload] = useState<Download | null>(bridge.download);
-  useEffect(() => bridge.onDownload(setDownload), [bridge]);
+  // The first visit's download of Python's files, while it lasts. Once Python has been
+  // ready on this device, it is never shown again, even if a later start has to set
+  // Python up afresh (a snapshot that could not be read, say): its files are cached.
+  const [shown, setShown] = useState<Download | null>(null);
+  const download = downloadedBefore() ? null : shown;
+  useEffect(() => bridge.onDownload(setShown), [bridge]);
 
   const themeName = settings.theme === "system" ? systemTheme(prefersDark) : settings.theme;
   const theme: ThemeData = THEMES[themeName];
@@ -66,7 +91,10 @@ export function App({ bridge }: { bridge: BridgeClient }) {
 
   useEffect(() => {
     void bridge.ready.then((readiness) => {
-      if (readiness.ok) performance.mark("thrums:python-ready");
+      if (readiness.ok) {
+        performance.mark("thrums:python-ready");
+        rememberDownloaded();
+      }
       setPythonReady(readiness.ok);
       document.documentElement.dataset.python = readiness.ok
         ? `ready ${String(readiness.ms)} ${readiness.from}`

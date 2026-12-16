@@ -268,6 +268,7 @@ for (const theme of ["light", "dark"]) {
 test("the first visit says what is happening, with a progress bar, then never again", async ({
   page,
 }) => {
+  test.setTimeout(120_000); // Python starts twice
   // Whether the notice ever showed, watched from the page's start (it may be quick here).
   await page.addInitScript(() => {
     const seen = { notice: false, progress: 0 };
@@ -294,10 +295,34 @@ test("the first visit says what is happening, with a progress bar, then never ag
   await pythonReady(page);
   await expect(notice).toBeHidden();
   expect((await seen()).progress).toBeGreaterThan(0.5);
-  // Later visits start from the saved interpreter and its files: no download, no notice.
+  // Later visits find Python's files cached: no notice, whether Python starts from its
+  // saved snapshot or (when that cannot be read) is set up again.
   await snapshotSaved(page);
   await page.reload();
   await pythonReady(page);
+  expect((await seen()).notice).toBe(false);
+  // Without the snapshot Python is set up again from the cached files: still no notice.
+  // (After any snapshot this start saves, so that cannot land after the clearing.)
+  await snapshotSaved(page);
+  await page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const request = indexedDB.open("thrums-python", 1);
+        request.onerror = reject;
+        request.onsuccess = () => {
+          const tx = request.result.transaction("snapshots", "readwrite");
+          tx.objectStore("snapshots").clear();
+          tx.oncomplete = () => {
+            request.result.close();
+            resolve(null);
+          };
+          tx.onerror = reject;
+        };
+      }),
+  );
+  await page.reload();
+  await pythonReady(page);
+  expect(await page.evaluate(() => document.documentElement.dataset.python)).toMatch(/setup$/);
   expect((await seen()).notice).toBe(false);
 });
 
