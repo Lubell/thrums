@@ -302,8 +302,9 @@ test("the first visit says what is happening, with a progress bar, then never ag
   await pythonReady(page);
   expect((await seen()).notice).toBe(false);
   // Without the snapshot Python is set up again from the cached files: still no notice.
-  // (After any snapshot this start saves, so that cannot land after the clearing.)
-  await snapshotSaved(page);
+  // Cleared from a page where Python is kept from starting, so no start is saving one.
+  await page.route("**/python/manifest.json", (route) => route.abort());
+  await page.reload();
   await page.evaluate(
     () =>
       new Promise((resolve, reject) => {
@@ -320,6 +321,7 @@ test("the first visit says what is happening, with a progress bar, then never ag
         };
       }),
   );
+  await page.unroute("**/python/manifest.json");
   await page.reload();
   await pythonReady(page);
   expect(await page.evaluate(() => document.documentElement.dataset.python)).toMatch(/setup$/);
