@@ -2,7 +2,7 @@
 // screen is a browser history entry, so the phone's back button goes back, and a
 // reload comes back to the same screen.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { BridgeClient } from "./bridge/client";
+import type { BridgeClient, Download } from "./bridge/client";
 import { Library, type DraftEntry } from "./library";
 import type { ThemeData } from "./render/paint";
 import { conventionOf, TEXT_SCALES, useSettings } from "./settings";
@@ -49,6 +49,9 @@ export function App({ bridge }: { bridge: BridgeClient }) {
   const [entry, setEntry] = useState<DraftEntry | null>(null);
   const [pythonReady, setPythonReady] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // The first visit's download of Python's files, while it lasts.
+  const [download, setDownload] = useState<Download | null>(bridge.download);
+  useEffect(() => bridge.onDownload(setDownload), [bridge]);
 
   const themeName = settings.theme === "system" ? systemTheme(prefersDark) : settings.theme;
   const theme: ThemeData = THEMES[themeName];
@@ -126,6 +129,7 @@ export function App({ bridge }: { bridge: BridgeClient }) {
         settings={settings}
         theme={theme}
         pythonReady={pythonReady}
+        download={download}
         onBack={back}
       />
     );
@@ -135,6 +139,7 @@ export function App({ bridge }: { bridge: BridgeClient }) {
       library={library}
       convention={conventionOf(settings)}
       pythonReady={pythonReady}
+      download={download}
       notice={notice}
       onNotice={setNotice}
       onOpen={(chosen) => {

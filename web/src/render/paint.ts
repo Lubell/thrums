@@ -538,67 +538,177 @@ class Painter {
     ctx.restore();
   }
 
+  /** The numbers beside the grids (see ``placeNumbers``). */
   numbers(): void {
     const { ctx } = this;
     const s = this.s;
-    const b = this.layout.blocks;
     // The desktop's size at Normal text. Larger text sizes grow the numbers, but never
     // past what fits in a cell.
     const base = Math.min(13, Math.max(8, s * 0.62));
     const t = this.opt.textScale ?? 1;
     const size = t > 1 ? Math.max(base, Math.min(13 * t, s * 0.62 * t, s * 0.85)) : base;
-    const k = Math.max(1, this.opt.strongEvery);
+    const placed = placeNumbers(this.layout, this.opt, this.vp, size);
     ctx.save();
-    ctx.font = `400 ${String(size)}px "${this.theme.fonts.numerals}"`;
-    ctx.fillStyle = this.c.ink_soft;
-    ctx.textBaseline = "middle";
-    const rowsOf = (block: Block, each: (i: number) => void) => {
-      const win = this.window(block);
-      if (!win) return;
-      for (let i = win[0]; i < win[1]; i++) each(i);
-    };
-    const colsOf = (block: Block, each: (i: number) => void) => {
-      const win = this.window(block);
-      if (!win) return;
-      for (let i = win[2]; i < win[3]; i++) each(i);
-    };
-    const {
-      shaft_numbers: shafts,
-      right_numbers: right,
-      end_numbers: ends,
-      pick_numbers: picks,
-    } = b;
-    if (!shafts || !right || !ends || !picks) {
-      ctx.restore();
-      return;
+    const line = 1 / this.vp.dpr;
+    for (const band of placed.bands) {
+      ctx.fillStyle = this.c.paper;
+      ctx.fillRect(band.x, band.y, band.w, band.h);
+      // A fine rule where the band meets the grid it covers.
+      ctx.fillStyle = this.c.rule_strong;
+      if (band.edge === "left") ctx.fillRect(band.x + band.w - line, band.y, line, band.h);
+      if (band.edge === "right") ctx.fillRect(band.x, band.y, line, band.h);
+      if (band.edge === "top") ctx.fillRect(band.x, band.y + band.h - line, band.w, line);
+      if (band.edge === "bottom") ctx.fillRect(band.x, band.y, band.w, line);
     }
-    ctx.textAlign = "right";
-    rowsOf(shafts, (r) => {
-      const rect = this.cellRect(shafts, r, 0);
-      ctx.fillText(String(shafts.rowIndex(r) + 1), rect.x + 1.7 * s, rect.y + s / 2);
-    });
-    ctx.textAlign = "center";
-    colsOf(right, (c) => {
-      const rect = this.cellRect(right, 0, c);
-      ctx.fillText(String(c + 1), rect.x + s / 2, rect.y + s / 2);
-    });
-    colsOf(ends, (c) => {
-      const n = ends.colIndex(c);
-      if (n === 0 || (n + 1) % k === 0) {
-        const rect = this.cellRect(ends, 0, c);
-        ctx.fillText(String(n + 1), rect.x + s / 2, rect.y + s / 2);
-      }
-    });
-    ctx.textAlign = "left";
-    rowsOf(picks, (r) => {
-      const n = picks.rowIndex(r);
-      if (n === 0 || (n + 1) % k === 0) {
-        const rect = this.cellRect(picks, r, 0);
-        ctx.fillText(String(n + 1), rect.x + 0.25 * s, rect.y + s / 2);
-      }
-    });
+    ctx.font = `400 ${String(size)}px "${this.theme.fonts.numerals}"`;
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = this.c.ink_soft;
+    for (const label of placed.labels) {
+      ctx.textAlign = label.align;
+      ctx.fillText(label.text, label.x, label.y);
+    }
+    // Where a pinned row of numbers crosses a pinned column of them: plain paper.
+    ctx.fillStyle = this.c.paper;
+    for (const c of placed.corners) ctx.fillRect(c.x, c.y, c.w, c.h);
     ctx.restore();
   }
+}
+
+export interface NumberBand {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** The canvas edge the band is pinned to. */
+  edge: "left" | "right" | "top" | "bottom";
+}
+
+export interface NumberLabel {
+  text: string;
+  x: number;
+  y: number;
+  align: "left" | "right" | "center";
+  area: "shaft_numbers" | "pick_numbers" | "end_numbers" | "right_numbers";
+}
+
+/**
+ * Where the end, shaft, pick and treadle numbers go. Where the draft runs off the canvas
+ * they are pinned to its edges, like a spreadsheet's frozen headers, on a band of paper
+ * just wide enough for them, over the grid, so they stay in sight at any scroll and zoom
+ * (DECISIONS 2026-12-16). Where their own place is on the canvas they are drawn there,
+ * as on the desktop.
+ */
+export function placeNumbers(
+  layout: Layout,
+  opt: Pick<RenderOptions, "cell" | "strongEvery">,
+  vp: Viewport,
+  fontSize: number,
+): { bands: NumberBand[]; corners: Omit<NumberBand, "edge">[]; labels: NumberLabel[] } {
+  const out = {
+    bands: [] as NumberBand[],
+    corners: [] as Omit<NumberBand, "edge">[],
+    labels: [] as NumberLabel[],
+  };
+  const {
+    shaft_numbers: shafts,
+    right_numbers: right,
+    end_numbers: ends,
+    pick_numbers: picks,
+  } = layout.blocks;
+  if (!shafts || !right || !ends || !picks) return out;
+  const s = opt.cell;
+  const k = Math.max(1, opt.strongEvery);
+  const W = vp.width;
+  const H = vp.height;
+  const PAD = 4;
+  const snap = (v: number) => Math.round(v * vp.dpr) / vp.dpr;
+  const origin = (b: Block) => ({ x: snap(vp.x + b.x * s), y: snap(vp.y + b.y * s) });
+  /** How far a box at [at, at + size] moves to stay within [0, length]. */
+  const pin = (at: number, size: number, length: number) =>
+    Math.min(Math.max(at, 0), Math.max(0, length - size)) - at;
+  // The widest number in a band (numerals are about 0.6 em wide), and the height of one.
+  const textWidth = (count: number) => String(count).length * 0.62 * fontSize;
+  const textHeight = fontSize * 1.3;
+  /** The part of a box on the canvas, or null. */
+  const onCanvas = (x: number, y: number, w: number, h: number) => {
+    const x0 = Math.max(0, x);
+    const y0 = Math.max(0, y);
+    const x1 = Math.min(W, x + w);
+    const y1 = Math.min(H, y + h);
+    return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+  };
+  const rowsOn = (b: Block, each: (r: number, y: number) => void) => {
+    const oy = origin(b).y;
+    const r0 = Math.max(0, Math.floor(-oy / s) - 1);
+    const r1 = Math.min(b.rows, Math.ceil((H - oy) / s) + 1);
+    for (let r = r0; r < r1; r++) each(r, oy + r * s);
+  };
+  const colsOn = (b: Block, each: (c: number, x: number) => void) => {
+    const ox = origin(b).x;
+    const c0 = Math.max(0, Math.floor(-ox / s) - 1);
+    const c1 = Math.min(b.cols, Math.ceil((W - ox) / s) + 1);
+    for (let c = c0; c < c1; c++) each(c, ox + c * s);
+  };
+
+  // Shaft numbers (right-aligned, left of the threading) and pick numbers (left-aligned,
+  // right of the weft colors): columns, pinned to the left or right edge.
+  const columns: { x: number; w: number }[] = [];
+  const column = (b: Block, area: "shaft_numbers" | "pick_numbers") => {
+    const o = origin(b);
+    const shaft = area === "shaft_numbers";
+    const anchor = shaft ? o.x + 1.7 * s : o.x + 0.25 * s;
+    const w = textWidth(shaft ? (layout.blocks.threading?.rows ?? b.rows) : b.rows) + 2 * PAD;
+    const left = shaft ? anchor + PAD - w : anchor - PAD;
+    const dx = pin(left, w, W);
+    if (dx !== 0) {
+      const band = onCanvas(left + dx, o.y, w, b.rows * s);
+      if (band) {
+        out.bands.push({ ...band, edge: dx > 0 ? "left" : "right" });
+        columns.push({ x: band.x, w: band.w });
+      }
+    }
+    rowsOn(b, (r, y) => {
+      const n = b.rowIndex(r);
+      if (!shaft && n !== 0 && (n + 1) % k !== 0) return;
+      out.labels.push({
+        text: String(n + 1),
+        x: anchor + dx,
+        y: y + s / 2,
+        align: shaft ? "right" : "left",
+        area,
+      });
+    });
+  };
+  column(shafts, "shaft_numbers");
+  column(picks, "pick_numbers");
+
+  // End numbers (beside the warp colors) and treadle or shaft numbers over the tie-up or
+  // liftplan: rows, pinned to the top or bottom edge, over the columns.
+  const row = (b: Block, area: "end_numbers" | "right_numbers") => {
+    const o = origin(b);
+    const h = textHeight + PAD;
+    const center = o.y + s / 2;
+    const top = center - h / 2;
+    const dy = pin(top, h, H);
+    if (dy !== 0) {
+      const band = onCanvas(o.x, top + dy, b.cols * s, h);
+      if (band) {
+        out.bands.push({ ...band, edge: dy > 0 ? "top" : "bottom" });
+        for (const c of columns) {
+          const corner = onCanvas(c.x, band.y, c.w, band.h);
+          if (corner) out.corners.push(corner);
+        }
+      }
+    }
+    colsOn(b, (c, x) => {
+      const n = area === "end_numbers" ? b.colIndex(c) : c;
+      if (area === "end_numbers" && n !== 0 && (n + 1) % k !== 0) return;
+      out.labels.push({ text: String(n + 1), x: x + s / 2, y: center + dy, align: "center", area });
+    });
+  };
+  row(right, "right_numbers");
+  row(ends, "end_numbers");
+  return out;
 }
 
 function hexOf(color: RGB): string {

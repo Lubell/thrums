@@ -3,7 +3,7 @@
 // after looking at the difference.
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { OFFLINE, addDraft, forgetPaint, painted, toLibrary } from "./helpers";
+import { OFFLINE, addDraft, forgetPaint, painted, pythonReady, toLibrary } from "./helpers";
 import { DRAFTS } from "./setup";
 
 test.skip(OFFLINE, "skipped: no network (Pyodide's packages were not downloaded)");
@@ -37,6 +37,8 @@ for (const theme of ["light", "dark"] as const) {
       }
     }, theme);
     await page.goto("/");
+    // After the first visit's download, whose progress would differ from run to run.
+    await pythonReady(page);
     await shot(page, `${label}-library-empty`);
 
     await addDraft(page, draft("Point twill"));
@@ -45,7 +47,7 @@ for (const theme of ["light", "dark"] as const) {
     await shot(page, `${label}-viewer-color`);
     await drawdown(page, "Thread");
     await shot(page, `${label}-viewer-thread`);
-    await drawdown(page, "Ink");
+    await drawdown(page, "Black and white");
     if (await page.getByRole("button", { name: "Threading" }).isVisible()) {
       await page.getByRole("button", { name: "Threading" }).click();
       await shot(page, `${label}-viewer-threading`);

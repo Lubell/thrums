@@ -45,6 +45,15 @@ export function zoomAt(view: View2D, factor: number, px: number, py: number): Vi
   return { cell, x: px - (px - view.x) * k, y: py - (py - view.y) * k };
 }
 
+/**
+ * The zoom buttons (and keys): keeps the top-left corner of the part of the draft on
+ * screen in place, so what was at the top left stays there (pinch zooms about the
+ * fingers instead, with ``zoomAt``).
+ */
+export function zoomFromCorner(view: View2D, factor: number): View2D {
+  return zoomAt(view, factor, Math.max(0, view.x), Math.max(0, view.y));
+}
+
 /** The whole draft, as large as fits (within the zoom range), centered. */
 export function fit(layout: Layout, canvas: Size): View2D {
   const cell = clampCell(Math.min(canvas.width / layout.width, canvas.height / layout.height));

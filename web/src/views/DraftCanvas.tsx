@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { assetURL } from "../fonts";
 import { paintDraft, type Picture, type RenderOptions, type ThemeData } from "../render/paint";
-import { clampOffset, zoomAt, type Size, type View2D } from "../render/viewport";
+import { clampOffset, zoomAt, zoomFromCorner, type Size, type View2D } from "../render/viewport";
 
 let grainImage: Promise<HTMLImageElement | null> | null = null;
 
@@ -150,15 +150,15 @@ export function DraftCanvas(props: DraftCanvasProps) {
   const onKeyDown = (event: KeyboardEvent) => {
     const view = latest.current.view;
     const step = view.cell * 4;
-    const center = { x: size.current.width / 2, y: size.current.height / 2 };
     const moves: Record<string, () => View2D> = {
       ArrowLeft: () => ({ ...view, x: view.x + step }),
       ArrowRight: () => ({ ...view, x: view.x - step }),
       ArrowUp: () => ({ ...view, y: view.y + step }),
       ArrowDown: () => ({ ...view, y: view.y - step }),
-      "+": () => zoomAt(view, 1.25, center.x, center.y),
-      "=": () => zoomAt(view, 1.25, center.x, center.y),
-      "-": () => zoomAt(view, 0.8, center.x, center.y),
+      // As the zoom buttons: the top-left corner of what is on screen stays in place.
+      "+": () => zoomFromCorner(view, 1.25),
+      "=": () => zoomFromCorner(view, 1.25),
+      "-": () => zoomFromCorner(view, 0.8),
     };
     const move = moves[event.key];
     if (move) {

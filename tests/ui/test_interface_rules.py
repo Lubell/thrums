@@ -92,6 +92,8 @@ def test_the_text_checks_find_what_they_should() -> None:
     assert jargon_in("value must not be None") == ["None"]
     assert jargon_in("none of the shafts") == []
     assert jargon_in("bad JSON object") == ["JSON"]
+    assert jargon_in("Ink Drawdown") == ["ink"]
+    assert jargon_in("ink_soft") == []
     assert grade_level("The file is damaged.") < 4
     assert grade_level("Unsupported serialization configuration incompatibility.") > 12
 

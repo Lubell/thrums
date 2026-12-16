@@ -6,6 +6,7 @@ import {
   LIFTPLAN_WIF,
   OFFLINE,
   addDraft,
+  draftSize,
   painted,
   toLibrary,
   watchErrors,
@@ -82,7 +83,7 @@ test("a draft opened before reopens with Python kept from loading", async ({ pag
   await page.locator(".entry-open").first().click();
   await painted(page);
   await expect(page.locator(".bottom-bar")).toHaveAttribute("data-source", "cache");
-  await expect(page.getByText("6 ends, 4 picks, 4 shafts, 4 treadles")).toBeVisible();
+  await draftSize(page, "6 ends, 4 picks, 4 shafts, 4 treadles");
 });
 
 test("deleting asks first; keeping it changes nothing; deleting says so", async ({ page }) => {

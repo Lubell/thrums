@@ -384,7 +384,7 @@ def shot_cli_renders() -> None:
     font = ImageFont.truetype(str(FONT), 22)
     sheet = Image.new("RGB", (sum(t.width for t in tiles) + gap * 4, h + 70), (244, 237, 225))
     x = gap
-    for t, label in zip(tiles, ("Ink", "Color", "Thread"), strict=True):
+    for t, label in zip(tiles, ("Black and white", "Color", "Thread"), strict=True):
         sheet.paste(t, (x, 20))
         ImageDraw.Draw(sheet).text(
             (x + t.width // 2, h + 45), label, fill=(47, 42, 38), font=font, anchor="mm"

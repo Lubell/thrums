@@ -5,7 +5,15 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { DRAFT_V4, OFFLINE, addDraft, painted, toLibrary } from "./helpers";
+import {
+  DRAFT_V4,
+  OFFLINE,
+  addDraft,
+  painted,
+  pythonReady,
+  snapshotSaved,
+  toLibrary,
+} from "./helpers";
 
 test.skip(OFFLINE, "skipped: no network (Pyodide's packages were not downloaded)");
 
@@ -201,11 +209,14 @@ async function everyScreen(page: Page, found: Map<string, Problems>): Promise<vo
   await page.locator(".entry-open").first().click();
   await painted(page);
   await check("viewer");
+  await page.getByRole("button", { name: "More" }).click();
+  await check("viewer, More");
+  await page.getByRole("button", { name: "Close" }).click();
   for (const mode of ["Color", "Thread"]) {
     await page.getByRole("button", { name: mode, exact: true }).click();
   }
   await check("viewer, thread drawdown");
-  await page.getByRole("button", { name: "Ink", exact: true }).click();
+  await page.getByRole("button", { name: "Black and white", exact: true }).click();
   await toLibrary(page);
   await page.getByRole("button", { name: 'Delete "Format fixture"' }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -253,6 +264,57 @@ for (const theme of ["light", "dark"]) {
     expect(failures).toEqual([]);
   });
 }
+
+test("the first visit says what is happening, with a progress bar, then never again", async ({
+  page,
+}) => {
+  // Whether the notice ever showed, watched from the page's start (it may be quick here).
+  await page.addInitScript(() => {
+    const seen = { notice: false, progress: 0 };
+    (window as unknown as { seen: typeof seen }).seen = seen;
+    new MutationObserver(() => {
+      const bar = document.querySelector<HTMLProgressElement>(".getting-ready progress");
+      if (!bar) return;
+      seen.notice = true;
+      seen.progress = Math.max(seen.progress, bar.value / bar.max);
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+  const seen = () =>
+    page.evaluate(
+      () => (window as unknown as { seen: { notice: boolean; progress: number } }).seen,
+    );
+  await page.goto("/");
+  const notice = page.getByRole("status").filter({ hasText: "Getting Thrums ready" });
+  await expect(notice).toBeVisible();
+  await expect(notice.getByRole("progressbar")).toBeVisible();
+  // The notice meets the interface rules too, and its words the plain-language ones.
+  const found = await measure(page);
+  expect([...found.targets, ...found.gaps, ...found.contrast]).toEqual([]);
+  expect(plainLanguage(found.texts, found.messages)).toEqual([]);
+  await pythonReady(page);
+  await expect(notice).toBeHidden();
+  expect((await seen()).progress).toBeGreaterThan(0.5);
+  // Later visits start from the saved interpreter and its files: no download, no notice.
+  await snapshotSaved(page);
+  await page.reload();
+  await pythonReady(page);
+  expect((await seen()).notice).toBe(false);
+});
+
+test("the page is never blank before the app starts", async ({ page }) => {
+  // The page as the browser first draws it, before any script has run.
+  await page.route(/\.js$/, (route) => route.abort());
+  await page.goto("/");
+  await expect(page.getByRole("status")).toHaveText("Thrums is starting.");
+  const colors = await page.evaluate(() => {
+    const style = getComputedStyle(document.body);
+    return [style.backgroundColor, style.color];
+  });
+  // The theme's paper and ink (from theme.json), not the browser's white and black.
+  expect(colors[0]).not.toBe("rgba(0, 0, 0, 0)");
+  expect(colors[0]).not.toBe("rgb(255, 255, 255)");
+  expect(colors[1]).not.toBe("rgb(0, 0, 0)");
+});
 
 test("Text Size and the system text size both scale the interface", async ({ page }) => {
   const size = () =>

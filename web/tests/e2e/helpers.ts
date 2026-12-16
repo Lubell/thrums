@@ -47,3 +47,55 @@ export async function forgetPaint(page: Page): Promise<void> {
     delete document.documentElement.dataset.draftPainted;
   });
 }
+
+/** Waits until Python is ready (after a first visit's download, too). */
+export async function pythonReady(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => document.documentElement.dataset.python?.startsWith("ready") === true,
+    null,
+    { timeout: 60_000 },
+  );
+}
+
+/**
+ * The draft's size ("6 ends, 4 picks, ..."), as the viewer shows it: under the title on
+ * wider screens, and in the More menu in phone portrait, which this opens.
+ */
+export async function draftSize(page: Page, text: string | RegExp): Promise<void> {
+  const shown = page.locator(".viewer-info").getByText(text);
+  if (!(await page.locator(".viewer-info").isVisible())) {
+    await page.getByRole("button", { name: "More" }).click();
+    await expect(page.getByRole("group", { name: "More" }).getByText(text)).toBeVisible();
+    await page.getByRole("button", { name: "Close" }).click();
+    return;
+  }
+  await expect(shown).toBeVisible();
+}
+
+/** Waits until the first start has saved its Python snapshot (src/bridge/snapshot.ts). */
+export async function snapshotSaved(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const request = indexedDB.open("thrums-python", 1);
+        request.onerror = () => {
+          resolve(false);
+        };
+        request.onsuccess = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains("snapshots")) {
+            db.close();
+            resolve(false);
+            return;
+          }
+          const count = db.transaction("snapshots").objectStore("snapshots").count();
+          count.onsuccess = () => {
+            db.close();
+            resolve(count.result > 0);
+          };
+        };
+      }),
+    null,
+    { timeout: 60_000, polling: 500 },
+  );
+}

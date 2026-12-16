@@ -22,9 +22,18 @@ export type Readiness =
 
 type Result<N extends BridgeName> = BridgeResult<BridgeCalls[N]["result"]>;
 
+/** How far the first visit's download has come: bytes ``loaded`` of ``total``. */
+export interface Download {
+  loaded: number;
+  total: number;
+}
+
 export class BridgeClient {
   /** Settles when Python and Thrums are ready, or could not start. Never rejects. */
   readonly ready: Promise<Readiness>;
+  /** The first visit's download, while there is one (null otherwise, and once ready). */
+  download: Download | null = null;
+  private readonly downloadListeners = new Set<(download: Download | null) => void>();
   private next = 1;
   private readonly waiting = new Map<number, (result: unknown) => void>();
   private failed = false;
@@ -37,9 +46,13 @@ export class BridgeClient {
     this.ready = new Promise((resolve) => (settle = resolve));
     port.addEventListener("message", (event) => {
       const message = event.data;
-      if (message.kind === "ready") {
+      if (message.kind === "progress") {
+        this.setDownload({ loaded: message.loaded, total: message.total });
+      } else if (message.kind === "ready") {
+        this.setDownload(null);
         settle({ ok: true, ms: message.ms, from: message.from });
       } else if (message.kind === "failed") {
+        this.setDownload(null);
         this.failed = true;
         settle({ ok: false, message: message.message });
         for (const resolve of this.waiting.values()) resolve(NOT_READY);
@@ -50,6 +63,19 @@ export class BridgeClient {
       }
     });
     port.postMessage({ kind: "start", ...urls });
+  }
+
+  /** Calls ``listener`` with each change to ``download``; returns a function to stop. */
+  onDownload(listener: (download: Download | null) => void): () => void {
+    this.downloadListeners.add(listener);
+    return () => {
+      this.downloadListeners.delete(listener);
+    };
+  }
+
+  private setDownload(download: Download | null): void {
+    this.download = download;
+    for (const listener of this.downloadListeners) listener(download);
   }
 
   /** Calls a bridge function by name; the named methods below are shorthands. */

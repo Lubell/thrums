@@ -11,6 +11,7 @@ import {
   fit,
   keepCenter,
   zoomAt,
+  zoomFromCorner,
 } from "../../src/render/viewport";
 
 const layout = (width: number, height: number): Layout => ({ blocks: {}, width, height });
@@ -50,6 +51,18 @@ describe("pan and zoom", () => {
     expect((130 - zoomed.x) / zoomed.cell).toBeCloseTo(before.cx, 9);
     expect((140 - zoomed.y) / zoomed.cell).toBeCloseTo(before.cy, 9);
     expect(zoomed.cell).toBe(20);
+  });
+
+  it("zoom buttons keep the top-left corner of what is on screen in place", () => {
+    // Scrolled into the draft: the cell at the canvas's top left stays there.
+    const inside = { cell: 10, x: -300, y: -200 };
+    const zoomed = zoomFromCorner(inside, 1.25);
+    expect(zoomed.cell).toBe(12.5);
+    expect(-zoomed.x / zoomed.cell).toBeCloseTo(30, 9);
+    expect(-zoomed.y / zoomed.cell).toBeCloseTo(20, 9);
+    // The draft's own corner on screen: it stays where it is.
+    const margin = { cell: 10, x: 40, y: 60 };
+    expect(zoomFromCorner(margin, 0.8)).toEqual({ cell: 8, x: 40, y: 60 });
   });
 
   it("stops zooming at the ends of the range without moving the point", () => {

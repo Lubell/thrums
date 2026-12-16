@@ -196,6 +196,11 @@ JARGON = [
 ]
 CASE_SENSITIVE = {"None", "NaN", "JSON", "UUID", "Errno"}
 
+# Words a new weaver does not know, avoided in user-facing text only (the code may
+# still use them as names): "ink" for the black and white drawdown (DECISIONS
+# 2026-12-16).
+TERMS_TO_AVOID = ["ink"]
+
 # Places where a jargon word is the right word for the reader.
 JARGON_ALLOWED = {
     # The CLI's JSON output option is for programs, and says so.
@@ -205,7 +210,7 @@ JARGON_ALLOWED = {
 
 def jargon_in(text: str) -> list[str]:
     found = []
-    for word in JARGON:
+    for word in [*JARGON, *TERMS_TO_AVOID]:
         flags = 0 if word in CASE_SENSITIVE else re.IGNORECASE
         if re.search(rf"(?<![\w-]){re.escape(word)}(?![\w-])", text, flags):
             found.append(word)

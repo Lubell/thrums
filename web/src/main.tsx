@@ -10,4 +10,8 @@ const bridge = startBridge();
 void loadFonts();
 
 const root = document.getElementById("app");
-if (root) render(<App bridge={bridge} />, root);
+if (root) {
+  // The "Thrums is starting." line from index.html goes as the app comes.
+  root.replaceChildren();
+  render(<App bridge={bridge} />, root);
+}

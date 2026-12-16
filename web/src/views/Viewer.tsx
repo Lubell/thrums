@@ -2,6 +2,7 @@
 // layout and drawdown style. Phone portrait shows one part at a time, with tabs and a
 // small overview strip; wider screens show the four quadrants as on the desktop.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { Download } from "../bridge/client";
 import type { View } from "../bridge/types";
 import type { DraftEntry, Library } from "../library";
 import { conventionKey } from "../library";
@@ -19,17 +20,18 @@ import {
   fit,
   focusOn,
   keepCenter,
-  zoomAt,
+  zoomFromCorner,
   type Size,
   type View2D,
 } from "../render/viewport";
 import { conventionOf, TEXT_SCALES, updateSettings, type Settings } from "../settings";
 import { DraftCanvas } from "./DraftCanvas";
+import { GettingReady } from "./GettingReady";
 
 const PORTRAIT = "(orientation: portrait) and (max-width: 599px)";
 
 export const DRAWDOWN_LABELS: Record<DrawdownMode, string> = {
-  ink: "Ink",
+  ink: "Black and white",
   color: "Color",
   thread: "Thread",
 };
@@ -81,10 +83,13 @@ export interface ViewerProps {
   settings: Settings;
   theme: ThemeData;
   pythonReady: boolean;
+  /** The first visit's download, while it lasts. */
+  download: Download | null;
   onBack: () => void;
 }
 
-export function Viewer({ library, entry, settings, theme, pythonReady, onBack }: ViewerProps) {
+export function Viewer(props: ViewerProps) {
+  const { library, entry, settings, theme, pythonReady, download, onBack } = props;
   const portrait = usePortrait();
   const convention = conventionOf(settings);
   const key = conventionKey(convention);
@@ -189,11 +194,19 @@ export function Viewer({ library, entry, settings, theme, pythonReady, onBack }:
     document.documentElement.dataset.draftPainted = String(performance.now());
   };
 
+  // The zoom buttons keep the top-left corner of what is on screen in place.
   const zoom = (factor: number) => {
     if (!picture) return;
-    const c = size.current;
-    setView((v) => clampOffset(zoomAt(v, factor, c.width / 2, c.height / 2), picture.layout, c));
+    setView((v) => clampOffset(zoomFromCorner(v, factor), picture.layout, size.current));
   };
+  const wholeDraft = () => {
+    if (!picture) return;
+    setTab(null);
+    setView(fit(picture.layout, size.current));
+  };
+  // Less-used actions and the draft's size, behind More (MOBILE-SPEC section 5.1: in
+  // portrait the draft keeps at least 60% of the screen at every text size).
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const title = entry.title;
   const notation =
@@ -203,13 +216,69 @@ export function Viewer({ library, entry, settings, theme, pythonReady, onBack }:
         : "Filled = shaft sinks"
       : null;
 
+  const wholeButton = (
+    <button class="button" type="button" onClick={wholeDraft}>
+      Whole draft
+    </button>
+  );
+
   return (
     <div class="screen">
       <header class="top-bar">
         <button class="button" type="button" onClick={onBack}>
           Library
         </button>
-        <h1 class="title">{title}</h1>
+        <div class="title-block">
+          <h1 class="title">{title}</h1>
+          {portrait && notation && <span class="subtitle">{notation}</span>}
+        </div>
+        {picture && (
+          <button
+            class="button"
+            type="button"
+            aria-expanded={moreOpen}
+            aria-controls="viewer-more"
+            onClick={() => {
+              setMoreOpen(!moreOpen);
+            }}
+          >
+            More
+          </button>
+        )}
+        {picture && moreOpen && (
+          <div id="viewer-more" class="menu" role="group" aria-label="More">
+            <p class="secondary">{describe(picture.view)}</p>
+            <div class="menu-row">
+              <button
+                class="button"
+                type="button"
+                onClick={() => {
+                  zoom(0.8);
+                }}
+              >
+                Zoom out
+              </button>
+              <button
+                class="button"
+                type="button"
+                onClick={() => {
+                  zoom(1.25);
+                }}
+              >
+                Zoom in
+              </button>
+            </div>
+            <button
+              class="button"
+              type="button"
+              onClick={() => {
+                setMoreOpen(false);
+              }}
+            >
+              Close
+            </button>
+          </div>
+        )}
       </header>
       {status.kind === "problem" ? (
         <div class="content">
@@ -222,7 +291,7 @@ export function Viewer({ library, entry, settings, theme, pythonReady, onBack }:
         </div>
       ) : (
         <div class="viewer-body">
-          {picture && (
+          {picture && !portrait && (
             <div class="viewer-info">
               <span class="secondary">{describe(picture.view)}</span>
               {notation && <span class="chip">{notation}</span>}
@@ -247,11 +316,14 @@ export function Viewer({ library, entry, settings, theme, pythonReady, onBack }:
             </div>
           )}
           {status.kind === "opening" && (
-            <p role="status" class="content">
-              {status.waitingForPython
-                ? "Opening the draft. The first time, Thrums needs a moment to get ready."
-                : "Opening the draft."}
-            </p>
+            <div class="content">
+              <p role="status">
+                {status.waitingForPython
+                  ? "Opening the draft. The first time, Thrums needs a moment to get ready."
+                  : "Opening the draft."}
+              </p>
+              {download && <GettingReady download={download} />}
+            </div>
           )}
           {picture && (
             <DraftCanvas
@@ -269,50 +341,29 @@ export function Viewer({ library, entry, settings, theme, pythonReady, onBack }:
             />
           )}
           {portrait && picture && (
-            <Overview
-              ready={firstPainted}
-              picture={picture}
-              theme={theme}
-              view={view}
-              mainSize={size.current}
-              onMove={(v) => {
-                setTab(null);
-                setView(clampOffset(v, picture.layout, size.current));
-              }}
-            />
+            <div class="overview-row">
+              <Overview
+                ready={firstPainted}
+                picture={picture}
+                theme={theme}
+                view={view}
+                mainSize={size.current}
+                onMove={(v) => {
+                  setTab(null);
+                  setView(clampOffset(v, picture.layout, size.current));
+                }}
+              />
+              {wholeButton}
+            </div>
           )}
         </div>
       )}
       {picture && (
-        <footer class="bottom-bar" data-source={status.kind === "shown" ? status.source : ""}>
-          <button
-            class="button"
-            type="button"
-            onClick={() => {
-              zoom(0.8);
-            }}
-          >
-            Zoom out
-          </button>
-          <button
-            class="button"
-            type="button"
-            onClick={() => {
-              zoom(1.25);
-            }}
-          >
-            Zoom in
-          </button>
-          <button
-            class="button"
-            type="button"
-            onClick={() => {
-              setTab(null);
-              setView(fit(picture.layout, size.current));
-            }}
-          >
-            Whole draft
-          </button>
+        <footer
+          class="bottom-bar viewer-bar"
+          data-source={status.kind === "shown" ? status.source : ""}
+        >
+          {!portrait && wholeButton}
           <div class="choices" role="group" aria-label="Drawdown">
             {(Object.keys(DRAWDOWN_LABELS) as DrawdownMode[]).map((mode) => (
               <button

@@ -62,9 +62,9 @@ One **Ctrl+Z** puts the draft back as it was.
 
 Choose one under **View > Drawdown**:
 
-![The same draft shown three ways: Ink in dark and light, Color in the real yarn colors, and Thread with each thread drawn over and under](images/drawdown-modes.png)
+![The same draft shown three ways: black and white in dark and light, Color in the real yarn colors, and Thread with each thread drawn over and under](images/drawdown-modes.png)
 
-- **Ink Drawdown**: dark where the warp is on top, light where the weft is. Clearest for seeing the structure.
+- **Black and White Drawdown**: dark where the warp is on top, light where the weft is. Clearest for seeing the structure.
 - **Color Drawdown** (Ctrl+K): the real warp and weft colors.
 - **Thread Drawdown** (Ctrl+Shift+K): each thread drawn as a thread, going over and under.
 - **Fabric Simulation** (Ctrl+Alt+K): like Thread, but with each thread as thick as its yarn, if you have chosen yarns and a sett.

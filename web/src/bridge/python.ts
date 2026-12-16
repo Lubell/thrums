@@ -15,6 +15,8 @@ export interface PythonManifest {
   packages: string[];
   wheel: string;
   wheelSha256: string;
+  /** Bytes fetched on a first visit (Pyodide's files and the wheels), for progress. */
+  downloadBytes?: number;
 }
 
 /** The thrums.bridge module, as Pyodide hands it to JavaScript. */

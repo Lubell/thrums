@@ -25,6 +25,24 @@ describe("BridgeClient", () => {
     expect(worker.sent).toEqual([{ kind: "start", ...URLS }]);
   });
 
+  it("passes on the first visit's download until Python is ready", async () => {
+    const worker = new FakeWorker();
+    const client = new BridgeClient(worker, URLS);
+    const seen: unknown[] = [];
+    const stop = client.onDownload((d) => seen.push(d));
+    expect(client.download).toBeNull();
+    worker.reply({ kind: "progress", loaded: 10, total: 100 });
+    worker.reply({ kind: "progress", loaded: 60, total: 100 });
+    expect(client.download).toEqual({ loaded: 60, total: 100 });
+    worker.reply({ kind: "ready", ms: 900, from: "setup" });
+    await client.ready;
+    expect(client.download).toBeNull();
+    expect(seen).toEqual([{ loaded: 10, total: 100 }, { loaded: 60, total: 100 }, null]);
+    stop();
+    worker.reply({ kind: "progress", loaded: 1, total: 1 });
+    expect(seen).toHaveLength(3);
+  });
+
   it("matches answers to calls, in any order", async () => {
     const worker = new FakeWorker();
     const client = new BridgeClient(worker, URLS);

@@ -1,8 +1,10 @@
 // The library (MOBILE-SPEC section 7): the drafts on this device, newest opened first,
 // with a small picture of the cloth. Add a .thrums or .wif file; open; delete.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import type { Download } from "../bridge/client";
 import type { DraftEntry, Library } from "../library";
 import type { Convention } from "../library";
+import { GettingReady } from "./GettingReady";
 
 export interface Notice {
   text: string;
@@ -13,6 +15,8 @@ export interface LibraryScreenProps {
   library: Library;
   convention: Convention;
   pythonReady: boolean;
+  /** The first visit's download, while it lasts. */
+  download: Download | null;
   notice: Notice | null;
   onNotice: (notice: Notice | null) => void;
   onOpen: (entry: DraftEntry) => void;
@@ -40,7 +44,8 @@ function Thumbnail({ blob }: { blob: Blob | null }) {
 }
 
 export function LibraryScreen(props: LibraryScreenProps) {
-  const { library, convention, pythonReady, notice, onNotice, onOpen, onSettings } = props;
+  const { library, convention, pythonReady, download, notice, onNotice, onOpen, onSettings } =
+    props;
   const [entries, setEntries] = useState<DraftEntry[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<DraftEntry | null>(null);
@@ -116,6 +121,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         </button>
       </header>
       <main class="content">
+        {download && <GettingReady download={download} />}
         {notice && (
           <div
             class={notice.problem ? "notice problem" : "notice"}

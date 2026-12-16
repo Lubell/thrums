@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devices, expect, test, type Page } from "@playwright/test";
+import { snapshotSaved } from "../e2e/helpers";
 import { LARGE_DRAFT } from "./setup";
 
 const config = JSON.parse(readFileSync("perf.config.json", "utf8")) as {
@@ -44,34 +45,6 @@ async function markTime(page: Page, name: string, timeout = 60_000): Promise<num
     { timeout, polling: 20 },
   );
   return (await handle.jsonValue()) as number;
-}
-
-/** Waits until the first start has saved its Python snapshot (src/bridge/snapshot.ts). */
-async function snapshotSaved(page: Page): Promise<void> {
-  await page.waitForFunction(
-    () =>
-      new Promise<boolean>((resolve) => {
-        const request = indexedDB.open("thrums-python", 1);
-        request.onerror = () => {
-          resolve(false);
-        };
-        request.onsuccess = () => {
-          const db = request.result;
-          if (!db.objectStoreNames.contains("snapshots")) {
-            db.close();
-            resolve(false);
-            return;
-          }
-          const count = db.transaction("snapshots").objectStore("snapshots").count();
-          count.onsuccess = () => {
-            db.close();
-            resolve(count.result > 0);
-          };
-        };
-      }),
-    null,
-    { timeout: 60_000, polling: 500 },
-  );
 }
 
 /** Adds the large draft, waiting for Python first, and goes back to the library. */
@@ -168,7 +141,7 @@ test("repaint after a move, in each drawdown style", async ({ page }) => {
   await markTime(page, "thrums:draft-painted");
   const canvas = page.locator(".draft-canvas");
   let worst = 0;
-  for (const mode of ["Ink", "Color", "Thread"]) {
+  for (const mode of ["Black and white", "Color", "Thread"]) {
     await page.getByRole("button", { name: mode, exact: true }).click();
     for (let i = 0; i < 5; i++) {
       // From the key press to the end of the next paint, including waiting for the frame.

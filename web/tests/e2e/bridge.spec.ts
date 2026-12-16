@@ -4,6 +4,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { draftSize } from "./helpers";
 
 const FIXTURES = join(import.meta.dirname, "..", "..", "..", "tests", "fixtures");
 const OFFLINE = join(import.meta.dirname, "..", "..", "public", "python", "offline.json");
@@ -45,11 +46,11 @@ test("Python starts in a worker from the app's own files and opens drafts", asyn
   const add = page.getByLabel("Choose a draft file");
   await add.setInputFiles(join(FIXTURES, "formats", "draft-v4.thrums"));
   await expect(page.getByRole("heading", { name: "Format fixture" })).toBeVisible();
-  await expect(page.getByText("6 ends, 4 picks, 4 shafts, 4 treadles")).toBeVisible();
+  await draftSize(page, "6 ends, 4 picks, 4 shafts, 4 treadles");
   await page.getByRole("button", { name: "Library" }).click();
 
   await add.setInputFiles(join(FIXTURES, "wif", "handwritten_liftplan.wif"));
-  await expect(page.getByText(/^\d+ ends, \d+ picks, \d+ shafts$/)).toBeVisible();
+  await draftSize(page, /^\d+ ends, \d+ picks, \d+ shafts$/);
   await page.getByRole("button", { name: "Library" }).click();
 
   await add.setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") });

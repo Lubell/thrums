@@ -23,6 +23,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -110,6 +111,17 @@ function buildThrumsWheel() {
   }
 }
 
+function downloadBytes() {
+  let total = 0;
+  for (const dir of [OUT_PYODIDE, OUT_PYTHON]) {
+    for (const file of readdirSync(dir)) {
+      if (file.endsWith(".mjs") || file.endsWith(".map") || file === "manifest.json") continue;
+      total += statSync(join(dir, file)).size;
+    }
+  }
+  return total;
+}
+
 async function main() {
   const names = runtimeDependencies(readFileSync(join(ROOT, "pyproject.toml"), "utf8"));
   const packages = withDependencies(names);
@@ -138,6 +150,9 @@ async function main() {
     packages,
     wheel: thrums.name,
     wheelSha256: sha256(thrums.data),
+    // What the worker fetches on a first visit, for its progress bar: everything here
+    // but the loader modules (imported, not fetched) and the source map.
+    downloadBytes: downloadBytes(),
   };
   writeFileSync(join(OUT_PYTHON, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
   console.log(`prepare-python: Pyodide ${version}, ${packages.length} packages, ${thrums.name}`);
