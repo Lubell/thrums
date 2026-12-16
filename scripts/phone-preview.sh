@@ -29,7 +29,7 @@ case "${1:-}" in
   "") ;;
   --check) check_only=1 ;;
   -h | --help)
-    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
   *) stop "Unknown option: $1. Use --check, or no option at all." ;;
