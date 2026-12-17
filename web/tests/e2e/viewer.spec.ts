@@ -202,3 +202,71 @@ test("More has Settings, and back comes back to the draft", async ({ page }) => 
   await painted(page);
   await expect(page.getByRole("heading", { name: "Format fixture" })).toBeVisible();
 });
+
+for (const textSize of ["normal", "larger"]) {
+  test(`on its side at ${textSize} text, the drawdown choices are three buttons where they fit, one with a menu where they don't`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(LANDSCAPE);
+    await page.goto("/");
+    await page.evaluate((textSize) => {
+      localStorage.setItem("thrums.settings", JSON.stringify({ textSize }));
+    }, textSize);
+    await page.reload();
+    await addDraft(page, DRAFT_V4);
+    const bar = page.locator(".viewer-bar");
+    const one = bar.getByRole("button", { name: /^Drawdown: / });
+    if (textSize === "normal") {
+      await expect(one).toHaveCount(0);
+      await expect(bar.getByRole("button", { name: "Thread", exact: true })).toBeVisible();
+    } else {
+      await expect(one).toHaveText("Black and white");
+      await one.click();
+      await page
+        .getByRole("group", { name: "Drawdown" })
+        .getByRole("button", { name: "Thread" })
+        .click();
+      await expect(one).toHaveText("Thread");
+      await expect(one).toHaveAttribute("aria-expanded", "false");
+      await expect(page.locator("#viewer-style")).toHaveCount(0);
+    }
+    // Nothing is cut off at the edges of the bar.
+    const overflow = await page.evaluate(() => {
+      const actions = document.querySelector(".viewer-bar .actions:not(.measure)");
+      return actions ? actions.scrollWidth - actions.clientWidth : -1;
+    });
+    expect(overflow).toBe(0);
+  });
+}
+
+test("in Evening, Black and white shows raised warp dark, as Color does in the starting colors", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  await addDraft(page, DRAFT_V4);
+  // Lightness of every pixel of the canvas, after two frames for the paint to land.
+  const lightness = async (mode: string) => {
+    await page.getByRole("button", { name: mode, exact: true }).click();
+    return page.evaluate(async () => {
+      for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r));
+      const canvas = document.querySelector<HTMLCanvasElement>(".draft-canvas");
+      const ctx = canvas?.getContext("2d");
+      if (!canvas || !ctx) return [];
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const out: number[] = [];
+      for (let i = 0; i < data.length; i += 4) {
+        out.push((data[i] ?? 0) + (data[i + 1] ?? 0) + (data[i + 2] ?? 0));
+      }
+      return out;
+    });
+  };
+  const ink = await lightness("Black and white");
+  const color = await lightness("Color");
+  // Light stays light and dark stays dark: only rules differ, not whole cells (with the
+  // cloth in the theme's cream ink, every cell of the cloth would turn over).
+  const middle = 3 * 128;
+  const flipped = ink.filter((v, i) => v < middle !== (color[i] ?? 0) < middle).length;
+  expect(ink.length).toBeGreaterThan(0);
+  expect(flipped / ink.length).toBeLessThan(0.005);
+});

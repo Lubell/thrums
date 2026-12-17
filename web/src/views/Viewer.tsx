@@ -1,7 +1,7 @@
 // The viewer (MOBILE-SPEC stage M2): one draft, all quadrants, in the chosen drafting
 // layout and drawdown style. Phone portrait shows one part at a time, with tabs and a
 // small overview strip; wider screens show the four quadrants as on the desktop.
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Download } from "../bridge/client";
 import type { View } from "../bridge/types";
 import type { DraftEntry, Library } from "../library";
@@ -243,6 +243,42 @@ export function Viewer(props: ViewerProps) {
     </div>
   );
 
+  // A phone on its side: when the three drawdown choices don't fit in the one bar (larger
+  // text), they become one button showing the current choice, with a menu.
+  const [styleOpen, setStyleOpen] = useState(false);
+  const [choicesFit, setChoicesFit] = useState(true);
+  const barRef = useRef<HTMLElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const measure = measureRef.current;
+    if (!compact || !bar || !measure) return;
+    const check = () => {
+      const style = getComputedStyle(bar);
+      const gap = parseFloat(style.columnGap) || 0;
+      const room = bar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const title = bar.querySelector<HTMLElement>(".title-block");
+      const titleMin = title ? parseFloat(getComputedStyle(title).minWidth) || 0 : 0;
+      let used = titleMin + measure.scrollWidth;
+      let items = 2;
+      for (const child of Array.from(bar.children) as HTMLElement[]) {
+        if (child.matches(".button, .end")) {
+          used += child.offsetWidth;
+          items++;
+        }
+      }
+      setChoicesFit(used + gap * (items - 1) <= room);
+    };
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(bar);
+    observer.observe(measure);
+    return () => {
+      observer.disconnect();
+    };
+  }, [compact, picture]);
+  const collapsed = compact && !choicesFit;
+
   const more = picture && (
     <>
       <button
@@ -252,6 +288,7 @@ export function Viewer(props: ViewerProps) {
         aria-controls="viewer-more"
         onClick={() => {
           setMoreOpen(!moreOpen);
+          setStyleOpen(false);
         }}
       >
         More
@@ -296,23 +333,44 @@ export function Viewer(props: ViewerProps) {
     </>
   );
 
+  const choiceButtons = (focusable: boolean) =>
+    (Object.keys(DRAWDOWN_LABELS) as DrawdownMode[]).map((choice) => (
+      <button
+        key={choice}
+        type="button"
+        class="button"
+        tabIndex={focusable ? undefined : -1}
+        aria-pressed={mode === choice}
+        onClick={() => {
+          setMode(choice);
+          updateSettings({ drawdown: choice });
+          setStyleOpen(false);
+        }}
+      >
+        {DRAWDOWN_LABELS[choice]}
+      </button>
+    ));
+
   const choices = (
     <div class="choices" role="group" aria-label="Drawdown">
-      {(Object.keys(DRAWDOWN_LABELS) as DrawdownMode[]).map((choice) => (
-        <button
-          key={choice}
-          type="button"
-          class="button"
-          aria-pressed={mode === choice}
-          onClick={() => {
-            setMode(choice);
-            updateSettings({ drawdown: choice });
-          }}
-        >
-          {DRAWDOWN_LABELS[choice]}
-        </button>
-      ))}
+      {choiceButtons(true)}
     </div>
+  );
+
+  const styleButton = (
+    <button
+      class="button"
+      type="button"
+      aria-label={`Drawdown: ${DRAWDOWN_LABELS[mode]}`}
+      aria-expanded={styleOpen}
+      aria-controls="viewer-style"
+      onClick={() => {
+        setStyleOpen(!styleOpen);
+        setMoreOpen(false);
+      }}
+    >
+      {DRAWDOWN_LABELS[mode]}
+    </button>
   );
 
   const source = status.kind === "shown" ? status.source : "";
@@ -405,13 +463,25 @@ export function Viewer(props: ViewerProps) {
         </div>
       )}
       {compact ? (
-        <footer class="bottom-bar viewer-bar compact" data-source={source}>
+        <footer ref={barRef} class="bottom-bar viewer-bar compact" data-source={source}>
           {libraryButton}
           {titleBlock}
           {picture && (
             <div class="actions">
               {wholeButton}
-              {choices}
+              {collapsed ? styleButton : choices}
+            </div>
+          )}
+          {picture && (
+            // The width the actions need with all three choices, measured off screen.
+            <div ref={measureRef} class="actions measure" aria-hidden="true" inert>
+              {wholeButton}
+              <div class="choices">{choiceButtons(false)}</div>
+            </div>
+          )}
+          {collapsed && styleOpen && (
+            <div id="viewer-style" class="menu" role="group" aria-label="Drawdown">
+              {choiceButtons(true)}
             </div>
           )}
           <div class="end">{more}</div>

@@ -25,8 +25,9 @@ One entry per completed stage (see `SPEC.md` section 12).
   - The Thread drawdown is made in blocks at a few fixed sizes and kept within a memory budget, so pinching, panning and switching modes stay quick: on the reference profile, zooming in Thread repaints in at most 25 ms (budget 50 ms), with a new perf test for it.
   - The part buttons fit across the phone at Normal text, with no scroll bar over them; a part button centers its part where it fits.
   - The title is centered between Library and More; More has Settings.
-  - A phone on its side has one bar, at the bottom, and the draft keeps at least 60% of the screen height there, checked at Normal, Large and Larger.
-  - Tests: `web/tests/unit/drawdown.test.ts`, centering in `viewport.test.ts`, `tests/test_web_defaults.py`, and in `web/tests/e2e/viewer.spec.ts` the landscape room rule, the centered title, the part buttons' fit, the opening drawdown and Settings from More; the interface rules also check the phone on its side. All 26 viewer snapshot images changed again (centered title, part buttons, Color first for Point twill, thread drawn from blocks); the 16 others did not, and no desktop snapshot images changed.
+  - A phone on its side has one bar, at the bottom, and the draft keeps at least 60% of the screen height there, checked at Normal, Large and Larger. Where the three drawdown choices don't fit in it, they become one button with a menu.
+  - In Evening, the Black and white cloth shows raised warp dark on light, like Color in the starting colors (web app only).
+  - Tests: `web/tests/unit/drawdown.test.ts`, centering in `viewport.test.ts`, `tests/test_web_defaults.py`, and in `web/tests/e2e/viewer.spec.ts` the landscape room rule, the centered title, the part buttons' fit, the opening drawdown, Settings from More, the drawdown button on its side and the Evening cloth; the interface rules also check the phone on its side. All 26 viewer snapshot images changed again (centered title, part buttons, Color first for Point twill, thread drawn from blocks); the 16 others did not, and no desktop snapshot images changed. Then 5 Evening viewer images changed for the dark-on-light Black and white cloth.
 
 ## Stage M1: core in the browser
 

@@ -402,6 +402,17 @@ h2 {
   flex-wrap: nowrap;
 }
 
+/* A copy of the actions with all three choices, only to measure whether they fit. */
+.viewer-bar.compact .actions.measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  overflow: visible;
+  width: max-content;
+}
+
 .viewer-bar.compact .menu {
   top: auto;
   bottom: calc(100% + 8px);

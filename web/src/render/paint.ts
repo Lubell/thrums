@@ -2,6 +2,7 @@
 // canvas, with the same proportions, rules, colors and drawdown modes. Only what lies in
 // the visible window is drawn, so large drafts pan quickly.
 import type { Grid, View } from "../bridge/types";
+import { THEMES } from "../theme";
 import { darker, lighter, mix, relativeLuminance, rgb, rgba, type RGB } from "./color";
 import { boundaryCount, computeLayout, type Block, type Layout } from "./layout";
 
@@ -394,7 +395,7 @@ class Painter {
 
   /** The cloth, one image pixel per cell (ink and color), drawn without smoothing. */
   clothImage(mode: "ink" | "color"): Canvas {
-    const key = `${mode}:${this.theme.name}`;
+    const key = mode === "ink" ? `ink:${this.inkCloth().name}` : `color:${this.theme.name}`;
     const cached = this.picture.cache.get(key);
     if (cached) return cached;
     const v = this.picture.view;
@@ -403,7 +404,7 @@ class Painter {
     const ctx = context2d(canvas);
     const image = ctx.createImageData(Math.max(1, cols), Math.max(1, rows));
     const data = image.data;
-    const ink = rgb(this.c.ink);
+    const ink = rgb(this.inkCloth().colors.ink);
     const palette = v.palette.map((p) => rgb(p.hex));
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -436,10 +437,18 @@ class Painter {
       return;
     }
     const { ctx } = this;
-    if (mode === "ink") this.rules(b);
-    const image = this.clothImage(mode === "ink" ? "ink" : "color");
     const [ox, oy] = this.blockOrigin(b);
     const s = this.s;
+    const cloth = this.inkCloth();
+    if (mode === "ink") {
+      if (cloth !== this.theme) {
+        // Black and white cloth is dark on light in every theme (DECISIONS 2026-12-17).
+        ctx.fillStyle = cloth.colors.paper;
+        ctx.fillRect(ox + c0 * s, oy + r0 * s, (c1 - c0) * s, (r1 - r0) * s);
+      }
+      this.rules(b, { colors: [cloth.colors.rule_fine, cloth.colors.rule_strong] });
+    }
+    const image = this.clothImage(mode === "ink" ? "ink" : "color");
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(
@@ -455,7 +464,7 @@ class Painter {
     );
     ctx.restore();
     if (mode === "ink") {
-      this.inkRules(b);
+      this.inkRules(b, cloth);
     } else {
       if (s >= MIN_CELL_FOR_CLOTH_RULES) {
         // Paper-colored hairlines on cloth that contrasts with the paper, then the usual
@@ -472,9 +481,18 @@ class Painter {
     return relativeLuminance(this.c.ink) < relativeLuminance(this.c.paper) ? "darken" : "lighten";
   }
 
-  inkRules(b: Block): void {
-    const [fineT, strongT] = this.theme.ink_rule_mix as [number, number];
+  /**
+   * The theme the Black and white cloth is drawn in: this one when its ink is dark, else
+   * Light, so raised warp is always dark on light, as in Color with the default colors.
+   */
+  inkCloth(): ThemeData {
     const { ink, paper } = this.c;
+    return relativeLuminance(ink) < relativeLuminance(paper) ? this.theme : THEMES.light;
+  }
+
+  inkRules(b: Block, cloth: ThemeData): void {
+    const [fineT, strongT] = cloth.ink_rule_mix as [number, number];
+    const { ink, paper } = cloth.colors;
     const darkInk = relativeLuminance(ink) < relativeLuminance(paper);
     this.rules(b, {
       colors: [mix(ink, paper, fineT), mix(ink, paper, strongT)],
