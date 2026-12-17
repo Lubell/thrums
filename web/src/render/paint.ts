@@ -70,12 +70,38 @@ const THREAD_WIDTH = 0.84;
 const THREAD_EDGE_SHADE = 0.42;
 const THREAD_END_SHADE = 0.14;
 const THREAD_GAP_SHADE = 0.55;
+/** The sizes thread cells are made at (image pixels a cell), about 1.4 times apart. */
+const THREAD_LEVELS = [4, 6, 8, 11, 16, 23, 32, 45, 64, 96];
+/** About how wide and high, in image pixels, one block of thread cloth is made. */
+const THREAD_CHUNK_PIXELS = 512;
+/** How many image pixels of thread cloth are kept, at most (about 48 MB). */
+const THREAD_CHUNK_BUDGET = 12_000_000;
+
+/** How long one paint may spend making thread cloth at a new size, when it has another. */
+const THREAD_BUILD_MS = 6;
+
+/** How many cells across (and down) one block of thread cloth made at ``k`` holds. */
+function chunkCells(k: number): number {
+  return 2 ** Math.floor(Math.log2(THREAD_CHUNK_PIXELS / k));
+}
+
+function chunkKey(k: number, ci: number, cj: number): string {
+  return `${String(k)}:${String(ci)}:${String(cj)}`;
+}
+
+/** The size a thread cell is made at for ``k`` device pixels a cell: the next one up. */
+export function threadLevel(k: number): number {
+  return THREAD_LEVELS.find((level) => level >= k) ?? MAX_THREAD_PIXELS;
+}
 
 /** A draft ready to draw: the bridge's view, its layout, and cached cloth images. */
 export interface Picture {
   view: View;
   layout: Layout;
   cache: Map<string, HTMLCanvasElement | OffscreenCanvas>;
+  /** The thread drawdown's cell tiles (pixels) and blocks of cloth, by size. */
+  threadTiles: Map<string, Uint8ClampedArray>;
+  threadChunks: Map<string, HTMLCanvasElement | OffscreenCanvas>;
 }
 
 export function pictureOf(view: View): Picture {
@@ -90,7 +116,28 @@ export function pictureOf(view: View): Picture {
     endOrder: view.layout.end_order,
     pickOrder: view.layout.pick_order,
   });
-  return { view, layout, cache: new Map() };
+  return { view, layout, cache: new Map(), threadTiles: new Map(), threadChunks: new Map() };
+}
+
+/**
+ * The two neutral colors every new draft starts with, warp then weft (thrums/core/model.py
+ * default_palette; tests/test_web_defaults.py keeps them the same).
+ */
+export const DEFAULT_PALETTE_HEX = ["#2f2a26", "#f4ede1"];
+
+/**
+ * Whether colors have been noted for the cloth: a warp or weft thread in any color other
+ * than the two a new draft starts with. Such a draft opens in the Color drawdown
+ * (DECISIONS 2026-12-17).
+ */
+export function clothHasColor(view: View): boolean {
+  for (const colors of [view.warp_colors, view.weft_colors]) {
+    for (const i of colors) {
+      const hex = view.palette[i]?.hex.toLowerCase();
+      if (hex !== undefined && !DEFAULT_PALETTE_HEX.includes(hex)) return true;
+    }
+  }
+  return false;
 }
 
 /** Where the draft sits on the canvas, and how much of it shows. */
@@ -129,7 +176,8 @@ export function pictureSize(picture: Picture, cell: number): { width: number; he
 
 /**
  * Paints the draft. ``ctx`` must be scaled to logical pixels (``dpr``); the canvas
- * outside the draft is filled with paper.
+ * outside the draft is filled with paper. False when part of it was drawn from a stand-in
+ * (thread cloth still being made at this zoom): paint again on the next frame.
  */
 export function paintDraft(
   ctx: Context,
@@ -138,14 +186,20 @@ export function paintDraft(
   options: RenderOptions,
   viewport: Viewport,
   grain: CanvasPattern | null = null,
-): void {
-  new Painter(ctx, picture, theme, options, viewport, grain).paint();
+): boolean {
+  const painter = new Painter(ctx, picture, theme, options, viewport, grain);
+  painter.paint();
+  return !painter.incomplete;
 }
 
 class Painter {
   private readonly c: ThemeData["colors"];
   private readonly s: number;
   private readonly layout: Layout;
+  /** Set when part of the cloth was drawn from a stand-in, to be painted again. */
+  incomplete = false;
+  /** The blocks of thread cloth this paint shows, which are kept. */
+  private readonly onScreen = new Set<string>();
 
   constructor(
     private readonly ctx: Context,
@@ -444,17 +498,16 @@ class Painter {
     ctx.restore();
   }
 
-  /** One k x k tile per (thread on top, warp color, weft color), drawn per cell. */
-  threadTile(warpOnTop: boolean, warp: number, weft: number, k: number): Canvas {
-    const key = `thread:${String(k)}:${warpOnTop ? "w" : "f"}:${String(warp)}:${String(weft)}`;
-    const cached = this.picture.cache.get(key);
+  /** One k x k tile per (thread on top, warp color, weft color): its pixels. */
+  threadTile(warpOnTop: boolean, warp: number, weft: number, k: number): Uint8ClampedArray {
+    const key = `${String(k)}:${warpOnTop ? "w" : "f"}:${String(warp)}:${String(weft)}`;
+    const tiles = this.picture.threadTiles;
+    const cached = tiles.get(key);
     if (cached) return cached;
     const palette = this.picture.view.palette;
     const wc = rgb(palette[warp]?.hex ?? "#000000");
     const fc = rgb(palette[weft]?.hex ?? "#000000");
-    const canvas = makeCanvas(k, k);
-    const ctx = context2d(canvas);
-    const image = ctx.createImageData(k, k);
+    const data = new Uint8ClampedArray(k * k * 4);
     const half = THREAD_WIDTH / 2;
     const t = (i: number) => (i + 0.5) / k - 0.5;
     const across = (i: number) => 1 - THREAD_EDGE_SHADE * Math.min(1, Math.abs(t(i)) / half) ** 2;
@@ -470,36 +523,175 @@ class Painter {
         const o = (y * k + x) * 4;
         for (let ch = 0; ch < 3; ch++) {
           const value = onTop ? (top[ch] ?? 0) * shade : (under[ch] ?? 0) * THREAD_GAP_SHADE;
-          image.data[o + ch] = Math.max(0, Math.min(255, Math.floor(value)));
+          data[o + ch] = Math.max(0, Math.min(255, Math.floor(value)));
         }
-        image.data[o + 3] = 255;
+        data[o + 3] = 255;
+      }
+    }
+    tiles.set(key, data);
+    return data;
+  }
+
+  /**
+   * A block of the thread cloth, ``n`` x ``n`` cells at ``k`` image pixels a cell, built
+   * once from the tiles' pixels and kept (the most recently used, within a budget).
+   */
+  threadChunk(k: number, ci: number, cj: number): Canvas {
+    const chunks = this.picture.threadChunks;
+    const key = chunkKey(k, ci, cj);
+    const cached = chunks.get(key);
+    if (cached) {
+      chunks.delete(key);
+      chunks.set(key, cached);
+      return cached;
+    }
+    const n = chunkCells(k);
+    const v = this.picture.view;
+    const { rows, cols, cells } = v.drawdown;
+    const c0 = ci * n;
+    const r0 = cj * n;
+    const nc = Math.min(n, cols - c0);
+    const nr = Math.min(n, rows - r0);
+    const width = nc * k;
+    const canvas = makeCanvas(width, nr * k);
+    const ctx = context2d(canvas);
+    const image = ctx.createImageData(width, nr * k);
+    // Whole pixels at a time; tiles looked up by number, not by name, per cell.
+    const data = new Uint32Array(image.data.buffer);
+    const colors = v.palette.length;
+    const tiles: (Uint32Array | undefined)[] = [];
+    for (let r = 0; r < nr; r++) {
+      const weft = v.weft_colors[r0 + r] ?? 0;
+      for (let c = 0; c < nc; c++) {
+        const up = cells[(r0 + r) * cols + c0 + c] === 1;
+        const warp = v.warp_colors[c0 + c] ?? 0;
+        const index = ((warp * colors + weft) << 1) | (up ? 1 : 0);
+        let tile = tiles[index];
+        if (!tile) {
+          tile = new Uint32Array(this.threadTile(up, warp, weft, k).buffer);
+          tiles[index] = tile;
+        }
+        let at = r * k * width + c * k;
+        for (let y = 0, from = 0; y < k; y++, at += width) {
+          for (let x = 0; x < k; x++, from++) data[at + x] = tile[from] ?? 0;
+        }
       }
     }
     ctx.putImageData(image, 0, 0);
-    this.picture.cache.set(key, canvas);
+    chunks.set(key, canvas);
+    // The least recently used go first, so memory stays bounded at any zoom.
+    let pixels = 0;
+    for (const chunk of chunks.values()) pixels += chunk.width * chunk.height;
+    // Never those on screen now, however large the screen.
+    for (const [old, chunk] of chunks) {
+      if (pixels <= THREAD_CHUNK_BUDGET) break;
+      if (this.onScreen.has(old)) continue;
+      pixels -= chunk.width * chunk.height;
+      chunks.delete(old);
+    }
     return canvas;
   }
 
-  threadDrawdown(b: Block, win: [number, number, number, number], k: number): void {
-    const [r0, r1, c0, c1] = win;
-    const v = this.picture.view;
-    const { cols, cells } = v.drawdown;
+  /**
+   * Blocks already made at another size that together cover block (ci, cj) at size
+   * ``k``, the nearest size first; null if no size covers all of it.
+   */
+  threadStandIn(k: number, ci: number, cj: number): [number, number, number][] | null {
+    const chunks = this.picture.threadChunks;
+    const { rows, cols } = this.picture.view.drawdown;
+    const n = chunkCells(k);
+    const c1 = Math.min(cols, (ci + 1) * n) - 1;
+    const r1 = Math.min(rows, (cj + 1) * n) - 1;
+    const others = THREAD_LEVELS.filter((level) => level !== k).sort(
+      (a, b) => Math.abs(Math.log(a / k)) - Math.abs(Math.log(b / k)),
+    );
+    for (const level of others) {
+      const m = chunkCells(level);
+      const found: [number, number, number][] = [];
+      let all = true;
+      for (let y = Math.floor((cj * n) / m); all && y <= Math.floor(r1 / m); y++) {
+        for (let x = Math.floor((ci * n) / m); x <= Math.floor(c1 / m); x++) {
+          if (!chunks.has(chunkKey(level, x, y))) {
+            all = false;
+            break;
+          }
+          found.push([level, x, y]);
+        }
+      }
+      if (all) return found;
+    }
+    return null;
+  }
+
+  /** Draws block (ci, cj) made at size ``k``, scaled to the zoom, on device pixels. */
+  drawChunk(b: Block, chunk: Canvas, k: number, ci: number, cj: number): void {
+    const n = chunkCells(k);
     const [ox, oy] = this.blockOrigin(b);
     const s = this.s;
+    const x0 = this.snap(ox + ci * n * s);
+    const y0 = this.snap(oy + cj * n * s);
+    const x1 = this.snap(ox + (ci * n + chunk.width / k) * s);
+    const y1 = this.snap(oy + (cj * n + chunk.height / k) * s);
+    this.ctx.drawImage(chunk, x0, y0, x1 - x0, y1 - y0);
+  }
+
+  /**
+   * The thread cloth: drawn from blocks of cells made at one of a few fixed sizes and
+   * scaled to the zoom, so pinching and panning draw a handful of images, never one a
+   * cell. While zooming, blocks not yet made at the new size show the nearest size
+   * already made, scaled, and are made over the next frames, a few milliseconds' worth
+   * each (MOBILE-SPEC section 10, the repaint budget).
+   */
+  threadDrawdown(b: Block, win: [number, number, number, number], k: number): void {
+    const [r0, r1, c0, c1] = win;
+    const level = threadLevel(k);
+    const n = chunkCells(level);
+    const chunks = this.picture.threadChunks;
     const { ctx } = this;
-    ctx.save();
-    ctx.imageSmoothingEnabled = true;
-    for (let r = r0; r < r1; r++) {
-      for (let c = c0; c < c1; c++) {
-        const tile = this.threadTile(
-          cells[r * cols + c] === 1,
-          v.warp_colors[c] ?? 0,
-          v.weft_colors[r] ?? 0,
-          k,
-        );
-        ctx.drawImage(tile, ox + c * s, oy + r * s, s, s);
+    const began = performance.now();
+    // The first time, all of it is made at once (the thread drawdown as first shown).
+    const first = chunks.size === 0;
+    for (let cj = Math.floor(r0 / n); cj * n < r1; cj++) {
+      for (let ci = Math.floor(c0 / n); ci * n < c1; ci++)
+        this.onScreen.add(chunkKey(level, ci, cj));
+    }
+    const ready: [Canvas, number, number][] = [];
+    const standIns: [number, number, number][] = [];
+    const flat: [number, number][] = [];
+    for (let cj = Math.floor(r0 / n); cj * n < r1; cj++) {
+      for (let ci = Math.floor(c0 / n); ci * n < c1; ci++) {
+        const late = !first && performance.now() - began > THREAD_BUILD_MS;
+        if (late && !chunks.has(chunkKey(level, ci, cj))) {
+          // Another size, scaled, or else the plain color cloth, until it is made.
+          const standIn = this.threadStandIn(level, ci, cj);
+          if (standIn) standIns.push(...standIn);
+          else flat.push([ci, cj]);
+          this.incomplete = true;
+          continue;
+        }
+        ready.push([this.threadChunk(level, ci, cj), ci, cj]);
       }
     }
+    ctx.save();
+    if (flat.length > 0) {
+      const image = this.clothImage("color");
+      const [ox, oy] = this.blockOrigin(b);
+      const s = this.s;
+      const { rows, cols } = this.picture.view.drawdown;
+      ctx.imageSmoothingEnabled = false;
+      for (const [ci, cj] of flat) {
+        const w = Math.min(n, cols - ci * n);
+        const h = Math.min(n, rows - cj * n);
+        ctx.drawImage(image, ci * n, cj * n, w, h, ox + ci * n * s, oy + cj * n * s, w * s, h * s);
+      }
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    for (const [other, x, y] of standIns) {
+      const chunk = chunks.get(chunkKey(other, x, y));
+      if (chunk) this.drawChunk(b, chunk, other, x, y);
+    }
+    for (const [chunk, ci, cj] of ready) this.drawChunk(b, chunk, level, ci, cj);
     ctx.restore();
   }
 

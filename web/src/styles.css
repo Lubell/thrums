@@ -63,7 +63,8 @@ h2 {
   border-bottom: 1px solid var(--color-rule-strong);
 }
 
-.top-bar .title {
+.top-bar .title,
+.title-block .title {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -268,15 +269,23 @@ h2 {
   padding: 8px 16px;
 }
 
+/* The parts of the draft (phone portrait): they fill the row where they fit, and
+   scroll, without a scroll bar over them, where they do not (larger text). */
 .tabs {
   display: flex;
   gap: 16px;
-  padding: 8px 16px 0;
+  padding: 4px 12px 0;
   overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tabs .button {
-  flex: none;
+  flex: 1 0 auto;
+  padding: 0 10px;
 }
 
 /* The whole draft, small, with the Whole draft button beside it (phone portrait). */
@@ -294,6 +303,27 @@ h2 {
   min-width: 0;
   height: 56px;
   touch-action: none;
+}
+
+/* The viewer's top bar: the title centered between Library and More, which sit the
+   same distance from the edges. */
+.viewer-top {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
+}
+
+.viewer-top > .button {
+  justify-self: start;
+}
+
+.viewer-top .title-block {
+  text-align: center;
+}
+
+.viewer-top .end,
+.viewer-bar .end {
+  display: flex;
+  justify-content: flex-end;
 }
 
 /* More: a menu under the top bar, over the draft, open until closed. */
@@ -334,6 +364,49 @@ h2 {
 
 .viewer-bar .button {
   padding: 0 12px;
+}
+
+/* A phone on its side: Library, the title, the drawdown choices and More in one bar at
+   the bottom; the choices scroll sideways where they do not all fit. More opens up. */
+.viewer-bar.compact {
+  position: relative;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.viewer-bar.compact > .button,
+.viewer-bar.compact > .end {
+  flex: none;
+}
+
+/* The title keeps room for a few letters; the choices scroll first. */
+.viewer-bar.compact .title-block {
+  flex: 1 1 0;
+  min-width: 5rem;
+}
+
+.viewer-bar.compact .actions {
+  display: flex;
+  gap: 16px;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.viewer-bar.compact .actions::-webkit-scrollbar {
+  display: none;
+}
+
+.viewer-bar.compact .choices {
+  flex-wrap: nowrap;
+}
+
+.viewer-bar.compact .menu {
+  top: auto;
+  bottom: calc(100% + 8px);
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
 }
 
 .group {

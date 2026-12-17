@@ -42,6 +42,8 @@ for (const theme of ["light", "dark"] as const) {
     await shot(page, `${label}-library-empty`);
 
     await addDraft(page, draft("Point twill"));
+    // A draft with colors noted opens in Color.
+    await drawdown(page, "Black and white");
     await shot(page, `${label}-viewer-ink`);
     await drawdown(page, "Color");
     await shot(page, `${label}-viewer-color`);

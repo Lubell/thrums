@@ -159,6 +159,9 @@ export function App({ bridge }: { bridge: BridgeClient }) {
         pythonReady={pythonReady}
         download={download}
         onBack={back}
+        onSettings={() => {
+          go({ screen: "settings" });
+        }}
       />
     );
   }

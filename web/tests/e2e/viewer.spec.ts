@@ -1,7 +1,7 @@
 // The viewer on a phone: the part buttons say which part is in focus, and only while it is.
 import { expect, test } from "@playwright/test";
 import { join } from "node:path";
-import { OFFLINE, addDraft, DRAFT_V4, toLibrary } from "./helpers";
+import { OFFLINE, addDraft, DRAFT_V4, painted, toLibrary } from "./helpers";
 import { DRAFTS } from "./setup";
 
 test.skip(OFFLINE, "skipped: no network (Pyodide's packages were not downloaded)");
@@ -66,3 +66,139 @@ for (const textSize of ["normal", "large", "larger"]) {
     }
   });
 }
+
+// A phone on its side: one bar, at the bottom, so the draft keeps the screen's height.
+const LANDSCAPE = { width: 839, height: 360 };
+
+for (const textSize of ["normal", "large", "larger"]) {
+  test(`on its side, the draft keeps ${String(MIN_DRAFT_SHARE * 100)}% of the screen at ${textSize} text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(LANDSCAPE);
+    await page.goto("/");
+    await page.evaluate((textSize) => {
+      localStorage.setItem("thrums.settings", JSON.stringify({ textSize }));
+    }, textSize);
+    await page.reload();
+    for (const file of [DRAFT_V4, SINKING]) {
+      await addDraft(page, file);
+      const room = await page.evaluate(() => {
+        const canvas = document.querySelector(".draft-canvas")?.getBoundingClientRect();
+        const bar = document.querySelector(".viewer-bar")?.getBoundingClientRect();
+        const title = document.querySelector(".viewer-bar .title")?.getBoundingClientRect();
+        const actions = document.querySelector(".viewer-bar .actions")?.getBoundingClientRect();
+        return {
+          share: (canvas?.height ?? 0) / window.innerHeight,
+          header: document.querySelector("header") !== null,
+          barBottom: bar?.bottom ?? 0,
+          titleRight: title?.right ?? 0,
+          actionsLeft: actions?.left ?? 0,
+          wide: document.documentElement.scrollWidth - window.innerWidth,
+          tall: document.documentElement.scrollHeight - window.innerHeight,
+        };
+      });
+      expect(
+        room.share,
+        `share of the screen for ${file} at ${textSize} text`,
+      ).toBeGreaterThanOrEqual(MIN_DRAFT_SHARE);
+      expect(room.header, "no bar at the top").toBe(false);
+      expect(room.barBottom).toBeCloseTo(LANDSCAPE.height, 0);
+      // The title never runs under the buttons, and nothing runs off the screen.
+      expect(room.titleRight).toBeLessThanOrEqual(room.actionsLeft);
+      expect(room.wide).toBeLessThanOrEqual(0);
+      expect(room.tall).toBeLessThanOrEqual(0);
+      await toLibrary(page);
+    }
+  });
+}
+
+test("the title is centered between Library and More, which sit as far from the edges", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await addDraft(page, DRAFT_V4);
+  const place = await page.evaluate(() => {
+    const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+    const buttons = [...document.querySelectorAll("header .button")].map((b) =>
+      b.getBoundingClientRect(),
+    );
+    const title = box("header .title");
+    const range = document.createRange();
+    const h1 = document.querySelector("header .title");
+    if (h1) range.selectNodeContents(h1);
+    const text = range.getBoundingClientRect();
+    return {
+      width: document.documentElement.clientWidth,
+      library: buttons[0]?.left ?? -1,
+      more: buttons[buttons.length - 1]?.right ?? -1,
+      // Each button as wide as its label, not stretched to fill its side.
+      stretched: [...document.querySelectorAll<HTMLElement>("header .button")].some((b) => {
+        const width = b.getBoundingClientRect().width;
+        const own = b.cloneNode(true) as HTMLElement;
+        own.style.position = "absolute";
+        document.body.append(own);
+        const natural = own.getBoundingClientRect().width;
+        own.remove();
+        return width > natural + 1;
+      }),
+      textMiddle: text.left + text.width / 2,
+      fits: (title?.width ?? 0) >= text.width,
+    };
+  });
+  expect(place.library).toBeCloseTo(place.width - place.more, 0);
+  expect(place.stretched).toBe(false);
+  expect(place.fits).toBe(true);
+  expect(Math.abs(place.textMiddle - place.width / 2)).toBeLessThanOrEqual(1);
+});
+
+test("the part buttons fit across a phone, with no scroll bar over them", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "phone", "the part buttons are for phone portrait");
+  await page.goto("/");
+  await addDraft(page, DRAFT_V4);
+  const tabs = await page.evaluate(() => {
+    const row = document.querySelector(".tabs");
+    if (!(row instanceof HTMLElement)) return null;
+    return {
+      overflow: row.scrollWidth - row.clientWidth,
+      scrollbar: getComputedStyle(row).scrollbarWidth,
+    };
+  });
+  expect(tabs).toEqual({ overflow: 0, scrollbar: "none" });
+});
+
+test("a draft with colors noted opens in Color; one in the starting colors, as last chosen", async ({
+  page,
+}) => {
+  const pressed = (name: string) =>
+    expect(page.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/");
+  await addDraft(page, join(DRAFTS, "Point twill.thrums"));
+  await pressed("Color");
+  await page.getByRole("button", { name: "Black and white", exact: true }).click();
+  await toLibrary(page);
+  // The format fixture is in the starting colors: the last choice.
+  await addDraft(page, DRAFT_V4);
+  await pressed("Black and white");
+  await page.getByRole("button", { name: "Thread", exact: true }).click();
+  await toLibrary(page);
+  await page.locator(".entry-open").filter({ hasText: "Point twill" }).click();
+  await painted(page);
+  await pressed("Color");
+  await toLibrary(page);
+  await page.locator(".entry-open").filter({ hasText: "Format fixture" }).click();
+  await painted(page);
+  await pressed("Thread");
+});
+
+test("More has Settings, and back comes back to the draft", async ({ page }) => {
+  await page.goto("/");
+  await addDraft(page, DRAFT_V4);
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("group", { name: "More" }).getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByRole("button", { name: "Larger" })).toBeVisible();
+  await page.goBack();
+  await painted(page);
+  await expect(page.getByRole("heading", { name: "Format fixture" })).toBeVisible();
+});

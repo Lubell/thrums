@@ -20,6 +20,13 @@ One entry per completed stage (see `SPEC.md` section 12).
   - First visit: "Getting Thrums ready to work offline. This happens once and takes about half a minute." with a progress bar while Python's files download; "Thrums is starting." before any script runs, so the screen is never blank.
   - `scripts/phone-preview.sh`: checks adb and the phone, builds, copies two sample drafts to the phone's Download folder, connects the phone with `adb reverse`, and serves the app at http://localhost:4173 on the phone.
   - Tests: `web/tests/unit/numbers.test.ts`, corner zoom, the client's download progress, the 60% rule, the first visit and the never-blank page, the More menu in the interface rules, `tests/test_phone_preview.py`, and "ink" in the desktop's word-list check. 26 of the 42 web snapshot images changed (every viewer screen: the new layout, the label and the pinned numbers); no desktop snapshot images changed.
+- **From the user's phone test** (Pixel 6a; DECISIONS 2026-12-17):
+  - A draft with colors noted opens in the Color drawdown; one in the two starting colors opens in the drawdown last chosen.
+  - The Thread drawdown is made in blocks at a few fixed sizes and kept within a memory budget, so pinching, panning and switching modes stay quick: on the reference profile, zooming in Thread repaints in at most 25 ms (budget 50 ms), with a new perf test for it.
+  - The part buttons fit across the phone at Normal text, with no scroll bar over them; a part button centers its part where it fits.
+  - The title is centered between Library and More; More has Settings.
+  - A phone on its side has one bar, at the bottom, and the draft keeps at least 60% of the screen height there, checked at Normal, Large and Larger.
+  - Tests: `web/tests/unit/drawdown.test.ts`, centering in `viewport.test.ts`, `tests/test_web_defaults.py`, and in `web/tests/e2e/viewer.spec.ts` the landscape room rule, the centered title, the part buttons' fit, the opening drawdown and Settings from More; the interface rules also check the phone on its side. All 26 viewer snapshot images changed again (centered title, part buttons, Color first for Point twill, thread drawn from blocks); the 16 others did not, and no desktop snapshot images changed.
 
 ## Stage M1: core in the browser
 

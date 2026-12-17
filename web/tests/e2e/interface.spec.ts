@@ -212,6 +212,15 @@ async function everyScreen(page: Page, found: Map<string, Problems>): Promise<vo
   await page.getByRole("button", { name: "More" }).click();
   await check("viewer, More");
   await page.getByRole("button", { name: "Close" }).click();
+  // A phone on its side: everything in one bar at the bottom.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 839, height: 360 });
+  await painted(page);
+  await check("viewer, on its side");
+  await page.getByRole("button", { name: "More" }).click();
+  await check("viewer, on its side, More");
+  await page.getByRole("button", { name: "Close" }).click();
+  if (size) await page.setViewportSize(size);
   for (const mode of ["Color", "Thread"]) {
     await page.getByRole("button", { name: mode, exact: true }).click();
   }

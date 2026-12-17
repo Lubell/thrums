@@ -8,6 +8,7 @@ import type { DraftEntry, Library } from "../library";
 import { conventionKey } from "../library";
 import type { Area } from "../render/layout";
 import {
+  clothHasColor,
   paintDraft,
   pictureOf,
   type DrawdownMode,
@@ -29,6 +30,8 @@ import { DraftCanvas } from "./DraftCanvas";
 import { GettingReady } from "./GettingReady";
 
 const PORTRAIT = "(orientation: portrait) and (max-width: 599px)";
+/** A phone on its side: one bar, at the bottom, so the draft keeps the height. */
+const COMPACT = "(orientation: landscape) and (max-height: 500px)";
 
 export const DRAWDOWN_LABELS: Record<DrawdownMode, string> = {
   ink: "Black and white",
@@ -36,19 +39,19 @@ export const DRAWDOWN_LABELS: Record<DrawdownMode, string> = {
   thread: "Thread",
 };
 
-function usePortrait(): boolean {
-  const query = useMemo(() => window.matchMedia(PORTRAIT), []);
-  const [portrait, setPortrait] = useState(query.matches);
+function useMedia(media: string): boolean {
+  const query = useMemo(() => window.matchMedia(media), [media]);
+  const [matches, setMatches] = useState(query.matches);
   useEffect(() => {
     const change = () => {
-      setPortrait(query.matches);
+      setMatches(query.matches);
     };
     query.addEventListener("change", change);
     return () => {
       query.removeEventListener("change", change);
     };
   }, [query]);
-  return portrait;
+  return matches;
 }
 
 function tabsFor(view: View): { area: Area; label: string }[] {
@@ -86,15 +89,19 @@ export interface ViewerProps {
   /** The first visit's download, while it lasts. */
   download: Download | null;
   onBack: () => void;
+  onSettings: () => void;
 }
 
 export function Viewer(props: ViewerProps) {
-  const { library, entry, settings, theme, pythonReady, download, onBack } = props;
-  const portrait = usePortrait();
+  const { library, entry, settings, theme, pythonReady, download, onBack, onSettings } = props;
+  const portrait = useMedia(PORTRAIT);
+  const compact = useMedia(COMPACT);
   const convention = conventionOf(settings);
   const key = conventionKey(convention);
   const [status, setStatus] = useState<Status>({ kind: "opening", waitingForPython: false });
   const [picture, setPicture] = useState<Picture | null>(null);
+  // The drawdown on screen: Color for a draft with color, otherwise the last one chosen.
+  const [mode, setMode] = useState<DrawdownMode>(settings.drawdown);
   const [view, setView] = useState<View2D>({ cell: DEFAULT_CELL, x: 0, y: 0 });
   // The part in focus (phone portrait); none once the view moves away from it.
   const [tab, setTab] = useState<Area | null>("drawdown");
@@ -116,6 +123,7 @@ export function Viewer(props: ViewerProps) {
         setStatus({ kind: "problem", message: opened.message });
         return;
       }
+      setMode(clothHasColor(opened.value.view) ? "color" : settings.drawdown);
       setPicture(pictureOf(opened.value.view));
       setStatus({ kind: "shown", source: opened.value.fromCache ? "cache" : "python" });
     })();
@@ -168,11 +176,11 @@ export function Viewer(props: ViewerProps) {
       threadingStyle: "ink" as const,
       tieupStyle: "ink" as const,
       treadlingStyle: "ink" as const,
-      drawdown: settings.drawdown,
+      drawdown: mode,
       grain: true,
       textScale: TEXT_SCALES[settings.textSize],
     }),
-    [settings.drawdown, settings.textSize],
+    [mode, settings.textSize],
   );
 
   // The marker says the draft now on screen has been painted (tests and budgets wait on
@@ -222,64 +230,102 @@ export function Viewer(props: ViewerProps) {
     </button>
   );
 
-  return (
-    <div class="screen">
-      <header class="top-bar">
-        <button class="button" type="button" onClick={onBack}>
-          Library
-        </button>
-        <div class="title-block">
-          <h1 class="title">{title}</h1>
-          {portrait && notation && <span class="subtitle">{notation}</span>}
-        </div>
-        {picture && (
-          <button
-            class="button"
-            type="button"
-            aria-expanded={moreOpen}
-            aria-controls="viewer-more"
-            onClick={() => {
-              setMoreOpen(!moreOpen);
-            }}
-          >
-            More
-          </button>
-        )}
-        {picture && moreOpen && (
-          <div id="viewer-more" class="menu" role="group" aria-label="More">
-            <p class="secondary">{describe(picture.view)}</p>
-            <div class="menu-row">
-              <button
-                class="button"
-                type="button"
-                onClick={() => {
-                  zoom(0.8);
-                }}
-              >
-                Zoom out
-              </button>
-              <button
-                class="button"
-                type="button"
-                onClick={() => {
-                  zoom(1.25);
-                }}
-              >
-                Zoom in
-              </button>
-            </div>
+  const libraryButton = (
+    <button class="button" type="button" onClick={onBack}>
+      Library
+    </button>
+  );
+
+  const titleBlock = (
+    <div class="title-block">
+      <h1 class="title">{title}</h1>
+      {(portrait || compact) && notation && <span class="subtitle">{notation}</span>}
+    </div>
+  );
+
+  const more = picture && (
+    <>
+      <button
+        class="button"
+        type="button"
+        aria-expanded={moreOpen}
+        aria-controls="viewer-more"
+        onClick={() => {
+          setMoreOpen(!moreOpen);
+        }}
+      >
+        More
+      </button>
+      {moreOpen && (
+        <div id="viewer-more" class="menu" role="group" aria-label="More">
+          <p class="secondary">{describe(picture.view)}</p>
+          <div class="menu-row">
             <button
               class="button"
               type="button"
               onClick={() => {
-                setMoreOpen(false);
+                zoom(0.8);
               }}
             >
-              Close
+              Zoom out
+            </button>
+            <button
+              class="button"
+              type="button"
+              onClick={() => {
+                zoom(1.25);
+              }}
+            >
+              Zoom in
             </button>
           </div>
-        )}
-      </header>
+          <button class="button" type="button" onClick={onSettings}>
+            Settings
+          </button>
+          <button
+            class="button"
+            type="button"
+            onClick={() => {
+              setMoreOpen(false);
+            }}
+          >
+            Close
+          </button>
+        </div>
+      )}
+    </>
+  );
+
+  const choices = (
+    <div class="choices" role="group" aria-label="Drawdown">
+      {(Object.keys(DRAWDOWN_LABELS) as DrawdownMode[]).map((choice) => (
+        <button
+          key={choice}
+          type="button"
+          class="button"
+          aria-pressed={mode === choice}
+          onClick={() => {
+            setMode(choice);
+            updateSettings({ drawdown: choice });
+          }}
+        >
+          {DRAWDOWN_LABELS[choice]}
+        </button>
+      ))}
+    </div>
+  );
+
+  const source = status.kind === "shown" ? status.source : "";
+
+  return (
+    <div class="screen">
+      {!compact && (
+        <header class="top-bar viewer-top">
+          {libraryButton}
+          {titleBlock}
+          <div class="end">{more}</div>
+        </header>
+      )}
       {status.kind === "problem" ? (
         <div class="content">
           <div class="notice problem" role="alert">
@@ -291,7 +337,7 @@ export function Viewer(props: ViewerProps) {
         </div>
       ) : (
         <div class="viewer-body">
-          {picture && !portrait && (
+          {picture && !portrait && !compact && (
             <div class="viewer-info">
               <span class="secondary">{describe(picture.view)}</span>
               {notation && <span class="chip">{notation}</span>}
@@ -358,28 +404,25 @@ export function Viewer(props: ViewerProps) {
           )}
         </div>
       )}
-      {picture && (
-        <footer
-          class="bottom-bar viewer-bar"
-          data-source={status.kind === "shown" ? status.source : ""}
-        >
-          {!portrait && wholeButton}
-          <div class="choices" role="group" aria-label="Drawdown">
-            {(Object.keys(DRAWDOWN_LABELS) as DrawdownMode[]).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                class="button"
-                aria-pressed={settings.drawdown === mode}
-                onClick={() => {
-                  updateSettings({ drawdown: mode });
-                }}
-              >
-                {DRAWDOWN_LABELS[mode]}
-              </button>
-            ))}
-          </div>
+      {compact ? (
+        <footer class="bottom-bar viewer-bar compact" data-source={source}>
+          {libraryButton}
+          {titleBlock}
+          {picture && (
+            <div class="actions">
+              {wholeButton}
+              {choices}
+            </div>
+          )}
+          <div class="end">{more}</div>
         </footer>
+      ) : (
+        picture && (
+          <footer class="bottom-bar viewer-bar" data-source={source}>
+            {!portrait && wholeButton}
+            {choices}
+          </footer>
+        )
       )}
     </div>
   );

@@ -165,3 +165,35 @@ test("repaint after a move, in each drawdown style", async ({ page }) => {
   report("repaint after a move (worst of 15)", worst, budgets.repaint);
   expect(worst).toBeLessThan(budgets.repaint);
 });
+
+test("repaint while zooming, in each drawdown style", async ({ page }) => {
+  // Zooming draws the draft at many sizes in a row, as a pinch does (the thread drawdown
+  // once made new images at every size, which slowed a real phone to a crawl).
+  await slowCpu(page);
+  await addLargeDraft(page);
+  await page.locator(".entry-open").first().click();
+  await markTime(page, "thrums:draft-painted");
+  const canvas = page.locator(".draft-canvas");
+  let worst = 0;
+  for (const mode of ["Black and white", "Color", "Thread"]) {
+    await page.getByRole("button", { name: mode, exact: true }).click();
+    // From the default zoom out to the smallest, then in to the largest.
+    const keys = [...Array<string>(9).fill("-"), ...Array<string>(14).fill("+")];
+    for (const key of keys) {
+      const ms = await canvas.evaluate(async (element, key) => {
+        const before = performance.getEntriesByName("thrums:paint").length;
+        const start = performance.now();
+        element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+        for (;;) {
+          await new Promise(requestAnimationFrame);
+          const paints = performance.getEntriesByName("thrums:paint");
+          const last = paints[paints.length - 1];
+          if (paints.length > before && last) return last.startTime + last.duration - start;
+        }
+      }, key);
+      worst = Math.max(worst, ms);
+    }
+  }
+  report("repaint while zooming (worst of 69)", worst, budgets.repaint);
+  expect(worst).toBeLessThan(budgets.repaint);
+});

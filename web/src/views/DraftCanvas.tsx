@@ -53,7 +53,7 @@ export function DraftCanvas(props: DraftCanvasProps) {
       const { picture, theme, options, view } = latest.current;
       const dpr = window.devicePixelRatio || 1;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      paintDraft(
+      const complete = paintDraft(
         ctx,
         picture,
         theme,
@@ -64,6 +64,8 @@ export function DraftCanvas(props: DraftCanvasProps) {
       // For the performance budgets (tests/perf): every paint is measured.
       performance.measure("thrums:paint", { start: began });
       latest.current.onPainted?.(performance.now() - began);
+      // Thread cloth still being made at this zoom: the next frame shows more of it.
+      if (!complete) paint();
     });
   };
 

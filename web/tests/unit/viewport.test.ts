@@ -107,12 +107,23 @@ describe("pan and zoom", () => {
     expect(far.y + (20 + 70 + 3) * 10).toBe(600);
   });
 
-  it("shows a part that fits from its top left", () => {
+  it("centers a part that fits, across and down separately", () => {
     const big = { width: 1200, height: 1200 };
+    // The 80 x 70 block at (10, 20): its middle, (50, 55) cells, at the canvas's middle.
     expect(focusOn(withBlock(true, true), "drawdown", big, 10)).toEqual({
       cell: 10,
-      x: -70,
-      y: -170,
+      x: 600 - 500,
+      y: 600 - 550,
     });
+    // Fits across but not down (a treadling, say): centered across, pick 1 first.
+    const tall = { width: 1200, height: 600 };
+    const treadling = focusOn(withBlock(false, false), "drawdown", tall, 10);
+    expect(treadling.x).toBe(100);
+    expect(treadling.y).toBe(-170);
+    // Fits down but not across (a threading, say): end 1 first, centered down.
+    const wide = { width: 400, height: 1200 };
+    const threading = focusOn(withBlock(true, false), "drawdown", wide, 10);
+    expect(threading.x + (10 + 80 + 3) * 10).toBe(400);
+    expect(threading.y).toBe(50);
   });
 });

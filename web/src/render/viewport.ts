@@ -65,24 +65,26 @@ export function fit(layout: Layout, canvas: Size): View2D {
 }
 
 /**
- * Shows ``area`` (with its numbers) at ``cell``: for phone portrait, where one part is
- * in focus at a time. A part too long for the screen starts from its thread 1 (end 1
- * at the right in the American layout, say).
+ * Shows ``area`` at ``cell``: for phone portrait, where one part is in focus at a time.
+ * A part that fits the screen (with room for its numbers) is centered on it, across and
+ * down separately; one too long for the screen starts from its thread 1 (end 1 at the
+ * right in the American layout, say), with room for its numbers.
  */
 export function focusOn(layout: Layout, area: Area, canvas: Size, cell: number): View2D {
   const block = layout.blocks[area];
   if (!block) return { cell, x: 0, y: 0 };
   // Room for the numbers beside and above the part.
   const room = 3;
-  // A part that does not fit starts from thread 1; one that fits, from its top left.
   const fitsAcross = (block.cols + 2 * room) * cell <= canvas.width;
   const fitsDown = (block.rows + 2 * room) * cell <= canvas.height;
-  const x =
-    block.colsReversed && !fitsAcross
+  const x = fitsAcross
+    ? canvas.width / 2 - (block.x + block.cols / 2) * cell
+    : block.colsReversed
       ? canvas.width - (block.x + block.cols + room) * cell
       : -Math.max(0, block.x - room) * cell;
-  const y =
-    block.rowsReversed && !fitsDown
+  const y = fitsDown
+    ? canvas.height / 2 - (block.y + block.rows / 2) * cell
+    : block.rowsReversed
       ? canvas.height - (block.y + block.rows + room) * cell
       : -Math.max(0, block.y - room) * cell;
   return clampOffset({ cell, x, y }, layout, canvas);
