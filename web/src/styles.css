@@ -510,7 +510,7 @@ dialog .choices {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 8px;
+  gap: 16px; /* Weave above Delete: as far apart as buttons side by side */
   flex: none;
 }
 
