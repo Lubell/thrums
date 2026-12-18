@@ -105,9 +105,14 @@ test("cold start from cache: library, Python, and reopening without Python", asy
   const library = await markTime(page, "thrums:library-shown");
   report("cold start from cache to library visible", library, budgets.coldStartFromCacheToLibrary);
   const python = await markTime(page, "thrums:python-ready", 120_000);
-  report("Python ready (in the background)", python, budgets.pythonReady);
-  const how = await page.evaluate(() => document.documentElement.dataset.python ?? "");
-  console.log(`perf: Python started from: ${how.split(" ").pop() ?? ""}`);
+  // "ready <ms in the worker> <snapshot | setup>", set beside the mark.
+  const how = await page
+    .waitForFunction(() => document.documentElement.dataset.python ?? null)
+    .then(async (handle) => (await handle.jsonValue()) as string);
+  const [, inWorker = "", from = "unknown"] = how.split(" ");
+  const path = from === "snapshot" ? "from the saved snapshot" : `without the snapshot: ${from}`;
+  report(`Python ready (in the background, ${path})`, python, budgets.pythonReady);
+  report(`Python ready, of which in the worker (${path})`, Number(inWorker));
 
   // Reopening, with Python kept from loading at all: the cache alone must do.
   await page.goto("about:blank");
@@ -127,6 +132,9 @@ test("cold start from cache: library, Python, and reopening without Python", asy
   report("reopen a draft without Python (page load to first paint)", painted);
   await expect(page.locator(".bottom-bar")).toHaveAttribute("data-source", "cache");
 
+  // The budget assumes the saved memory snapshot (DECISIONS 2026-12-15): a start that
+  // quietly set Python up from the beginning instead fails here, even within the budget.
+  expect.soft(from, "Python started without the saved memory snapshot").toBe("snapshot");
   expect.soft(library).toBeLessThan(budgets.coldStartFromCacheToLibrary);
   expect.soft(python).toBeLessThan(budgets.pythonReady);
   expect.soft(painted - tapped).toBeLessThan(budgets.reopenWithoutPython);
