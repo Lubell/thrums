@@ -2,6 +2,10 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Desktop: Help > Send Feedback (send-feedback, awaiting approval)
+
+- **Help > Send Feedback...** opens a new email to the maintainer in your email program, filled in with three questions (what you were trying to do, what happened, what you expected) and with your Thrums version and Linux distribution. Thrums sends nothing itself. If no email program opens, a message gives the address. The user guide's "Getting help" section describes it.
+
 ## Desktop: Ravelry groundwork (ravelry-groundwork, awaiting approval)
 
 - **Yarn editor:** "Ball or skein" (grams and length), "Weight name", and "Ravelry link" with **Look up on Ravelry**, which opens Ravelry's yarn search in your web browser. Without a count, the grist is worked out from the ball or skein.

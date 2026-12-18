@@ -51,7 +51,9 @@ See the end of **[Install Thrums](install.md#if-something-goes-wrong)**.
 
 ## Getting help
 
-Open an issue at **[github.com/Lubell/thrums/issues](https://github.com/Lubell/thrums/issues)** (you need a free GitHub account). Please include:
+Choose **Help > Send Feedback...**. Your email program opens a new email to the person who makes Thrums, already filled in with three questions (what you were trying to do, what happened, and what you expected) and with your Thrums version and Linux distribution. Answer the questions, read it over, and send it. Thrums itself sends nothing. If no email program opens, write to **jlubell@posteo.net**.
+
+If you have a GitHub account, you can also open an issue at **[github.com/Lubell/thrums/issues](https://github.com/Lubell/thrums/issues)** (you need a free GitHub account). Please include:
 
 - what you were trying to do,
 - what happened instead,

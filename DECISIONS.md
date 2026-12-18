@@ -768,3 +768,10 @@ The user's rule, binding for every Thrums file format from now on:
 4. **A newer major version:** "this draft was written by a newer version of Thrums, and this version cannot open it. Update Thrums to open it." (after the file name). The old wording ("unsupported file version 6: ... reads file versions 1 to 5 ...") was rewritten; two tests' expected text changed with it.
 5. **Thrums 0.9.0** cannot follow this rule, because it was released before it. Shown under "Could Not Open", its message for a format 5 draft is: "PATH: unsupported file version 5: it was written by a newer version of Thrums, and this version reads file versions 1 to 4. Update Thrums to open it." It ends plainly, but released code cannot be changed, so the 0.9.1 release notes say: "Files saved in 0.9.1 can't be opened in 0.9.0, so please update".
 6. **Other files** (yarn files, loom presets, settings) follow the same rule from their next change. Their readers check versions as before until then.
+
+## 2026-12-18: Help > Send Feedback (send-feedback)
+
+1. **Where feedback goes (the user's choice):** first a new GitHub issue; then, the same day, the user chose an email to their address, jlubell@posteo.net, because most testers have no GitHub account (the address is public in the code and the user guide, as the user knows). `FEEDBACK_TO` in `thrums/app/feedback.py` is the one line to change for another address or a web form (both handled).
+2. **What it fills in:** the title "Feedback on Thrums <version>" and a body with three questions ("What were you trying to do? What happened? What did you expect?"), room to answer, then the Thrums version and the Linux distribution as `/etc/os-release` names it (`PRETTY_NAME`; Python's platform string if there is no such file).
+3. **Thrums sends nothing:** the email program opens with the text filled in (subject "Feedback on Thrums <version>"), for the weaver to read, change and send. If it cannot be opened, a message gives the address.
+4. **User guide:** "When something goes wrong > Getting help" describes it.

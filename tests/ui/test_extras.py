@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QRectF, Qt, QUrl
 from PySide6.QtGui import QFontInfo
 from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtTest import QTest
@@ -257,3 +257,45 @@ def test_a_draft_from_a_newer_minor_version_opens_with_a_note(
     assert other is not None
     qtbot.addWidget(other)
     assert notes == []
+
+
+# ---------------------------------------------------------------- Help > Send Feedback
+
+
+def test_help_send_feedback_opens_a_filled_in_message(thrums_app: ThrumsApp, qtbot: QtBot) -> None:
+    from urllib.parse import parse_qs, urlsplit
+
+    from thrums import __version__
+    from thrums.app.feedback import feedback_text, system_name
+
+    w = open_window(thrums_app, qtbot)
+    action = w.actions_by_name["send_feedback"]
+    help_menu = w.menuBar().actions()[-1].menu()
+    assert isinstance(help_menu, QMenu)
+    assert action in help_menu.actions()
+    assert action.text() == "Send &Feedback..."
+    opened: list[str] = []
+    errors: list[str] = []
+
+    def record(url: QUrl) -> bool:
+        opened.append(url.toString(QUrl.ComponentFormattingOption.FullyEncoded))
+        return True
+
+    w.open_location = record  # type: ignore[method-assign]
+    w.show_error = lambda title, text: errors.append(text)  # type: ignore[method-assign]
+    action.trigger()
+    (link,) = opened
+    assert link.startswith("mailto:jlubell@posteo.net?subject=Feedback%20on%20Thrums%20")
+    body = parse_qs(urlsplit(link).query)["body"][0]
+    assert body == feedback_text(__version__, system_name())
+    assert f"Thrums {__version__}" in body
+    assert "What were you trying to do?" in body
+    assert w.statusBar().currentMessage() == (
+        "Your feedback is ready to send in your email program. Thank you."
+    )
+    w.open_location = lambda url: False  # type: ignore[method-assign]
+    assert not w.send_feedback()
+    assert errors == [
+        "Thrums could not open your email program. You can email your feedback to "
+        "jlubell@posteo.net"
+    ]
