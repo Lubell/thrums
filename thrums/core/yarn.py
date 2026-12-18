@@ -27,7 +27,7 @@ from thrums.core.units import CM_PER_INCH, KG_PER_POUND, M_PER_YARD
 
 YARN_SCHEMA = "yarn"
 YARN_SCHEMA_ID = "thrums-yarns"
-YARN_SCHEMA_VERSION = 1
+YARN_SCHEMA_VERSION = 2  # version 2 adds link, put_up and weight_class (all optional)
 
 # Length units of the indirect count systems (yards per hank or lea, per pound).
 YARDS_PER_COTTON_HANK = 840
@@ -289,6 +289,36 @@ FIBER_LABELS = {
 }
 
 
+PUT_UP_UNITS = ("m", "yd")
+
+
+@dataclass(frozen=True)
+class YarnPutUp:
+    """How the yarn is sold: a ball, skein or cone of ``grams`` holding ``length`` of
+    yarn in ``unit`` ("m" or "yd"), kept as the label or the source gives it."""
+
+    grams: float
+    length: float
+    unit: str = "m"
+
+    def __post_init__(self) -> None:
+        if not self.grams > 0 or not self.length > 0:
+            raise ValueError("a put-up needs a weight and a length greater than 0")
+        if self.unit not in PUT_UP_UNITS:
+            raise ValueError(f"a put-up length is in {' or '.join(PUT_UP_UNITS)}")
+
+    @property
+    def meters(self) -> float:
+        return self.length * M_PER_YARD if self.unit == "yd" else self.length
+
+    def meters_per_kg(self) -> float:
+        """Grist from the put-up, exactly: its length over its weight."""
+        return self.meters / self.grams * 1000
+
+    def label(self) -> str:
+        return f"{_num(self.grams)} g, {_num(self.length)} {self.unit}"
+
+
 @dataclass(frozen=True)
 class Yarn:
     id: str  # stable slug, e.g. "generic/cotton-8-2-unmercerized"
@@ -304,9 +334,15 @@ class Yarn:
     notes: str = ""
     source: str | None = None  # where the figures came from
     contributed_by: str | None = None  # credit, for shared library entries
+    link: str | None = None  # a web page for the yarn, for example on Ravelry
+    put_up: YarnPutUp | None = None  # grams and length per ball, skein or cone
+    weight_class: str | None = None  # a named weight such as "Fingering" or "DK"
 
     def meters_per_kg(self) -> float | None:
-        return self.count.meters_per_kg() if self.count else None
+        """From the count, or failing that exactly from the put-up's length and weight."""
+        if self.count:
+            return self.count.meters_per_kg()
+        return self.put_up.meters_per_kg() if self.put_up else None
 
     @property
     def wraps_per_cm(self) -> float | None:
@@ -323,6 +359,8 @@ class Yarn:
                 out.append(f"{self.id}: suggested setts must be open <= balanced <= dense")
         if self.wpi is not None and not self.wpi > 0:
             out.append(f"{self.id}: WPI must be greater than 0")
+        if self.link is not None and not re.match(r"https?://\S+$", self.link):
+            out.append(f"{self.id}: the link must be a web address (https://...)")
         return out
 
 
@@ -362,7 +400,21 @@ def yarn_to_dict(yarn: Yarn) -> dict[str, Any]:
         "notes": yarn.notes,
         "source": yarn.source,
         "contributed_by": yarn.contributed_by,
-    }
+    } | _version_2_fields(yarn)
+
+
+def _version_2_fields(yarn: Yarn) -> dict[str, Any]:
+    """The fields added in yarn schema 2 (and .thrums 5), written only when set, so a
+    yarn without them is written exactly as before."""
+    out: dict[str, Any] = {}
+    if yarn.link is not None:
+        out["link"] = yarn.link
+    if yarn.put_up is not None:
+        p = yarn.put_up
+        out["put_up"] = {"grams": p.grams, "length": p.length, "unit": p.unit}
+    if yarn.weight_class is not None:
+        out["weight_class"] = yarn.weight_class
+    return out
 
 
 def yarn_from_dict(data: Mapping[str, Any]) -> Yarn:
@@ -380,6 +432,8 @@ def yarn_from_dict(data: Mapping[str, Any]) -> Yarn:
             else None
         )
         sett = data.get("suggested_sett_epcm")
+        p = data.get("put_up")
+        put_up = YarnPutUp(float(p["grams"]), float(p["length"]), p.get("unit", "m")) if p else None
         return Yarn(
             id=data["id"],
             name=data["name"],
@@ -398,6 +452,9 @@ def yarn_from_dict(data: Mapping[str, Any]) -> Yarn:
             notes=data.get("notes") or "",
             source=data.get("source"),
             contributed_by=data.get("contributed_by"),
+            link=data.get("link"),
+            put_up=put_up,
+            weight_class=data.get("weight_class"),
         )
     except (KeyError, TypeError, ValueError, IndexError) as exc:
         raise YarnFileError(f"yarn {data.get('id', '?')}: {exc}") from None

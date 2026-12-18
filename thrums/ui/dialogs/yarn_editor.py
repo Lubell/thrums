@@ -5,7 +5,8 @@ from __future__ import annotations
 import dataclasses
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QSize, Qt, QUrl, QUrlQuery, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -37,6 +38,8 @@ from thrums.core.yarn import (
     Fiber,
     Yarn,
     YarnCount,
+    YarnPutUp,
+    m_per_kg_to_yd_per_lb,
     my_yarn_id,
     parse_count,
 )
@@ -67,6 +70,24 @@ WPI_HELP = (
 
 def grist_text(count: YarnCount) -> str:
     return f"{count.meters_per_kg():,.0f} m/kg, {count.yards_per_lb():,.0f} yd/lb"
+
+
+def put_up_grist_text(put_up: YarnPutUp) -> str:
+    m_per_kg = put_up.meters_per_kg()
+    return f"{m_per_kg:,.0f} m/kg, {m_per_kg_to_yd_per_lb(m_per_kg):,.0f} yd/lb, from the put-up"
+
+
+RAVELRY_SEARCH = "https://www.ravelry.com/yarns/search"
+
+
+def ravelry_search_url(text: str) -> QUrl:
+    """Ravelry's own yarn search for ``text``, to open in the weaver's browser. Thrums
+    itself sends nothing to Ravelry."""
+    url = QUrl(RAVELRY_SEARCH)
+    query = QUrlQuery()
+    query.addQueryItem("query", text)
+    url.setFragment(query.toString(QUrl.ComponentFormattingOption.FullyEncoded))
+    return url
 
 
 class YarnEditor(QDialog):
@@ -157,6 +178,30 @@ class YarnEditor(QDialog):
         self.mercerized.addItem(tr("No"), False)
         form.addRow(tr("Mercerized"), self.mercerized)
 
+        # The put-up: grams and length per ball, skein or cone, as on the label.
+        self.put_up_grams = QDoubleSpinBox()
+        self.put_up_grams.setRange(0, 100_000)
+        self.put_up_grams.setDecimals(1)
+        self.put_up_grams.setSuffix(" g")
+        self.put_up_grams.setSpecialValueText(tr("Not given"))
+        self.put_up_length = QDoubleSpinBox()
+        self.put_up_length.setRange(0, 1_000_000)
+        self.put_up_length.setDecimals(1)
+        self.put_up_length.setSpecialValueText(tr("Not given"))
+        self.put_up_unit = QComboBox()
+        self.put_up_unit.addItem(tr("yards"), "yd")
+        self.put_up_unit.addItem(tr("meters"), "m")
+        put_up_row = QHBoxLayout()
+        put_up_row.addWidget(self.put_up_grams)
+        put_up_row.addWidget(QLabel(tr("holding")))
+        put_up_row.addWidget(self.put_up_length)
+        put_up_row.addWidget(self.put_up_unit)
+        put_up_row.addStretch(1)
+        form.addRow(tr("Ball or skein"), put_up_row)
+        self.weight_class = QLineEdit(yarn.weight_class or "" if yarn else "")
+        self.weight_class.setPlaceholderText(tr("For example, Fingering or DK"))
+        form.addRow(tr("Weight name"), self.weight_class)
+
         self.color_grid = QGridLayout()
         self.color_grid.setHorizontalSpacing(4)
         self.color_grid.setAlignment(Qt.AlignmentFlag.AlignLeft)
@@ -170,6 +215,17 @@ class YarnEditor(QDialog):
         self.source = QLineEdit(yarn.source or "" if yarn else "")
         self.source.setPlaceholderText(tr("Measured by me, a label, or a supplier chart URL"))
         form.addRow(tr("Source"), self.source)
+        self.link = QLineEdit(yarn.link or "" if yarn else "")
+        self.link.setPlaceholderText(tr("https://www.ravelry.com/yarns/library/..."))
+        self.lookup_button = QPushButton(tr("Look up on Ravelry"))
+        self.lookup_button.setToolTip(
+            tr("Opens Ravelry's yarn search in your web browser, for the name and brand above.")
+        )
+        self.lookup_button.clicked.connect(self.look_up_on_ravelry)
+        link_row = QHBoxLayout()
+        link_row.addWidget(self.link, 1)
+        link_row.addWidget(self.lookup_button)
+        form.addRow(tr("Ravelry link"), link_row)
         self.notes = QPlainTextEdit(yarn.notes if yarn else "")
         self.notes.setFixedHeight(64)
         form.addRow(tr("Notes"), self.notes)
@@ -190,11 +246,20 @@ class YarnEditor(QDialog):
         col.addWidget(self.buttons)
 
         self._load(yarn)
-        for w in (self.name, self.brand, self.fiber_detail, self.count, self.source):
+        for w in (
+            self.name,
+            self.brand,
+            self.fiber_detail,
+            self.count,
+            self.source,
+            self.link,
+            self.weight_class,
+        ):
             w.textChanged.connect(self._on_changed)
-        for c in (self.fiber, self.system, self.mercerized):
+        for c in (self.fiber, self.system, self.mercerized, self.put_up_unit):
             c.currentIndexChanged.connect(self._on_changed)
-        self.wpi.valueChanged.connect(self._on_changed)
+        for spin in (self.wpi, self.put_up_grams, self.put_up_length):
+            spin.valueChanged.connect(self._on_changed)
         self.has_sett.toggled.connect(self._on_changed)
         for box in self.sett_boxes:
             box.valueChanged.connect(self._on_changed)
@@ -223,6 +288,10 @@ class YarnEditor(QDialog):
         for box, value in zip(self.sett_boxes, sett or (None, None, None), strict=True):
             box.set_per_cm(value, self.imperial)
         self.mercerized.setCurrentIndex(self.mercerized.findData(yarn.mercerized))
+        if yarn.put_up:
+            self.put_up_grams.setValue(yarn.put_up.grams)
+            self.put_up_length.setValue(yarn.put_up.length)
+            self.put_up_unit.setCurrentIndex(self.put_up_unit.findData(yarn.put_up.unit))
         self._refresh_colors()
 
     def _count(self) -> YarnCount | None:
@@ -231,6 +300,24 @@ class YarnEditor(QDialog):
         if not text:
             return None
         return parse_count(text, system)
+
+    def _put_up(self) -> YarnPutUp | None:
+        grams, length = self.put_up_grams.value(), self.put_up_length.value()
+        if not grams and not length:
+            return None
+        if not grams or not length:
+            raise ValueError(tr("Give both the weight and the length of a ball or skein."))
+        return YarnPutUp(grams, length, self.put_up_unit.currentData())
+
+    def look_up_on_ravelry(self) -> bool:
+        """Open Ravelry's yarn search for this yarn in the browser, to find its page and
+        paste the link here."""
+        text = " ".join(t for t in (self.brand.text().strip(), self.name.text().strip()) if t)
+        return self.open_url(ravelry_search_url(text))
+
+    def open_url(self, url: QUrl) -> bool:
+        """Open ``url`` in the system browser (replaceable in tests)."""
+        return QDesktopServices.openUrl(url)
 
     def yarn(self) -> Yarn:
         """The yarn as edited. Raises ValueError (with a message for the user) if it
@@ -266,6 +353,9 @@ class YarnEditor(QDialog):
             notes=self.notes.toPlainText().strip(),
             source=self.source.text().strip() or None,
             contributed_by=self.original.contributed_by if self.original else None,
+            link=self.link.text().strip() or None,
+            put_up=self._put_up(),
+            weight_class=self.weight_class.text().strip() or None,
         )
         problems = yarn.problems()
         before = self.original
@@ -295,7 +385,10 @@ class YarnEditor(QDialog):
         self.count.setPlaceholderText(tr(COUNT_EXAMPLES[system]))
         try:
             count = self._count()
-            if count is None:
+            put_up = self._put_up() if count is None else None
+            if count is None and put_up is not None:
+                self.grist.setText(put_up_grist_text(put_up))
+            elif count is None:
                 self.grist.setText(tr("Give a count to see the grist."))
             else:
                 read = "" if system else tr(" (read as {0})").format(count.label())
@@ -304,6 +397,8 @@ class YarnEditor(QDialog):
             self.grist.setText(tr("Choose the count system."))
         except CountParseError as exc:
             self.grist.setText(str(exc))
+        except ValueError:
+            self.grist.setText(tr("Give a count to see the grist."))
         wpi = self.wpi.value()
         self.wpi_metric.setText(
             tr("about {0:.1f} wraps per cm").format(wpi / CM_PER_INCH) if wpi else ""

@@ -83,6 +83,20 @@ def test_old_draft_files_open(version: int) -> None:
     else:
         assert draft.plan == QuantityPlan()
 
+    if version >= 2:
+        yarn = draft.yarns[YARN_ID]
+        if version >= 5:
+            assert yarn.link == "https://example.com/yarns/cotton-8-2"
+            assert yarn.put_up is not None
+            assert (yarn.put_up.grams, yarn.put_up.length, yarn.put_up.unit) == (
+                453.59237,
+                3360,
+                "yd",
+            )
+            assert yarn.weight_class == "Test weight class"
+        else:
+            assert (yarn.link, yarn.put_up, yarn.weight_class) == (None, None, None)
+
 
 def test_old_settings_file_loads_without_warnings() -> None:
     data = json.loads((FORMATS / "settings-v1.json").read_text(encoding="utf-8"))
@@ -106,6 +120,18 @@ def test_old_yarn_file_loads() -> None:
     assert (yarn.id, yarn.name, yarn.wpi) == ("my-yarns/cotton-8-2", "My 8/2 cotton", None)
     assert yarn.count is not None
     assert (yarn.count.system, yarn.count.singles, yarn.count.ply) == (CountSystem.COTTON, 8, 2)
+
+
+def test_yarn_file_version_2_loads() -> None:
+    (yarn,) = load_yarn_file(FORMATS / "yarn-v2.json")
+    assert (yarn.id, yarn.link, yarn.weight_class) == (
+        "my-yarns/cotton-8-2",
+        "https://example.com/yarns/cotton-8-2",
+        "Test weight class",
+    )
+    assert yarn.put_up is not None
+    # One pound at 3360 yd is 8/2 cotton: the put-up and the count agree.
+    assert yarn.put_up.meters_per_kg() == pytest.approx(yarn.meters_per_kg())
 
 
 def test_wif_written_by_stage_12_keeps_its_private_draft() -> None:

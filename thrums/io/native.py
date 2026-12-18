@@ -1,9 +1,10 @@
-"""Native ``.thrums`` JSON format (SPEC section 9), version 4.
+"""Native ``.thrums`` JSON format (SPEC section 9), version 5.
 
 Version 2 adds ``yarns`` (the yarns used, copied in so the file stands alone)
 and ``cloth`` (sett, picks per cm, structure). Version 3 adds ``drawing`` (draw
-cloth mode), version 4 ``quantities`` (the quantity plan). Older files are
-migrated one version at a time.
+cloth mode), version 4 ``quantities`` (the quantity plan), version 5 three optional
+fields on each yarn (``link``, ``put_up``, ``weight_class``; yarn schema 2). Older files
+are migrated one version at a time.
 
 Grids are stored as lists of 1-based indices per row. Palette indices in
 ``warp_colors`` and ``weft_colors`` are 0-based, as in the SPEC example.
@@ -78,7 +79,7 @@ __all__ = [
 ]
 
 FORMAT_NAME = "thrums"
-CURRENT_VERSION = 4
+CURRENT_VERSION = 5
 EXTENSION = ".thrums"
 BACKUP_SUFFIX = ".bak"
 
@@ -116,9 +117,22 @@ def migrate_3_to_4(data: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def migrate_4_to_5(data: dict[str, Any]) -> dict[str, Any]:
+    """Version 4 yarns have no link, put-up or weight class. The new fields are optional,
+    so the yarns stay as they are."""
+    out = dict(data)
+    out["version"] = 5
+    return out
+
+
 # MIGRATIONS[n] turns a version n document into a version n + 1 document (and
 # sets "version" to n + 1).
-MIGRATIONS: dict[int, Migration] = {1: migrate_1_to_2, 2: migrate_2_to_3, 3: migrate_3_to_4}
+MIGRATIONS: dict[int, Migration] = {
+    1: migrate_1_to_2,
+    2: migrate_2_to_3,
+    3: migrate_3_to_4,
+    4: migrate_4_to_5,
+}
 
 
 def plan_to_dict(plan: QuantityPlan) -> dict[str, Any]:

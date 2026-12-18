@@ -16,6 +16,7 @@ from tests.ui.gui import open_window
 from thrums.core.model import Color, Draft, PaletteEntry
 from thrums.core.sett import Structure
 from thrums.core.yarn import CountSystem, Fiber, Yarn, load_yarn_file
+from thrums.io.native import CURRENT_VERSION
 from thrums.ui.application import ThrumsApp
 from thrums.ui.dialogs.colors import ColorDialog
 from thrums.ui.dialogs.yarn_browser import YarnBrowser
@@ -258,7 +259,7 @@ def test_drafts_with_yarns_save_and_open(
     w.ask_save_path = lambda: path  # type: ignore[method-assign]
     assert w.save()
     data = json.loads(path.read_text(encoding="utf-8"))
-    assert data["version"] == 4
+    assert data["version"] == CURRENT_VERSION  # saved in today's format
     assert data["cloth"] == {"sett_epcm": 12.0, "ppcm": None, "structure": "TWILL"}
     assert list(data["yarns"]) == [LINEN]
 

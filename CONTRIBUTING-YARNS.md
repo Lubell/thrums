@@ -60,5 +60,8 @@ Wind the yarn around a ruler for one inch (2.54 cm), strands side by side withou
 | `notes` | Anything a weaver should know. |
 | `source` | Where the WPI and setts came from (see above). |
 | `contributed_by` | Your name or handle, if you want credit. |
+| `link` | A web page for the yarn, such as its Ravelry page (`https://...`). Optional; schema version 2. |
+| `put_up` | One ball, skein or cone: `{"grams": 50, "length": 150, "unit": "m"}` (`unit` is `m` or `yd`), as the label gives it. Without a count, Thrums works out the grist from it exactly. Optional; schema version 2. |
+| `weight_class` | A named weight such as "Fingering" or "DK". Optional; schema version 2. |
 
-The schema is `thrums/resources/schemas/yarn.schema.json`.
+The schema is `thrums/resources/schemas/yarn.schema.json`. Files of schema version 1 still load; Thrums writes version 2.

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
@@ -18,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from thrums.app.yarn_sources import YarnSource
 from thrums.core.yarn import (
     FIBER_LABELS,
     SYSTEM_LABELS,
@@ -30,7 +33,7 @@ from thrums.core.yarn import (
 )
 from thrums.ui.dialogs.common import sentence as _sentence
 from thrums.ui.dialogs.common import tr
-from thrums.ui.dialogs.yarn_editor import grist_text
+from thrums.ui.dialogs.yarn_editor import grist_text, put_up_grist_text
 from thrums.ui.widgets import WrappedLabel
 
 
@@ -42,16 +45,24 @@ def describe_yarn(yarn: Yarn, builtin: bool) -> str:
     lines.append(tr("Fiber: {0}").format(fiber))
     if yarn.brand:
         lines.append(tr("Brand: {0}").format(yarn.brand))
+    if yarn.weight_class:
+        lines.append(tr("Weight: {0}").format(yarn.weight_class))
     if yarn.count:
         lines.append(tr("Count: {0}; {1}").format(yarn.count.label(), grist_text(yarn.count)))
+    elif yarn.put_up:
+        lines.append(tr("Grist: {0}").format(put_up_grist_text(yarn.put_up)))
     else:
         lines.append(tr("Count: not known"))
+    if yarn.put_up:
+        lines.append(tr("Ball or skein: {0}").format(yarn.put_up.label()))
     lines.append(tr("WPI: {0:g}").format(yarn.wpi) if yarn.wpi else tr("WPI: not measured yet"))
     if yarn.suggested_sett_epcm:
         o, b, d = yarn.suggested_sett_epcm
         lines.append(tr("Suggested sett: {0:g}, {1:g}, {2:g} ends per cm").format(o, b, d))
     if yarn.source:
         lines.append(tr("Source: {0}").format(yarn.source))
+    if yarn.link:
+        lines.append(yarn.link)
     if yarn.notes:
         lines.append(yarn.notes)
     lines.append(tr("Built in") if builtin else tr("From your yarns"))
@@ -62,7 +73,13 @@ class YarnBrowser(QDialog):
     """Pick yarns from the library. ``chosen()`` is the selected yarn."""
 
     def __init__(
-        self, library: YarnLibrary, parent: QWidget | None = None, *, imperial: bool = False
+        self,
+        library: YarnLibrary,
+        parent: QWidget | None = None,
+        *,
+        imperial: bool = False,
+        sources: Sequence[YarnSource] = (),
+        find_online: Callable[[YarnSource, str], tuple[YarnLibrary, Yarn] | None] | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("Yarn Library"))
@@ -111,7 +128,17 @@ class YarnBrowser(QDialog):
         col.addLayout(body, 1)
         self.count_label = QLabel()
         self.count_label.setProperty("role", "caption")
-        col.addWidget(self.count_label)
+        footer = QHBoxLayout()
+        footer.addWidget(self.count_label, 1)
+        # One button per online source; none until a source can be used (SPEC 7.6).
+        self.find_online = find_online
+        self.source_buttons: list[QPushButton] = []
+        for source in sources if find_online else ():
+            button = QPushButton(tr("Find on {0}...").format(source.name))
+            button.clicked.connect(lambda _c=False, s=source: self.ask_find_online(s))
+            footer.addWidget(button)
+            self.source_buttons.append(button)
+        col.addLayout(footer)
 
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         self.add_button = QPushButton(tr("Add to Draft"))
@@ -174,6 +201,20 @@ class YarnBrowser(QDialog):
         self._show_details()
         total = len(self.library.yarns)
         self.count_label.setText(tr("{0} of {1} yarns").format(len(found), total))
+
+    def ask_find_online(self, source: YarnSource) -> bool:
+        """Look a yarn up in ``source``; one that was added to My Yarns is then chosen."""
+        if self.find_online is None:
+            return False
+        result = self.find_online(source, self.search.text().strip())
+        if result is None:
+            return False
+        self.library, yarn = result
+        self.search.clear()
+        self.fiber.setCurrentIndex(0)
+        self.system.setCurrentIndex(0)
+        self.refresh()
+        return self.select(yarn.id)
 
     def select(self, yarn_id: str) -> bool:
         for i in range(self.list.count()):

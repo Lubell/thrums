@@ -1,0 +1,32 @@
+{
+  "schema": "thrums-yarns",
+  "schema_version": 2,
+  "yarns": [
+    {
+      "id": "my-yarns/cotton-8-2",
+      "name": "My 8/2 cotton",
+      "brand": null,
+      "fiber": "COTTON",
+      "fiber_detail": null,
+      "count": {
+        "system": "COTTON",
+        "singles": 8.0,
+        "ply": 2
+      },
+      "wpi": null,
+      "colors": [],
+      "suggested_sett_epcm": null,
+      "mercerized": false,
+      "notes": "",
+      "source": "Grist computed from the count system's definition; no WPI or setts given (measure WPI yourself).",
+      "contributed_by": null,
+      "link": "https://example.com/yarns/cotton-8-2",
+      "put_up": {
+        "grams": 453.59237,
+        "length": 3360,
+        "unit": "yd"
+      },
+      "weight_class": "Test weight class"
+    }
+  ]
+}

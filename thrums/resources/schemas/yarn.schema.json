@@ -7,7 +7,7 @@
   "required": ["schema", "schema_version", "yarns"],
   "properties": {
     "schema": {"const": "thrums-yarns"},
-    "schema_version": {"const": 1},
+    "schema_version": {"enum": [1, 2], "description": "2 adds link, put_up and weight_class; files of version 1 still read"},
     "yarns": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/yarn"}}
   },
   "$defs": {
@@ -66,7 +66,20 @@
         "mercerized": {"type": ["boolean", "null"]},
         "notes": {"type": "string"},
         "source": {"$ref": "#/$defs/optional_text", "description": "Where the figures came from: a chart URL, a label, or 'measured by ...'"},
-        "contributed_by": {"$ref": "#/$defs/optional_text"}
+        "contributed_by": {"$ref": "#/$defs/optional_text"},
+        "link": {"type": "string", "pattern": "^https?://\\S+$", "description": "A web page for the yarn, for example on Ravelry (version 2)"},
+        "put_up": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["grams", "length"],
+          "description": "Grams and length per ball, skein or cone, as the label or source gives them (version 2)",
+          "properties": {
+            "grams": {"$ref": "#/$defs/positive"},
+            "length": {"$ref": "#/$defs/positive"},
+            "unit": {"enum": ["m", "yd"]}
+          }
+        },
+        "weight_class": {"$ref": "#/$defs/text1", "description": "A named weight such as Fingering or DK (version 2)"}
       }
     }
   }

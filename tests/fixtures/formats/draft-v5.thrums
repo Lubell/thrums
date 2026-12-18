@@ -1,0 +1,120 @@
+{
+  "format": "thrums",
+  "version": 5,
+  "meta": {
+    "title": "Format fixture",
+    "author": "Thrums test suite",
+    "notes": "Written by an older Thrums to check that newer ones still open it.",
+    "created": "",
+    "modified": ""
+  },
+  "loom": {
+    "name": "Generic 4-shaft jack",
+    "loom_type": "FLOOR_JACK",
+    "num_shafts": 4,
+    "num_treadles": 4,
+    "control_mode": "TREADLE",
+    "shed_type": "RISING",
+    "max_treadles_per_pick": 1,
+    "max_dobby_bars": null,
+    "weaving_width_cm": null,
+    "heddles_per_shaft": null,
+    "preset_id": null
+  },
+  "num_ends": 6,
+  "num_picks": 4,
+  "threading": [
+    [1],
+    [2],
+    [3],
+    [4],
+    [3],
+    [2]
+  ],
+  "tieup": [
+    [1, 2],
+    [2, 3],
+    [3, 4],
+    [1, 4]
+  ],
+  "treadling": [
+    [1],
+    [2],
+    [3],
+    [4]
+  ],
+  "liftplan": null,
+  "palette": [
+    {
+      "color": {
+        "r": 47,
+        "g": 42,
+        "b": 38,
+        "name": "Dark"
+      },
+      "yarn_id": "generic/cotton-8-2-unmercerized"
+    },
+    {
+      "color": {
+        "r": 244,
+        "g": 237,
+        "b": 225,
+        "name": "Light"
+      },
+      "yarn_id": null
+    }
+  ],
+  "warp_colors": [0, 0, 0, 0, 0, 0],
+  "weft_colors": [1, 1, 1, 1],
+  "yarns": {
+    "generic/cotton-8-2-unmercerized": {
+      "id": "generic/cotton-8-2-unmercerized",
+      "name": "8/2 unmercerized cotton",
+      "brand": null,
+      "fiber": "COTTON",
+      "fiber_detail": null,
+      "count": {
+        "system": "COTTON",
+        "singles": 8.0,
+        "ply": 2
+      },
+      "wpi": null,
+      "colors": [],
+      "suggested_sett_epcm": null,
+      "mercerized": false,
+      "notes": "",
+      "source": "Grist computed from the count system's definition; no WPI or setts given (measure WPI yourself).",
+      "contributed_by": null,
+      "link": "https://example.com/yarns/cotton-8-2",
+      "put_up": {
+        "grams": 453.59237,
+        "length": 3360,
+        "unit": "yd"
+      },
+      "weight_class": "Test weight class"
+    }
+  },
+  "cloth": {
+    "sett_epcm": 8.0,
+    "ppcm": 7.5,
+    "structure": "TWILL"
+  },
+  "drawing": [
+    [1, 2, 6],
+    [2, 3, 5, 6],
+    [3, 4, 5],
+    [1, 4]
+  ],
+  "quantities": {
+    "finished_length_cm": 180.0,
+    "pieces": 2,
+    "extra_per_piece_cm": 10.0,
+    "loom_waste_cm": 68.58,
+    "warp_allowance_pct": 10.0,
+    "weft_takeup_pct": 10.0,
+    "put_ups": {},
+    "measured_on_loom_cm": null,
+    "measured_off_loom_cm": null,
+    "measured_finished_cm": null
+  }
+}
