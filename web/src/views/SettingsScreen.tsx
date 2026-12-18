@@ -162,7 +162,16 @@ function Keys({ companion }: { companion: CompanionSettings }) {
   );
 }
 
-export function SettingsScreen({ settings, onBack }: { settings: Settings; onBack: () => void }) {
+export function SettingsScreen({
+  settings,
+  backLabel = "Library",
+  onBack,
+}: {
+  settings: Settings;
+  /** Where the back button goes: "Library", or "Draft" when opened from a draft. */
+  backLabel?: string;
+  onBack: () => void;
+}) {
   const custom = settings.custom;
   const setCustom = (change: Partial<CustomConvention>) => {
     updateSettings({ custom: { ...custom, ...change } });
@@ -183,7 +192,7 @@ export function SettingsScreen({ settings, onBack }: { settings: Settings; onBac
     <div class="screen">
       <header class="top-bar">
         <button class="button" type="button" onClick={onBack}>
-          Library
+          {backLabel}
         </button>
         <h1 class="title">Settings</h1>
       </header>

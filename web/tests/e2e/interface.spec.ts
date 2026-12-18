@@ -98,6 +98,14 @@ async function measure(page: Page): Promise<Problems> {
         range.selectNodeContents(el);
         const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
         if (tops.size > 1) targets.push(`${name(el)} has its label on ${String(tops.size)} lines`);
+        // ...and inside the button, not cut off at its edges.
+        const box = el.getBoundingClientRect();
+        const text = range.getBoundingClientRect();
+        if (text.width > 0 && (text.left < box.left - 0.5 || text.right > box.right + 0.5)) {
+          targets.push(
+            `${name(el)} has its label cut off (${text.width.toFixed(0)} px wide in ${box.width.toFixed(0)} px)`,
+          );
+        }
       }
 
       const gaps: string[] = [];

@@ -220,6 +220,10 @@ export function Companion(props: CompanionProps) {
     };
   }, [v, at.mode, at.pick, at.end, group, settings.drawdown, settings.textSize]);
 
+  // The step buttons say only Previous and Next, which fit at every text size; their
+  // names say what they step, and the readout above shows it.
+  const stepNoun = at.mode === "weaving" ? "pick" : group > 1 ? "ends" : "end";
+
   const readout = () => {
     if (!v) return null;
     if (at.mode === "weaving") {
@@ -381,7 +385,7 @@ export function Companion(props: CompanionProps) {
                       ? "The screen stays on while this is open."
                       : wake === "unsupported"
                         ? "This browser cannot keep the screen on. Turn up the screen timeout in the phone's settings."
-                        : "The screen may turn off."}
+                        : "The screen may turn off. To keep it on, turn up the screen timeout in the phone's settings."}
                   </p>
                   <button class="button" type="button" onClick={onSettings}>
                     Settings
@@ -460,21 +464,23 @@ export function Companion(props: CompanionProps) {
           <button
             class="button step"
             type="button"
+            aria-label={`Previous ${stepNoun}`}
             onClick={() => {
               stepBy(-1);
             }}
           >
-            {at.mode === "weaving" ? "Previous pick" : "Back"}
+            Previous
           </button>
           <button
             ref={nextButton}
             class="button step primary"
             type="button"
+            aria-label={`Next ${stepNoun}`}
             onClick={() => {
               stepBy(1);
             }}
           >
-            {at.mode === "weaving" ? "Next pick" : "Next"}
+            Next
           </button>
         </footer>
       )}

@@ -2,7 +2,7 @@
 // and liftplan drafts, both drafting layouts, keys and pedals, and the remembered place.
 import { expect, test, type Page } from "@playwright/test";
 import { join } from "node:path";
-import { OFFLINE, LIFTPLAN_WIF, addDraft, painted, toLibrary } from "./helpers";
+import { OFFLINE, LIFTPLAN_WIF, addDraft, forgetPaint, painted, toLibrary } from "./helpers";
 import { DRAFTS } from "./setup";
 
 test.skip(OFFLINE, "skipped: no network (Pyodide's packages were not downloaded)");
@@ -11,14 +11,17 @@ const POINT_TWILL = join(DRAFTS, "Point twill.thrums");
 const SINKING_TWILL = join(DRAFTS, "Sinking twill.thrums");
 
 const readout = (page: Page) => page.locator(".readout");
-const next = (page: Page) => page.getByRole("button", { name: /^Next/ }).click();
+const next = (page: Page) => page.getByRole("button", { name: /^Next (pick|ends?)$/ }).click();
 const previous = (page: Page) =>
-  page.getByRole("button", { name: /^(Previous pick|Back)$/ }).click();
+  page.getByRole("button", { name: /^Previous (pick|ends?)$/ }).click();
 
 async function weave(page: Page, file: string): Promise<void> {
   await addDraft(page, file);
   await page.getByRole("button", { name: "More" }).click();
+  // The viewer's paint already set the painted marker, so wait for the companion's own.
+  await forgetPaint(page);
   await page.getByRole("button", { name: "Weave at the loom" }).click();
+  await expect(page.getByRole("button", { name: "Next pick" })).toBeVisible();
   await painted(page);
 }
 
@@ -318,4 +321,19 @@ test("a quick double tap on Next steps twice and does not zoom the page", async 
   await button.tap();
   await expect(readout(page)).toContainText("Pick 3 of 64");
   expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
+});
+
+test("Settings opened at the loom goes back to the draft, at the same pick", async ({ page }) => {
+  await page.goto("/");
+  await weave(page, POINT_TWILL);
+  await next(page);
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Larger", exact: true }).click();
+  await page.getByRole("button", { name: "Draft", exact: true }).click();
+  await expect(readout(page)).toContainText("Pick 2 of 64");
+  // The step buttons' names say what they step.
+  await expect(page.getByRole("button", { name: "Next pick" })).toHaveText("Next");
+  await page.getByRole("button", { name: "Threading", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Previous end" })).toHaveText("Previous");
 });

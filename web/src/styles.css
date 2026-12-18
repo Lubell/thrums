@@ -670,3 +670,8 @@ dialog .choices {
 #companion-more {
   min-width: min(20rem, calc(100vw - 32px));
 }
+
+/* The pick or end number, the thing to check at a glance from the bench. */
+.readout-place strong {
+  font-size: 1.5rem;
+}

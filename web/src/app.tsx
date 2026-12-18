@@ -159,7 +159,12 @@ export function App({ bridge }: { bridge: BridgeClient }) {
     }
   };
 
-  if (screen.screen === "settings") return <SettingsScreen settings={settings} onBack={back} />;
+  if (screen.screen === "settings") {
+    // Its back button names where it goes: the draft it was opened from, or the library.
+    const from = (history.state as { from?: string } | null)?.from;
+    const backTo = from === "viewer" || from === "companion" ? "Draft" : "Library";
+    return <SettingsScreen settings={settings} backLabel={backTo} onBack={back} />;
+  }
   if (screen.screen === "companion") {
     if (!entry || entry.id !== screen.id) return <p role="status">Opening the draft.</p>;
     return (
@@ -182,7 +187,7 @@ export function App({ bridge }: { bridge: BridgeClient }) {
           }
         }}
         onSettings={() => {
-          go({ screen: "settings" });
+          go({ screen: "settings" }, "companion");
         }}
       />
     );
@@ -199,7 +204,7 @@ export function App({ bridge }: { bridge: BridgeClient }) {
         download={download}
         onBack={back}
         onSettings={() => {
-          go({ screen: "settings" });
+          go({ screen: "settings" }, "viewer");
         }}
         onWeave={() => {
           go({ screen: "companion", id: entry.id }, "viewer");

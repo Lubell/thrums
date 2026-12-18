@@ -77,7 +77,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "4 ends" }).click();
     await shot(page, `${label}-companion-more`);
     await page.getByRole("button", { name: "Close" }).click();
-    await page.getByRole("button", { name: "Next" }).click();
+    await page.getByRole("button", { name: "Next ends" }).click();
     await expect(page.locator(".readout")).toContainText("Ends 5 to 8 of 48");
     await shot(page, `${label}-companion-threading`);
     await page.getByRole("button", { name: "More" }).click();
