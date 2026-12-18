@@ -81,7 +81,10 @@ def test_not_a_thrums_file() -> None:
 def test_future_version_rejected() -> None:
     data = _twill()
     data["version"] = 99
-    assert "unsupported file version 99" in _error(data)
+    assert _error(data) == (
+        "this draft was written by a newer version of Thrums, and this version cannot open "
+        "it. Update Thrums to open it."
+    )
 
 
 def test_bad_enum() -> None:

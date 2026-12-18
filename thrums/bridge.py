@@ -45,7 +45,7 @@ from thrums.core.model import MAX_THREADS, BoolGrid, ControlMode, Draft, Quadran
 from thrums.core.validate import Violation
 from thrums.core.yarn import load_yarns, yarn_to_dict
 from thrums.io.base import DraftFormatError, NewerVersionError
-from thrums.io.native import dumps, loads, loom_to_dict
+from thrums.io.native import dumps, loads_with_notes, loom_to_dict
 from thrums.io.wif import loads_wif, write_wif
 from thrums.resources import BUILTIN_YARNS, LOOM_PRESETS_DIR
 from thrums.textview import describe_loom
@@ -134,7 +134,8 @@ def _summary(doc_id: str, notes: list[str] | None = None) -> Result:
 
 @_result
 def open_bytes(data: bytes, filename: str) -> Result:
-    """Open a .thrums or .wif file's contents. WIF notes say what was not read as-is."""
+    """Open a .thrums or .wif file's contents. Notes say what was not read as-is (WIF),
+    or that a newer Thrums saved the draft (a newer minor version)."""
     name = filename.lower()
     notes: list[str] = []
     try:
@@ -143,7 +144,7 @@ def open_bytes(data: bytes, filename: str) -> Result:
                 text = bytes(data).decode("utf-8")
             except UnicodeDecodeError:
                 raise DraftFormatError("not a text file") from None
-            draft = loads(text)
+            draft, notes = loads_with_notes(text)
         elif name.endswith(WIF_EXT):
             draft, notes = loads_wif(bytes(data))
         else:

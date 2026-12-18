@@ -26,6 +26,8 @@ from thrums.core.validate import ValidationConfig
 from thrums.core.yarn import YarnLibrary, load_yarns
 from thrums.io import format_for_path
 from thrums.io.base import DraftFormatError
+from thrums.io.native import EXTENSION as NATIVE_EXTENSION
+from thrums.io.native import load_with_notes
 from thrums.io.wif import EXTENSION as WIF_EXTENSION
 from thrums.io.wif import load_wif
 from thrums.paths import user_looms_dir, user_yarns_dir
@@ -283,6 +285,8 @@ class ThrumsApp(QObject):
         try:
             if imported:
                 draft, notes = load_wif(path)
+            elif path.suffix.lower() == NATIVE_EXTENSION:
+                draft, notes = load_with_notes(path)
             else:
                 draft = format_for_path(path).load(path)
         except (DraftFormatError, OSError) as exc:
@@ -317,6 +321,8 @@ class ThrumsApp(QObject):
             window.statusBar().showMessage(text.split("\n")[0], 8000)
             if notes:
                 window.show_notes(self.tr("Opened WIF File"), text)
+        elif notes:
+            window.show_notes(self.tr("Opened Draft"), "\n\n".join(notes))
         return window
 
     def quit(self) -> None:
