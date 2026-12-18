@@ -69,7 +69,7 @@ class ExportImageDialog(QDialog):
 
         self.drawdown = QComboBox()
         for mode, text in (
-            (DrawdownMode.INK, tr("Ink")),
+            (DrawdownMode.INK, tr("Black and white")),
             (DrawdownMode.COLOR, tr("Color")),
             (DrawdownMode.THREAD, tr("Threads")),
             (DrawdownMode.FABRIC, tr("Fabric")),

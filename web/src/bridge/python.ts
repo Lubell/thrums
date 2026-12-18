@@ -15,6 +15,8 @@ export interface PythonManifest {
   packages: string[];
   wheel: string;
   wheelSha256: string;
+  /** Bytes fetched on a first visit (Pyodide's files and the wheels), for progress. */
+  downloadBytes?: number;
 }
 
 /** The thrums.bridge module, as Pyodide hands it to JavaScript. */
@@ -25,21 +27,55 @@ export interface Python {
   bridge: BridgeModule;
 }
 
+export interface Started extends Python {
+  /** How the interpreter started: from a saved snapshot, or set up from the start. */
+  from: "snapshot" | "setup";
+  /** A new snapshot to save, when one was asked for. */
+  snapshot: Uint8Array | null;
+}
+
+/**
+ * Starts Python, loads Thrums's packages and the thrums wheel, and imports the bridge.
+ * With ``snapshot``, the interpreter is restored from it (falling back to setting it up
+ * if Pyodide refuses it); with ``makeSnapshot``, a snapshot of the new interpreter is
+ * made before any package is loaded (loading packages makes snapshots impossible).
+ */
 export async function startPython(
   load: LoadPyodide,
   indexURL: string,
   manifest: PythonManifest,
-  wheel: Uint8Array,
-): Promise<Python> {
-  const py = await load({ indexURL, fullStdLib: false });
+  wheel: Uint8Array | Promise<Uint8Array>,
+  options: { snapshot?: Uint8Array | null; makeSnapshot?: boolean } = {},
+): Promise<Started> {
+  let py: PyodideAPI | null = null;
+  let from: Started["from"] = "setup";
+  let snapshot: Uint8Array | null = null;
+  if (options.snapshot) {
+    try {
+      py = await load({ indexURL, fullStdLib: false, _loadSnapshot: options.snapshot });
+      from = "snapshot";
+    } catch (error) {
+      console.warn("thrums: the saved Python snapshot could not be used:", error);
+    }
+  }
+  if (!py) {
+    py = await load({ indexURL, fullStdLib: false, _makeSnapshot: options.makeSnapshot === true });
+    if (options.makeSnapshot) {
+      try {
+        snapshot = py.makeMemorySnapshot();
+      } catch (error) {
+        console.warn("thrums: no Python snapshot could be made:", error);
+      }
+    }
+  }
   if (py.version !== manifest.pyodide) {
     throw new Error(`Pyodide ${py.version} started, but ${manifest.pyodide} was prepared`);
   }
   await py.loadPackage(manifest.packages, { messageCallback: () => {} });
   const site = py.runPython("import site; site.getsitepackages()[0]") as string;
-  py.unpackArchive(wheel, "wheel", { extractDir: site });
+  py.unpackArchive(await wheel, "wheel", { extractDir: site });
   const bridge = py.pyimport("thrums.bridge") as BridgeModule;
-  return { py, bridge };
+  return { py, bridge, from, snapshot };
 }
 
 /** Python None arrives as undefined; the bridge's types say null. */

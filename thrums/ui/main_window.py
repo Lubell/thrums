@@ -460,7 +460,7 @@ class MainWindow(QMainWindow):
         drawdown_menu = view.addMenu(self.tr("&Drawdown"))
         modes = QActionGroup(self)
         for name, text, mode in (
-            ("drawdown_ink", self.tr("&Ink Drawdown"), DrawdownMode.INK),
+            ("drawdown_ink", self.tr("&Black and White Drawdown"), DrawdownMode.INK),
             ("drawdown_color", self.tr("&Color Drawdown"), DrawdownMode.COLOR),
             ("drawdown_thread", self.tr("&Thread Drawdown"), DrawdownMode.THREAD),
             ("drawdown_fabric", self.tr("&Fabric Simulation"), DrawdownMode.FABRIC),

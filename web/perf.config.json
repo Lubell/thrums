@@ -1,0 +1,24 @@
+{
+  "_note": "MOBILE-SPEC section 10: the reference profile and the budgets, in one place. Times in milliseconds.",
+  "profile": {
+    "description": "An emulated mid-range Android phone, standing for a 3 to 4 year old mid-range phone (for example a Samsung Galaxy A-series or a Pixel 6a).",
+    "viewport": { "width": 412, "height": 915 },
+    "deviceScaleFactor": 2.625,
+    "cpuSlowdown": 4,
+    "network": {
+      "name": "Fast 4G",
+      "downloadBytesPerSecond": 1012500,
+      "uploadBytesPerSecond": 168750,
+      "latencyMs": 165,
+      "source": "Chrome DevTools Fast4GConditions: 9 Mbps down and 1.5 Mbps up, each times 0.9; 60 ms times 2.75 (front_end/core/sdk/NetworkManager.ts, ChromeDevTools/devtools-frontend)"
+    }
+  },
+  "budgets": {
+    "coldStartFromCacheToLibrary": 2000,
+    "pythonReady": 5000,
+    "openLargeDraftToFirstPaint": 1500,
+    "reopenWithoutPython": 1500,
+    "repaint": 50
+  },
+  "largeDraft": { "shafts": 32, "treadles": 32, "ends": 1000, "picks": 1000, "colors": 6 }
+}

@@ -133,6 +133,7 @@ The warm, craft-like design from `SPEC.md` section 10 carries over: same theme t
 
 The desktop safeguards apply to the web app from the stage where each screen appears, adapted to touch:
 - **Text Size** (Normal, Large, Larger) for all interface text, separate from draft zoom, remembered on the device; also follow the system text size.
+- **Room for the draft:** in phone portrait the draft keeps at least 60% of the screen height at every text size, checked automatically at Normal, Large and Larger (like the desktop sidebar rule); less-used buttons go into a More menu (DECISIONS 2026-12-16). On its side the phone shows one bar, at the bottom, and the draft keeps at least 60% there too; where the three drawdown choices don't fit in it, they become one button with a menu (DECISIONS 2026-12-17).
 - **Contrast:** all text, including secondary text, at least 4.5:1 in both themes, checked automatically.
 - **Spacing:** at least 16 px between any two buttons side by side, and touch targets at least 48 dp.
 - **Results are never only transient:** saves, exports, imports and failures are confirmed in a way that does not depend on reading small text (not only a toast that disappears).

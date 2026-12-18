@@ -39,6 +39,7 @@ from thrums.app.commands import (
 )
 from thrums.app.document import Document
 from thrums.convention import AMERICAN, PRESETS, Convention, ConventionName
+from thrums.core.analysis import find_repeat
 from thrums.core.loom import load_presets
 from thrums.core.model import MAX_THREADS, BoolGrid, ControlMode, Draft, Quadrant, ShedType
 from thrums.core.validate import Violation
@@ -277,6 +278,22 @@ def view(doc_id: str, convention: str | dict[str, Any] = "american") -> Result:
         "loom": loom_to_dict(d.loom),
         "meta": dataclasses.asdict(d.meta),
         "violations": [_violation(v) for v in doc.violations()],
+        "repeat": _repeat(d),
+    }
+
+
+def _repeat(draft: Draft) -> Result:
+    """The shortest repeats (MOBILE-SPEC section 6: "pick 7 of 24 in the repeat"), in
+    threads, from core/analysis.py. A count equal to the woven count: no repeat."""
+    r = find_repeat(draft)
+    return {
+        "ends": r.ends,
+        "picks": r.picks,
+        "threading_ends": r.threading_ends,
+        "treadling_picks": r.treadling_picks,
+        "woven_ends": r.woven_ends,
+        "woven_picks": r.woven_picks,
+        "repeats": r.repeats,
     }
 
 

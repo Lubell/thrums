@@ -2,6 +2,33 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage M2: viewer (awaiting review)
+
+- **Library** (`web/src/views/LibraryScreen.tsx`, `web/src/library.ts`): add .thrums and .wif files from the phone, kept on the device (OPFS, IndexedDB fallback), with a thumbnail, the loom line and when each was last opened; the same file twice is caught; delete asks first. Adding a draft opens it.
+- **Viewer** (`web/src/views/Viewer.tsx`, `web/src/render/`): a canvas port of the desktop's renderer, Black and white, Color and Thread drawdowns, all drafting layouts, Light and Evening, pinch and drag, Whole draft, and More (the draft's size, Zoom out, Zoom in). Phone portrait shows one part at a time with an overview strip; landscape and tablets show the whole draft. The tie-up notation label shows when the layout's filled cells differ from the loom's shed.
+- **Settings**: colors (same as this device, Light, Evening), drafting layout (American, European, Custom), Text size (Normal, Large, Larger, on top of the phone's own text size).
+- **Opening without Python:** each draft's computed view is cached by content hash, so reopening it never waits for Python. Python starts in the background, from a memory snapshot after the first visit (2.4 s faster; see DECISIONS).
+- **Budgets** on the reference profile, now part of `scripts/check-web.sh`: open a 32-shaft, 1000 x 1000 draft 0.91 s (budget 1.5 s); cold start from cache to library 0.23 s (2 s); Python ready 2.5 s (5 s); reopen without Python, tap to paint 0.30 s (1.5 s); repaint 18 ms (50 ms). First visit, network bound: 21.8 s (report only).
+- **Tests:** layout parity with the desktop on every fixture in all 8 layouts; Qt color math; pan and zoom; library, interface rules, novice scenarios (double taps, taps near Delete, the back button, closing the tab, cancelling every question, turning the phone), tap budgets, the viewer's part buttons; 42 new snapshot images (Light and Evening, phone and tablet). No desktop snapshot images changed.
+- **Tools:** `web/scripts/compare-desktop.mjs` (desktop and web renders side by side, for the review); `scripts/persona_walkthrough.py --target phone` with `web/scripts/phone_device.mjs`.
+- **Persona walkthroughs at phone size** (task: add a draft a friend sent, look at the threading, see the cloth in color). All three finished: new to drafting software in 5 steps, weaker eyesight in 11 (Text size Larger first), less precise hands in 7. Fixed from the findings: the numbers beside the grids now grow with Text size (they stayed tiny at Larger), and a part button no longer stays chosen after Whole draft, the overview or a drag. Four more were decided by the user and are done (below).
+- **The user's decisions on the walkthrough findings** (DECISIONS 2026-12-16):
+  - The end, shaft, pick and treadle numbers are frozen headers: pinned to the screen's edges, on a narrow paper band, whenever the draft runs past an edge.
+  - "Ink" is "Black and white" everywhere a person reads it: the web app, the desktop's View > Drawdown menu and Export Image dialog, and the user guide (its drawdown-modes picture regenerated). "ink" joined the shared word list as a term to avoid in user-facing text.
+  - Zoom in and Zoom out keep the top-left corner of what is on screen in place; pinch still zooms about the fingers.
+  - In portrait the draft keeps at least 60% of the screen height at Normal, Large and Larger (checked automatically): More holds the draft's size and the zoom buttons, Whole draft sits beside the overview strip, and the bottom bar holds the drawdown choice. Tap budgets unchanged.
+  - First visit: "Getting Thrums ready to work offline. This happens once and takes about half a minute." with a progress bar while Python's files download; "Thrums is starting." before any script runs, so the screen is never blank.
+  - `scripts/phone-preview.sh`: checks adb and the phone, builds, copies two sample drafts to the phone's Download folder, connects the phone with `adb reverse`, and serves the app at http://localhost:4173 on the phone.
+  - Tests: `web/tests/unit/numbers.test.ts`, corner zoom, the client's download progress, the 60% rule, the first visit and the never-blank page, the More menu in the interface rules, `tests/test_phone_preview.py`, and "ink" in the desktop's word-list check. 26 of the 42 web snapshot images changed (every viewer screen: the new layout, the label and the pinned numbers); no desktop snapshot images changed.
+- **From the user's phone test** (Pixel 6a; DECISIONS 2026-12-17):
+  - A draft with colors noted opens in the Color drawdown; one in the two starting colors opens in the drawdown last chosen.
+  - The Thread drawdown is made in blocks at a few fixed sizes and kept within a memory budget, so pinching, panning and switching modes stay quick: on the reference profile, zooming in Thread repaints in at most 25 ms (budget 50 ms), with a new perf test for it.
+  - The part buttons fit across the phone at Normal text, with no scroll bar over them; a part button centers its part where it fits.
+  - The title is centered between Library and More; More has Settings.
+  - A phone on its side has one bar, at the bottom, and the draft keeps at least 60% of the screen height there, checked at Normal, Large and Larger. Where the three drawdown choices don't fit in it, they become one button with a menu.
+  - In Evening, the Black and white cloth shows raised warp dark on light, like Color in the starting colors (web app only).
+  - Tests: `web/tests/unit/drawdown.test.ts`, centering in `viewport.test.ts`, `tests/test_web_defaults.py`, and in `web/tests/e2e/viewer.spec.ts` the landscape room rule, the centered title, the part buttons' fit, the opening drawdown, Settings from More, the drawdown button on its side and the Evening cloth; the interface rules also check the phone on its side. All 26 viewer snapshot images changed again (centered title, part buttons, Color first for Point twill, thread drawn from blocks); the 16 others did not, and no desktop snapshot images changed. Then 5 Evening viewer images changed for the dark-on-light Black and white cloth.
+
 ## Stage M1: core in the browser
 
 - `thrums/bridge.py`: the web app's way into Thrums, JSON in and out, grids as byte buffers, drafts held by id, every change through the desktop's commands (undo, validation and refusals as on the desktop), plain error messages and never a traceback.
