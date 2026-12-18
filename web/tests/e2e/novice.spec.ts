@@ -86,6 +86,7 @@ test("closing the tab in the middle of things loses nothing that was added", asy
   page,
   context,
 }) => {
+  test.setTimeout(120_000); // Python starts twice, in a new browser profile
   await page.goto("/");
   await page.waitForFunction(() => document.documentElement.dataset.python, null, {
     timeout: 60_000,
