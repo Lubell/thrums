@@ -2,11 +2,11 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
-## Desktop: Help > Send Feedback (send-feedback, awaiting approval)
+## Desktop: Help > Send Feedback (send-feedback)
 
 - **Help > Send Feedback...** opens a new email to the maintainer in your email program, filled in with three questions (what you were trying to do, what happened, what you expected) and with your Thrums version and Linux distribution. Thrums sends nothing itself. If no email program opens, a message gives the address. The user guide's "Getting help" section describes it.
 
-## Desktop: Ravelry groundwork (ravelry-groundwork, awaiting approval)
+## Desktop: Ravelry groundwork (ravelry-groundwork)
 
 - **Yarn editor:** "Ball or skein" (grams and length), "Weight name", and "Ravelry link" with **Look up on Ravelry**, which opens Ravelry's yarn search in your web browser. Without a count, the grist is worked out from the ball or skein.
 - **Finding yarns online** behind a `YarnSource` interface (SPEC 7.6): a search-and-pick dialog that keeps only the name, company, ball size, WPI, weight, fiber and link, marked as from the source, and shows no photos. No source is offered yet: Ravelry plugs in once it confirms how Thrums gets access. Nothing contacts Ravelry, and there are no credentials.
@@ -14,7 +14,7 @@ One entry per completed stage (see `SPEC.md` section 12).
 - **Minor format versions** (the user's rule, DECISIONS 2026-12-18): a draft with a newer `minor_version` opens without what this version does not know, with a short note in the window, on the command line and in the bridge; only a newer major version is refused, now in plainer words. Format 5 files are unchanged (no `minor_version` while it is 0).
 - **Tests:** format 5 and yarn 2 round trips, migration and fixtures; the source interface with a fake source; the editor, lookup dialog and library browser in the window. New `tests/io/test_native_minor_version.py` and a window test for the note; two tests' expected text changed with the plainer message for a newer major version.
 
-## Stage M3: loom companion (awaiting review)
+## Stage M3: loom companion (merged 2026-12-18; test at a real loom still to come)
 
 - **Companion screen** (`web/src/views/Companion.tsx`, `web/src/companion/`): Weaving and Threading, the current pick or end highlighted across the draft, a large readout (pick number, treadle or shafts to lift or lower, weft or warp color as a swatch, "Pick 7 of 24 in the repeat, repeat 3"), and big Previous and Next buttons at the bottom. Steps wrap around. Threading steps one end, 4 ends or 8 ends at a time.
 - **Keys and pedals:** arrows, Page Up and Page Down, Space, Enter and Backspace step; Settings, "At the loom", adds keys by pressing them and resets them.
