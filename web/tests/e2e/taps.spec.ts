@@ -19,6 +19,7 @@ const TAP_BUDGETS = {
   "weave a draft from the library": 1,
   "step to the next pick": 1,
   "start threading at the loom": 1,
+  "weave the draft that is open": 1,
 } as const;
 
 class Taps {
@@ -98,6 +99,12 @@ test("the core tasks fit their tap budgets", async ({ page, isMobile }) => {
   });
   await task(page, "start threading at the loom", async (t) => {
     await t.tap(page.getByRole("button", { name: "Threading", exact: true }));
+    await expect(page.getByText("End 1 of 6")).toBeVisible();
+  });
+  await page.getByRole("button", { name: "Draft", exact: true }).click();
+  await task(page, "weave the draft that is open", async (t) => {
+    await t.tap(page.getByRole("button", { name: "Weave at the loom" }));
+    // Back where it was left: threading, end 1.
     await expect(page.getByText("End 1 of 6")).toBeVisible();
   });
   await page.getByRole("button", { name: "Draft", exact: true }).click();

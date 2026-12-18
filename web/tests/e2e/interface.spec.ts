@@ -235,7 +235,6 @@ async function everyScreen(page: Page, found: Map<string, Problems>): Promise<vo
   await check("viewer, thread drawdown");
   await page.getByRole("button", { name: "Black and white", exact: true }).click();
   // The loom companion (stage M3), in each of its states.
-  await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("button", { name: "Weave at the loom" }).click();
   await painted(page);
   await check("companion, weaving");

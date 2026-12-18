@@ -66,6 +66,9 @@ function Swatch({ hex }: { hex: string }) {
   return <span class="swatch" style={{ background: hex }} aria-hidden="true" />;
 }
 
+/** A second tap on Previous or Next sooner than this after the last is taken as a slip. */
+export const TAP_REPEAT_MS = 400;
+
 export function Companion(props: CompanionProps) {
   const { library, entry, settings, theme, onBack, onSettings } = props;
   const convention = conventionOf(settings);
@@ -219,6 +222,20 @@ export function Companion(props: CompanionProps) {
       current,
     };
   }, [v, at.mode, at.pick, at.end, group, settings.drawdown, settings.textSize]);
+
+  // A shaky tap that comes out double would step two picks, and the weaver would press
+  // the wrong treadle. A tap in the same direction within TAP_REPEAT_MS of the last one
+  // is ignored: nobody weaves two picks that fast. Keys and pedals step every time (the
+  // browser gives their clicks a detail of 0).
+  const lastTap = useRef<{ by: 1 | -1 | 0; at: number }>({ by: 0, at: -Infinity });
+  const tapStep = (by: 1 | -1, event: MouseEvent) => {
+    if (event.detail > 0) {
+      const now = event.timeStamp;
+      if (lastTap.current.by === by && now - lastTap.current.at < TAP_REPEAT_MS) return;
+      lastTap.current = { by, at: now };
+    }
+    stepBy(by);
+  };
 
   // The step buttons say only Previous and Next, which fit at every text size; their
   // names say what they step, and the readout above shows it.
@@ -465,8 +482,8 @@ export function Companion(props: CompanionProps) {
             class="button step"
             type="button"
             aria-label={`Previous ${stepNoun}`}
-            onClick={() => {
-              stepBy(-1);
+            onClick={(event) => {
+              tapStep(-1, event);
             }}
           >
             Previous
@@ -476,8 +493,8 @@ export function Companion(props: CompanionProps) {
             class="button step primary"
             type="button"
             aria-label={`Next ${stepNoun}`}
-            onClick={() => {
-              stepBy(1);
+            onClick={(event) => {
+              tapStep(1, event);
             }}
           >
             Next

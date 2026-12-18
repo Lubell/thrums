@@ -11,15 +11,21 @@ const POINT_TWILL = join(DRAFTS, "Point twill.thrums");
 const SINKING_TWILL = join(DRAFTS, "Sinking twill.thrums");
 
 const readout = (page: Page) => page.locator(".readout");
-const next = (page: Page) => page.getByRole("button", { name: /^Next (pick|ends?)$/ }).click();
+// Enter on the buttons, as a keyboard or pedal would: taps in quick succession count as
+// one (see the double tap tests), and these helpers step as fast as the test runs.
+const next = (page: Page) =>
+  page.getByRole("button", { name: /^Next (pick|ends?)$/ }).press("Enter");
 const previous = (page: Page) =>
-  page.getByRole("button", { name: /^Previous (pick|ends?)$/ }).click();
+  page.getByRole("button", { name: /^Previous (pick|ends?)$/ }).press("Enter");
 
 async function weave(page: Page, file: string): Promise<void> {
   await addDraft(page, file);
-  await page.getByRole("button", { name: "More" }).click();
   // The viewer's paint already set the painted marker, so wait for the companion's own.
   await forgetPaint(page);
+  // On a phone on its side, Weave is in More.
+  if (!(await page.getByRole("button", { name: "Weave at the loom" }).isVisible())) {
+    await page.getByRole("button", { name: "More" }).click();
+  }
   await page.getByRole("button", { name: "Weave at the loom" }).click();
   await expect(page.getByRole("button", { name: "Next pick" })).toBeVisible();
   await painted(page);
@@ -304,23 +310,45 @@ test("the phone's back button and turning the phone keep the place", async ({ pa
   // Back goes to the draft; Weave at the loom comes back to the same pick.
   await page.goBack();
   await expect(page.getByRole("button", { name: "Whole draft" })).toBeVisible();
-  await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("button", { name: "Weave at the loom" }).click();
   await expect(readout(page)).toContainText("Pick 4 of 64");
 });
 
-test("a quick double tap on Next steps twice and does not zoom the page", async ({
+test("a shaky double tap on Next steps once, and does not zoom the page", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "taps are on a phone");
   await page.goto("/");
   await weave(page, POINT_TWILL);
-  const button = page.getByRole("button", { name: "Next pick" });
-  await button.tap();
-  await button.tap();
-  await expect(readout(page)).toContainText("Pick 3 of 64");
+  const nextButton = page.getByRole("button", { name: "Next pick" });
+  const previousButton = page.getByRole("button", { name: "Previous pick" });
+  await nextButton.tap();
+  await nextButton.tap();
+  await expect(readout(page)).toContainText("Pick 2 of 64");
   expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
+  // A slip can be put right at once: Previous straight after Next counts.
+  await previousButton.tap();
+  await expect(readout(page)).toContainText("Pick 1 of 64");
+  // Taps at a weaving pace all count.
+  for (let i = 0; i < 3; i++) {
+    await page.waitForTimeout(450);
+    await nextButton.tap();
+  }
+  await expect(readout(page)).toContainText("Pick 4 of 64");
+});
+
+test("double clicks with a mouse step once; keys and pedals step every time", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "a mouse");
+  await page.goto("/");
+  await weave(page, POINT_TWILL);
+  await page.getByRole("button", { name: "Next pick" }).dblclick();
+  await expect(readout(page)).toContainText("Pick 2 of 64");
+  for (const key of ["PageDown", "PageDown", "PageDown"]) await page.keyboard.press(key);
+  await expect(readout(page)).toContainText("Pick 5 of 64");
 });
 
 test("Settings opened at the loom goes back to the draft, at the same pick", async ({ page }) => {
@@ -336,4 +364,35 @@ test("Settings opened at the loom goes back to the draft, at the same pick", asy
   await expect(page.getByRole("button", { name: "Next pick" })).toHaveText("Next");
   await page.getByRole("button", { name: "Threading", exact: true }).click();
   await expect(page.getByRole("button", { name: "Previous end" })).toHaveText("Previous");
+});
+
+test("Weave floats over the draft standing up, sits in the top bar where there is room, and is in More on its side", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/");
+  await addDraft(page, POINT_TWILL);
+  const weaveButton = page.getByRole("button", { name: "Weave at the loom" });
+  await expect(weaveButton).toHaveText("Weave");
+  const where = isMobile ? ".weave-float" : "header.top-bar";
+  await expect(
+    page.locator(where).getByRole("button", { name: "Weave at the loom" }),
+  ).toBeVisible();
+  // Over the draft, above the overview row and clear of the title.
+  if (isMobile) {
+    const button = await weaveButton.boundingBox();
+    const canvas = await page.locator(".draft-canvas").boundingBox();
+    const overview = await page.locator(".overview-row").boundingBox();
+    expect(button && canvas && overview).toBeTruthy();
+    if (button && canvas && overview) {
+      expect(button.y).toBeGreaterThanOrEqual(canvas.y);
+      expect(button.y + button.height).toBeLessThanOrEqual(overview.y);
+      expect(button.x + button.width).toBeLessThanOrEqual(canvas.x + canvas.width);
+    }
+  }
+  await page.setViewportSize({ width: 839, height: 360 });
+  await expect(weaveButton).toHaveCount(0);
+  await page.getByRole("button", { name: "More" }).click();
+  await weaveButton.click();
+  await expect(readout(page)).toContainText("Pick 1 of 64");
 });

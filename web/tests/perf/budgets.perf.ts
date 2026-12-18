@@ -134,7 +134,6 @@ test("cold start from cache: library, Python, and reopening without Python", asy
   await expect(page.locator(".bottom-bar")).toHaveAttribute("data-source", "cache");
 
   // From M3, the companion screen: a draft left at the loom reopens there, from the cache.
-  await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("button", { name: "Weave at the loom" }).click();
   // The viewer's paint mark is already there, so wait for the companion's own place,
   // which it saves once its draft is painted.

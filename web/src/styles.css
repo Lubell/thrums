@@ -324,6 +324,7 @@ h2 {
 .viewer-bar .end {
   display: flex;
   justify-content: flex-end;
+  gap: 16px;
 }
 
 /* More: a menu under the top bar, over the draft, open until closed. */
@@ -674,4 +675,19 @@ dialog .choices {
 /* The pick or end number, the thing to check at a glance from the bench. */
 .readout-place strong {
   font-size: 1.5rem;
+}
+
+/* Weave on a phone standing up: over the draft's bottom right corner, above the overview,
+   letting the draft show through a little. */
+.weave-float {
+  position: relative;
+  height: 0;
+}
+
+.weave-float > .button {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  background: color-mix(in srgb, var(--color-paper) 85%, transparent);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--color-ink) 25%, transparent);
 }

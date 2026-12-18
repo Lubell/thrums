@@ -319,9 +319,12 @@ export function Viewer(props: ViewerProps) {
               Zoom in
             </button>
           </div>
-          <button class="button" type="button" onClick={onWeave}>
-            Weave at the loom
-          </button>
+          {compact && (
+            // On its side the bar at the bottom has no room for Weave, so it is here.
+            <button class="button" type="button" onClick={onWeave}>
+              Weave at the loom
+            </button>
+          )}
           <button class="button" type="button" onClick={onSettings}>
             Settings
           </button>
@@ -379,6 +382,14 @@ export function Viewer(props: ViewerProps) {
     </button>
   );
 
+  // Weave: in the top bar where it fits, floating over the draft on a phone standing up,
+  // and in More on a phone on its side (DECISIONS 2026-12-18).
+  const weaveButton = (
+    <button class="button" type="button" aria-label="Weave at the loom" onClick={onWeave}>
+      Weave
+    </button>
+  );
+
   const source = status.kind === "shown" ? status.source : "";
 
   return (
@@ -387,7 +398,10 @@ export function Viewer(props: ViewerProps) {
         <header class="top-bar viewer-top">
           {libraryButton}
           {titleBlock}
-          <div class="end">{more}</div>
+          <div class="end">
+            {!portrait && weaveButton}
+            {more}
+          </div>
         </header>
       )}
       {status.kind === "problem" ? (
@@ -449,6 +463,11 @@ export function Viewer(props: ViewerProps) {
               onPainted={onPainted}
               label={`${title}: ${describe(picture.view)}`}
             />
+          )}
+          {portrait && picture && (
+            // Standing up, the top bar has no room beside the title: Weave floats over
+            // the draft's corner, above the overview, in thumb reach.
+            <div class="weave-float">{weaveButton}</div>
           )}
           {portrait && picture && (
             <div class="overview-row">
