@@ -132,6 +132,7 @@ from thrums.ui.export import (
     export_image,
     with_extension,
 )
+from thrums.ui.mail import open_mail
 from thrums.ui.overlay import ShortcutsOverlay, canvas_keys, key_text
 from thrums.ui.panels.analysis import AnalysisPanel
 from thrums.ui.panels.cloth import ClothPanel
@@ -1422,7 +1423,10 @@ class MainWindow(QMainWindow):
         return dialog
 
     def open_location(self, url: QUrl) -> bool:
-        """Open a file or folder with the system's program for it (replaceable in tests)."""
+        """Open a file, folder, web page or email with the system's program for it
+        (replaceable in tests)."""
+        if url.scheme() == "mailto":
+            return open_mail(bytes(url.toEncoded().data()).decode("ascii"))
         return QDesktopServices.openUrl(url)
 
     def ask_printer(self) -> QPrinter | None:
