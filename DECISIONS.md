@@ -712,3 +712,8 @@ Before the merge (the user approved M2 after two checks):
 - **Ravelry's permission:** Ravelry (Cass) confirmed by email to the user that Thrums may use Ravelry yarn metadata however it likes, as long as Ravelry's yarn photos are never shown to people who have not authenticated with Ravelry.
 - **Thrums's rule:** Thrums does not display Ravelry photos at all, signed in or not. Only yarn metadata is used (SPEC section 7.6).
 - **Before the lookup is built:** a short proposal for how Thrums gets API access without exposing credentials in open-source code (each person signing in with their own Ravelry account, a small proxy, or other options), with pros and cons, goes to the user for a decision. Nothing for the lookup is built until then.
+
+## 2026-12-18: The desktop's Black and white cloth in Evening (desktop-ink-evening)
+
+Decided by the user with the M2 approval: the desktop's Black and white drawdown matches the web app's (2026-12-17, item 8), dark where the warp is raised, in every theme. `thrums/ui/render.py` draws the cloth in the Light theme's ink, paper and rules when the theme's ink is light (`_Painter.ink_cloth`), in the raster and the vector (SVG, PDF) paths alike; the grids keep the theme's own colors. This replaces "the desktop's Evening drawdown is unchanged" in that item; the desktop-and-web comparison no longer differs there.
+

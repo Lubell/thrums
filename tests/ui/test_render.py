@@ -278,7 +278,12 @@ def test_snapshot(qapp: object, request: pytest.FixtureRequest, name: str) -> No
 
 @pytest.mark.parametrize("t", [LIGHT, EVENING], ids=["light", "dark"])
 def test_faint_rules_run_behind_ink_drawdown_cells(qapp: object, t: Theme) -> None:
-    """Review of stage 5: rules show faintly across ink, and paper cells are untouched."""
+    """Review of stage 5: rules show faintly across ink, and paper cells are untouched.
+
+    The cloth is drawn in Light's colors in every theme, dark on light (DECISIONS
+    2026-12-18): in Evening too, raised warp is dark, not the theme's cream ink.
+    """
+    cloth = LIGHT
     draft = twill_sample(8, 8)
     options = dataclasses.replace(PLAIN, numbers=False, colors=False)
     px = pixels(render_image(draft, t, options))
@@ -286,11 +291,13 @@ def test_faint_rules_run_behind_ink_drawdown_cells(qapp: object, t: Theme) -> No
     s = int(options.cell)
     x0, y0 = round(block.x * s), round(block.y * s)
     dd = compute_drawdown(draft)
-    fine_t, _ = t.ink_rule_mix
-    expected_ink_rule = mix(t.colors.ink, t.colors.paper, fine_t)
+    fine_t, _ = cloth.ink_rule_mix
+    expected_ink_rule = mix(cloth.colors.ink, cloth.colors.paper, fine_t)
     checked_ink = checked_paper = 0
     for r, c in np.ndindex(dd.shape):
         dr, dc = block.to_display(r, c)
+        middle = _bgr(px[y0 + dr * s + s // 2, x0 + dc * s + s // 2])
+        assert _close(middle, cloth.colors.ink if dd[r, c] else cloth.colors.paper), (r, c)
         # The fine rule on the left edge of a cell whose left neighbor has the same state.
         if dc == 0 or (dc % 4) == 0:
             continue
@@ -302,7 +309,7 @@ def test_faint_rules_run_behind_ink_drawdown_cells(qapp: object, t: Theme) -> No
             assert _close(got, expected_ink_rule), (r, c, got)
             checked_ink += 1
         else:
-            assert _close(got, t.colors.rule_fine), (r, c, got)
+            assert _close(got, cloth.colors.rule_fine), (r, c, got)
             checked_paper += 1
     assert checked_ink
     assert checked_paper
