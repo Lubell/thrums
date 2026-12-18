@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -74,3 +75,11 @@ def test_the_system_is_named_from_os_release(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr("platform.freedesktop_os_release", missing)
     monkeypatch.setattr("platform.platform", lambda terse=False: "Linux-6.8")
     assert system_name() == "Linux-6.8"
+
+
+def test_the_user_guide_does_not_print_the_address() -> None:
+    """The guide is a public website; it points to Help > Send Feedback instead."""
+    address = FEEDBACK_TO.removeprefix("mailto:")
+    pages = list((Path(__file__).parents[2] / "docs" / "user").rglob("*.md"))
+    assert pages
+    assert [p.name for p in pages if address in p.read_text(encoding="utf-8")] == []

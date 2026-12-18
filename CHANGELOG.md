@@ -2,6 +2,11 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Desktop release 0.9.1 (beta)
+
+- The version is 0.9.1. Release notes for users: `docs/releases/0.9.1.md`; the release workflow now puts such a file on the GitHub release.
+- The user guide's "Getting help" section points to Help > Send Feedback and does not print the email address; a test checks that no guide page does.
+
 ## Desktop: Help > Send Feedback (send-feedback)
 
 - **Help > Send Feedback...** opens a new email to the maintainer in your email program, filled in with three questions (what you were trying to do, what happened, what you expected) and with your Thrums version and Linux distribution. Thrums sends nothing itself. If no email program opens, a message gives the address. The user guide's "Getting help" section describes it.

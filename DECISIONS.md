@@ -771,7 +771,12 @@ The user's rule, binding for every Thrums file format from now on:
 
 ## 2026-12-18: Help > Send Feedback (send-feedback)
 
-1. **Where feedback goes (the user's choice):** first a new GitHub issue; then, the same day, the user chose an email to their address, jlubell@posteo.net, because most testers have no GitHub account (the address is public in the code and the user guide, as the user knows). `FEEDBACK_TO` in `thrums/app/feedback.py` is the one line to change for another address or a web form (both handled).
+1. **Where feedback goes (the user's choice):** first a new GitHub issue; then, the same day, the user chose an email to their address, jlubell@posteo.net, because most testers have no GitHub account (the address is public in the code; by the user's decision the user guide does not print it and points to Help > Send Feedback instead, which a test checks). `FEEDBACK_TO` in `thrums/app/feedback.py` is the one line to change for another address or a web form (both handled).
 2. **What it fills in:** the title "Feedback on Thrums <version>" and a body with three questions ("What were you trying to do? What happened? What did you expect?"), room to answer, then the Thrums version and the Linux distribution as `/etc/os-release` names it (`PRETTY_NAME`; Python's platform string if there is no such file).
 3. **Thrums sends nothing:** the email program opens with the text filled in (subject "Feedback on Thrums <version>"), for the weaver to read, change and send. If it cannot be opened, a message gives the address.
 4. **User guide:** "When something goes wrong > Getting help" describes it.
+
+## 2026-12-18: Release 0.9.1
+
+1. **Released together (the user's decision):** main, with the updated user guide, and the tag `desktop-v0.9.1` are pushed one right after the other, so the guide and the app match.
+2. **Release notes** are kept in `docs/releases/VERSION.md`, in plain language, approved by the user before the tag. The release workflow puts that file on the GitHub release; without one it falls back to a line pointing to CHANGELOG.md.

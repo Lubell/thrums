@@ -37,7 +37,14 @@ jobs:
             title="Thrums $version (beta) for Linux desktops"
             beta=(--prerelease)
           fi
+          # The approved release notes (docs/releases/), without their title.
+          notes="docs/releases/$version.md"
+          if [[ -f "$notes" ]]; then
+            sed '1{/^# /d}' "$notes" > release-notes.md
+          else
+            echo "Install or update with the one-line installer from https://lubell.github.io/thrums/install/ (it installs this wheel). Changes: see CHANGELOG.md." > release-notes.md
+          fi
           gh release create "$GITHUB_REF_NAME" dist/*.whl "${beta[@]}" \
             --verify-tag \
             --title "$title" \
-            --notes "Install or update with the one-line installer from https://lubell.github.io/thrums/install/ (it installs this wheel). Changes: see CHANGELOG.md."
+            --notes-file release-notes.md
