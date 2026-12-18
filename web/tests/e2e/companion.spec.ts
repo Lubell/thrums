@@ -109,6 +109,7 @@ test("the same picks and ends in the American and the European layout", async ({
   page,
   context,
 }) => {
+  test.setTimeout(120_000); // Python starts three times: once per page and layout
   await page.goto("/");
   await addDraft(page, POINT_TWILL);
   await toLibrary(page);
@@ -144,6 +145,8 @@ test("the same picks and ends in the American and the European layout", async ({
 test("keys and pedals step, and new keys can be added", async ({ page }) => {
   await page.goto("/");
   await weave(page, POINT_TWILL);
+  // Next has the focus, so Space and Enter (as some pedals send) step forward too.
+  await expect(page.getByRole("button", { name: "Next pick" })).toBeFocused();
   for (const key of ["PageDown", "ArrowRight", "ArrowDown", "Space", "Enter"]) {
     await page.locator("body").press(key);
   }

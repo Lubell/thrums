@@ -2,7 +2,7 @@
 // pick (or, when threading, one end or a group of ends) at a time. It works from the
 // draft's cached view, so it never waits for Python, keeps the screen awake, steps with
 // big buttons, keys and page-turner pedals, and remembers where the weaver is.
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { PaletteEntry, View } from "../bridge/types";
 import {
   clampPosition,
@@ -79,6 +79,13 @@ export function Companion(props: CompanionProps) {
   const [confirmStart, setConfirmStart] = useState(false);
   const size = useRef<Size>({ width: 0, height: 0 });
   const painted = useRef(false);
+  const nextButton = useRef<HTMLButtonElement>(null);
+  // Once the step buttons show, Next has the focus: Space and Enter (which some pedals
+  // send) step forward, and a button of the screen before can't keep the focus.
+  const hasSteps = picture !== null;
+  useLayoutEffect(() => {
+    if (hasSteps) nextButton.current?.focus({ preventScroll: true });
+  }, [hasSteps]);
   const companion = settings.companion;
   const wake = useWakeLock();
 
@@ -102,8 +109,9 @@ export function Companion(props: CompanionProps) {
     // The convention is compared by its key.
   }, [library, entry, key]);
 
-  // Remembered on every step, so closing the tab at the loom loses nothing.
-  useEffect(() => {
+  // Remembered on every step, so closing the tab at the loom loses nothing. A layout
+  // effect runs in the same task as the tap or key, not a frame later.
+  useLayoutEffect(() => {
     if (picture) savePosition(saveKey, at, true);
   }, [at, picture, saveKey]);
 
@@ -459,6 +467,7 @@ export function Companion(props: CompanionProps) {
             {at.mode === "weaving" ? "Previous pick" : "Back"}
           </button>
           <button
+            ref={nextButton}
             class="button step primary"
             type="button"
             onClick={() => {

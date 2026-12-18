@@ -1,6 +1,6 @@
 // Settings (MOBILE-SPEC sections 5, 5.1 and 6): colors, drafting layout, text size,
 // and the loom companion's keys, pedals and end-of-repeat signals.
-import { useEffect, useState } from "preact/hooks";
+import { useLayoutEffect, useState } from "preact/hooks";
 import type { CustomConvention } from "../bridge/types";
 import {
   DEFAULT_KEYS,
@@ -78,7 +78,8 @@ type Direction = "next" | "previous";
 /** The companion's keys and pedals: listed, added by pressing them, reset. */
 function Keys({ companion }: { companion: CompanionSettings }) {
   const [listening, setListening] = useState<Direction | null>(null);
-  useEffect(() => {
+  // Before the "Press the key" message is drawn, so a key pressed as soon as it shows counts.
+  useLayoutEffect(() => {
     if (!listening) return;
     const down = (event: KeyboardEvent) => {
       // Tab moves on as usual, so the question can always be left without a mouse.
