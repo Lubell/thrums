@@ -225,3 +225,35 @@ def test_help_opens_the_published_user_guide(thrums_app: ThrumsApp, qtbot: QtBot
     assert errors == [
         "Thrums could not open your web browser. The guide is at https://lubell.github.io/thrums/"
     ]
+
+
+# ---------------------------------------------------------------- newer minor versions
+
+
+def test_a_draft_from_a_newer_minor_version_opens_with_a_note(
+    thrums_app: ThrumsApp, qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    from tests.io.test_native_minor_version import _current, _from_the_future
+    from thrums.io.native import NEWER_MINOR_NOTE
+    from thrums.ui.main_window import MainWindow
+
+    notes: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        MainWindow, "show_notes", lambda self, title, text: notes.append((title, text))
+    )
+    path = tmp_path / "Towel.thrums"
+    path.write_text(json.dumps(_from_the_future(_current())), encoding="utf-8")
+    window = thrums_app.open_path(path)
+    assert window is not None
+    qtbot.addWidget(window)
+    assert notes == [("Opened Draft", NEWER_MINOR_NOTE)]
+    # A draft of this version opens without one.
+    notes.clear()
+    plain = tmp_path / "Plain.thrums"
+    plain.write_text(json.dumps(_current()), encoding="utf-8")
+    other = thrums_app.open_path(plain)
+    assert other is not None
+    qtbot.addWidget(other)
+    assert notes == []

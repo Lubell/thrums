@@ -49,7 +49,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from thrums.app import recovery
+from thrums.app import recovery, yarn_sources
 from thrums.app.commands import (
     AddYarn,
     ChangeLoom,
@@ -82,6 +82,7 @@ from thrums.app.commands import (
 from thrums.app.document import Document
 from thrums.app.highlights import Highlight, highlights
 from thrums.app.settings import DEFAULT_CELL
+from thrums.app.yarn_sources import YarnSource
 from thrums.cards import loom_cards
 from thrums.convention import AMERICAN, EUROPEAN, Convention, ConventionName
 from thrums.core import transforms
@@ -101,7 +102,7 @@ from thrums.core.transforms import (
     plan_treadle_as_drawn_in,
 )
 from thrums.core.validate import Violation
-from thrums.core.yarn import Yarn
+from thrums.core.yarn import Yarn, YarnLibrary
 from thrums.io import format_for_path
 from thrums.io.base import DraftFormatError, SaveRefusedError
 from thrums.io.native import EXTENSION, atomic_write_bytes
@@ -122,6 +123,7 @@ from thrums.ui.dialogs.saved import SavedDialog
 from thrums.ui.dialogs.transform import Kind, TransformDialog
 from thrums.ui.dialogs.yarn_browser import YarnBrowser
 from thrums.ui.dialogs.yarn_editor import YarnEditor
+from thrums.ui.dialogs.yarn_lookup import YarnLookup
 from thrums.ui.export import (
     ExportError,
     ExportSettings,
@@ -1018,11 +1020,32 @@ class MainWindow(QMainWindow):
         return self._execute_or_report(LinkPaletteYarn(index, yarn_id, label=label))
 
     def ask_yarn_library(self) -> None:
-        dialog = YarnBrowser(self.app.yarns, self, imperial=self.app.imperial)
+        dialog = YarnBrowser(
+            self.app.yarns,
+            self,
+            imperial=self.app.imperial,
+            sources=yarn_sources.SOURCES,
+            find_online=self.find_yarn_online,
+        )
         if self.run_dialog(dialog):
             yarn = dialog.chosen()
             if yarn is not None:
                 self.add_yarn(yarn)
+
+    def find_yarn_online(self, source: YarnSource, text: str) -> tuple[YarnLibrary, Yarn] | None:
+        """Search ``source`` and save the yarn picked to My Yarns. Returns the reloaded
+        library and that yarn, or None if nothing was added."""
+        dialog = YarnLookup(source, self, yarns_dir=self.app.yarns_dir, text=text)
+        if text:
+            dialog.run_search()
+        if not self.run_dialog(dialog) or dialog.added is None:
+            return None
+        self.app.reload_yarns()
+        self.statusBar().showMessage(
+            self.tr("Added {0} to My Yarns, from {1}.").format(dialog.added.name, source.name),
+            6000,
+        )
+        return self.app.yarns, dialog.added
 
     def add_yarn(self, yarn: Yarn) -> bool:
         """Copy a library yarn into the draft (SPEC 4: drafts keep their own copy)."""

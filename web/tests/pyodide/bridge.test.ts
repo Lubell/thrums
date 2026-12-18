@@ -155,7 +155,7 @@ describe("the bridge in Pyodide", () => {
     const webNames = JSON.parse(web(python, "save", "/fixtures", "/saved")) as string[];
     const desktopNames = JSON.parse(desktop("save", FIXTURES, fromDesktop)) as string[];
     expect(webNames).toEqual(desktopNames);
-    expect(webNames.length).toBe(2 * 12);
+    expect(webNames.length).toBe(2 * 13); // every fixture, as .thrums and as .wif
 
     fs.mkdirTree("/from-desktop");
     for (const name of webNames) {

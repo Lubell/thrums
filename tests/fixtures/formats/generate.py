@@ -53,6 +53,22 @@ def _with_yarn(draft: Any) -> Any:
     return draft
 
 
+def _with_ravelry_fields(yarn: Any) -> Any:
+    """Yarn schema 2 and draft format 5: a link, a put-up and a weight class. The put-up
+    is one pound at 3360 yd, which is 8/2 cotton's grist by definition; the link and the
+    weight class are plainly test values."""
+    from dataclasses import replace
+
+    from thrums.core.yarn import YarnPutUp
+
+    return replace(
+        yarn,
+        link="https://example.com/yarns/cotton-8-2",
+        put_up=YarnPutUp(453.59237, 3360, "yd"),
+        weight_class="Test weight class",
+    )
+
+
 def _with_drawing(draft: Any) -> Any:
     from thrums.core.drawcloth import start_drawing
 
@@ -76,6 +92,9 @@ def main(kind: str, out: Path) -> None:
             from thrums.core.model import QuantityPlan
 
             draft.plan = QuantityPlan(finished_length_cm=180.0, pieces=2, extra_per_piece_cm=10.0)
+        if version >= 5:
+            (yarn,) = draft.yarns.values()
+            draft.yarns = {yarn.id: _with_ravelry_fields(yarn)}
         native.save(draft, out / f"{kind}.thrums", backup=False)
     elif kind == "settings-v1":
         from thrums.app import settings as app_settings
@@ -120,6 +139,16 @@ def main(kind: str, out: Path) -> None:
         assert YARN_SCHEMA_VERSION == 1
         yarn = replace(_builtin_yarn(), id="my-yarns/cotton-8-2", name="My 8/2 cotton", wpi=None)
         _, path = my_yarns.save(yarn, out)
+        path.rename(out / f"{kind}.json")
+    elif kind == "yarn-v2":
+        from dataclasses import replace
+
+        from thrums.app import my_yarns
+        from thrums.core.yarn import YARN_SCHEMA_VERSION
+
+        assert YARN_SCHEMA_VERSION == 2
+        yarn = replace(_builtin_yarn(), id="my-yarns/cotton-8-2", name="My 8/2 cotton", wpi=None)
+        _, path = my_yarns.save(_with_ravelry_fields(yarn), out)
         path.rename(out / f"{kind}.json")
     elif kind == "wif-thrums":
         from thrums.io.wif import write_wif

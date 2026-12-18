@@ -1,9 +1,10 @@
-"""Native ``.thrums`` JSON format (SPEC section 9), version 4.
+"""Native ``.thrums`` JSON format (SPEC section 9), version 5.
 
 Version 2 adds ``yarns`` (the yarns used, copied in so the file stands alone)
 and ``cloth`` (sett, picks per cm, structure). Version 3 adds ``drawing`` (draw
-cloth mode), version 4 ``quantities`` (the quantity plan). Older files are
-migrated one version at a time.
+cloth mode), version 4 ``quantities`` (the quantity plan), version 5 three optional
+fields on each yarn (``link``, ``put_up``, ``weight_class``; yarn schema 2). Older files
+are migrated one version at a time.
 
 Grids are stored as lists of 1-based indices per row. Palette indices in
 ``warp_colors`` and ``weft_colors`` are 0-based, as in the SPEC example.
@@ -12,6 +13,11 @@ Saving (SPEC 14.2) is atomic, keeps the previous file as ``NAME.thrums.bak``,
 and refuses to overwrite a file written by a newer format version. Loading
 migrates older versions forward through ``MIGRATIONS``, one version at a time,
 and rejects newer versions with a clear error.
+
+``version`` is the major version: only a change older readers cannot follow raises it.
+Additive changes (new optional fields) raise ``minor_version`` instead (absent means 0),
+and a file with a newer minor version still opens: what this version does not know is
+left out, with a note (DECISIONS 2026-12-18, file formats).
 """
 
 from __future__ import annotations
@@ -42,8 +48,10 @@ from thrums.core.model import (
     QuantityPlan,
     ShedType,
 )
+from thrums.core.schema import known_only
 from thrums.core.sett import Structure
 from thrums.core.yarn import (
+    YARN_SCHEMA,
     YARN_SCHEMA_ID,
     YARN_SCHEMA_VERSION,
     Yarn,
@@ -54,6 +62,7 @@ from thrums.core.yarn import (
 from thrums.io.base import DraftFormatError, NewerVersionError, SaveRefusedError
 
 __all__ = [
+    "CURRENT_MINOR_VERSION",
     "CURRENT_VERSION",
     "EXTENSION",
     "MIGRATIONS",
@@ -64,11 +73,15 @@ __all__ = [
     "atomic_write_bytes",
     "atomic_write_text",
     "backup_path",
+    "draft_and_notes_from_dict",
     "draft_from_dict",
     "draft_to_dict",
     "dumps",
     "file_version",
     "load",
+    "load_with_notes",
+    "loads",
+    "loads_with_notes",
     "migrate",
     "migrate_1_to_2",
     "migrate_2_to_3",
@@ -78,7 +91,8 @@ __all__ = [
 ]
 
 FORMAT_NAME = "thrums"
-CURRENT_VERSION = 4
+CURRENT_VERSION = 5
+CURRENT_MINOR_VERSION = 0  # written only when above 0, so 5.0 files are plain version 5
 EXTENSION = ".thrums"
 BACKUP_SUFFIX = ".bak"
 
@@ -116,9 +130,22 @@ def migrate_3_to_4(data: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def migrate_4_to_5(data: dict[str, Any]) -> dict[str, Any]:
+    """Version 4 yarns have no link, put-up or weight class. The new fields are optional,
+    so the yarns stay as they are."""
+    out = dict(data)
+    out["version"] = 5
+    return out
+
+
 # MIGRATIONS[n] turns a version n document into a version n + 1 document (and
 # sets "version" to n + 1).
-MIGRATIONS: dict[int, Migration] = {1: migrate_1_to_2, 2: migrate_2_to_3, 3: migrate_3_to_4}
+MIGRATIONS: dict[int, Migration] = {
+    1: migrate_1_to_2,
+    2: migrate_2_to_3,
+    3: migrate_3_to_4,
+    4: migrate_4_to_5,
+}
 
 
 def plan_to_dict(plan: QuantityPlan) -> dict[str, Any]:
@@ -338,13 +365,17 @@ def _palette(data: Any) -> list[PaletteEntry]:
     return entries
 
 
-def _yarns(data: Any) -> dict[str, Yarn]:
+def _yarns(data: Any, newer: bool = False) -> dict[str, Yarn]:
+    """The draft's yarns. From a newer minor version (``newer``), yarn fields this
+    version does not know are left out instead of refused."""
     if not isinstance(data, dict):
         raise DraftFormatError("'yarns' must be an object")
     document = {"schema": YARN_SCHEMA_ID, "schema_version": YARN_SCHEMA_VERSION}
     out: dict[str, Yarn] = {}
     for key, value in data.items():
         where = f"yarn {key}"
+        if newer:
+            value, _ = known_only(value, YARN_SCHEMA, "yarn")
         try:
             (yarn,) = yarns_from_document(document | {"yarns": [value]}, where)
         except YarnFileError as exc:
@@ -384,9 +415,8 @@ def _version(data: Any) -> int:
     version = _int(data["version"], "the file version")
     if version > CURRENT_VERSION:
         raise NewerVersionError(
-            f"unsupported file version {version}: it was written by a newer version of "
-            f"Thrums, and this version reads file versions 1 to {CURRENT_VERSION}. "
-            "Update Thrums to open it.",
+            "this draft was written by a newer version of Thrums, and this version "
+            "cannot open it. Update Thrums to open it.",
             version,
         )
     if version < 1:
@@ -409,11 +439,38 @@ def migrate(data: Any) -> dict[str, Any]:
     return out
 
 
+NEWER_MINOR_NOTE = (
+    "This draft was saved by a newer version of Thrums. It opened, but some details "
+    "this version does not know about were left out. If you save over the file, they "
+    "are lost. Update Thrums to keep them."
+)
+
+
+def _minor_version(data: Any) -> int:
+    """The minor version of a document of the current major version (absent: 0)."""
+    if not isinstance(data, dict) or data.get("version") != CURRENT_VERSION:
+        return 0
+    if "minor_version" not in data:
+        return 0
+    minor = _int(data["minor_version"], "the file's minor version")
+    if minor < 0:
+        raise DraftFormatError(f"the file's minor version must be 0 or more, got {minor}")
+    return minor
+
+
 def draft_from_dict(data: Any) -> Draft:
     """Build a ``Draft`` from parsed JSON of any supported version.
 
     Raises ``DraftFormatError`` (or its subclass ``NewerVersionError``) on any problem.
     """
+    return draft_and_notes_from_dict(data)[0]
+
+
+def draft_and_notes_from_dict(data: Any) -> tuple[Draft, list[str]]:
+    """``draft_from_dict``, with notes for the weaver: a file from a newer minor version
+    opens without what this version does not know, and says so."""
+    newer = _minor_version(data) > CURRENT_MINOR_VERSION
+    notes = [NEWER_MINOR_NOTE] if newer else []
     data = migrate(data)
 
     loom = _loom_from_dict(_require(data, "loom"))
@@ -437,7 +494,7 @@ def draft_from_dict(data: Any) -> Draft:
         liftplan = _grid(data.get("liftplan"), picks, shafts, "liftplan", "pick", "shaft", "shafts")
 
     palette = _palette(_require(data, "palette"))
-    yarns = _yarns(data.get("yarns", {}))
+    yarns = _yarns(data.get("yarns", {}), newer)
     for i, entry in enumerate(palette):
         if entry.yarn_id is not None and entry.yarn_id not in yarns:
             raise DraftFormatError(
@@ -458,7 +515,7 @@ def draft_from_dict(data: Any) -> Draft:
         **{k: _text(meta_data.get(k, ""), f"meta {k}") for k in DraftMeta.__dataclass_fields__}
     )
 
-    return Draft(
+    draft = Draft(
         meta=meta,
         loom=loom,
         num_ends=ends,
@@ -477,11 +534,17 @@ def draft_from_dict(data: Any) -> Draft:
         drawing=drawing,
         plan=plan,
     )
+    return draft, notes
 
 
 def loads(text: str) -> Draft:
     """Read a ``.thrums`` draft from its text (for files that are not on disk, such as
     the web app's). Errors say what is wrong without naming a file."""
+    return loads_with_notes(text)[0]
+
+
+def loads_with_notes(text: str) -> tuple[Draft, list[str]]:
+    """``loads``, with notes for the weaver (see ``draft_and_notes_from_dict``)."""
     if not text.strip():
         raise DraftFormatError("the file is empty")
     try:
@@ -492,11 +555,16 @@ def loads(text: str) -> Draft:
         raise DraftFormatError(
             f"the file is damaged and cannot be read (line {exc.lineno}, column {exc.colno})"
         ) from None
-    return draft_from_dict(data)
+    return draft_and_notes_from_dict(data)
 
 
 def load(path: Path) -> Draft:
     """Read a ``.thrums`` file. Errors name the file and the problem."""
+    return load_with_notes(path)[0]
+
+
+def load_with_notes(path: Path) -> tuple[Draft, list[str]]:
+    """``load``, with notes for the weaver (see ``draft_and_notes_from_dict``)."""
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -506,7 +574,7 @@ def load(path: Path) -> Draft:
     except UnicodeDecodeError:
         raise DraftFormatError(f"{path}: not a text file") from None
     try:
-        return loads(text)
+        return loads_with_notes(text)
     except NewerVersionError as exc:
         raise NewerVersionError(f"{path}: {exc}", exc.version) from None
     except DraftFormatError as exc:
@@ -568,6 +636,7 @@ def draft_to_dict(draft: Draft) -> dict[str, Any]:
     return {
         "format": FORMAT_NAME,
         "version": CURRENT_VERSION,
+        **({"minor_version": CURRENT_MINOR_VERSION} if CURRENT_MINOR_VERSION else {}),
         "meta": {k: getattr(draft.meta, k) for k in DraftMeta.__dataclass_fields__},
         "loom": loom_to_dict(draft.loom),
         "num_ends": draft.num_ends,

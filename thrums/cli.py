@@ -50,7 +50,7 @@ from thrums.io.native import (
     SaveRefusedError,
     atomic_write_bytes,
     atomic_write_text,
-    load,
+    load_with_notes,
     save,
 )
 from thrums.io.wif import EXTENSION as WIF_EXTENSION
@@ -90,7 +90,10 @@ def _load_draft(path: Path) -> Draft:
             for note in notes:
                 _err(f"note: {note}")
             return draft
-        return load(path)
+        draft, notes = load_with_notes(path)
+        for note in notes:
+            _err(f"note: {note}")
+        return draft
     except DraftFormatError as exc:
         raise CliError(str(exc)) from None
 

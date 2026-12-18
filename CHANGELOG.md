@@ -2,6 +2,14 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Desktop: Ravelry groundwork (ravelry-groundwork, awaiting approval)
+
+- **Yarn editor:** "Ball or skein" (grams and length), "Weight name", and "Ravelry link" with **Look up on Ravelry**, which opens Ravelry's yarn search in your web browser. Without a count, the grist is worked out from the ball or skein.
+- **Finding yarns online** behind a `YarnSource` interface (SPEC 7.6): a search-and-pick dialog that keeps only the name, company, ball size, WPI, weight, fiber and link, marked as from the source, and shows no photos. No source is offered yet: Ravelry plugs in once it confirms how Thrums gets access. Nothing contacts Ravelry, and there are no credentials.
+- **File formats:** `.thrums` version 5 and yarn files version 2 (the three new optional fields), with migration and fixtures for both. Older files open as before; Thrums 0.9.0 cannot open version 5 files.
+- **Minor format versions** (the user's rule, DECISIONS 2026-12-18): a draft with a newer `minor_version` opens without what this version does not know, with a short note in the window, on the command line and in the bridge; only a newer major version is refused, now in plainer words. Format 5 files are unchanged (no `minor_version` while it is 0).
+- **Tests:** format 5 and yarn 2 round trips, migration and fixtures; the source interface with a fake source; the editor, lookup dialog and library browser in the window. New `tests/io/test_native_minor_version.py` and a window test for the note; two tests' expected text changed with the plainer message for a newer major version.
+
 ## Stage M3: loom companion (awaiting review)
 
 - **Companion screen** (`web/src/views/Companion.tsx`, `web/src/companion/`): Weaving and Threading, the current pick or end highlighted across the draft, a large readout (pick number, treadle or shafts to lift or lower, weft or warp color as a swatch, "Pick 7 of 24 in the repeat, repeat 3"), and big Previous and Next buttons at the bottom. Steps wrap around. Threading steps one end, 4 ends or 8 ends at a time.
