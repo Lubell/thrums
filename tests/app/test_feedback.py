@@ -27,9 +27,22 @@ def test_the_message_asks_three_questions_and_gives_the_details() -> None:
     ]
 
 
-def test_feedback_opens_a_new_github_issue_filled_in() -> None:
-    assert FEEDBACK_TO == "https://github.com/Lubell/thrums/issues/new"
-    link = urlsplit(feedback_link("0.9.1", "Fedora Linux 41 (Workstation Edition)"))
+def test_feedback_is_an_email_to_the_maintainer() -> None:
+    assert FEEDBACK_TO == "mailto:jlubell@posteo.net"
+    link = feedback_link("0.9.1", "Fedora Linux 41 (Workstation Edition)")
+    assert link.startswith("mailto:jlubell@posteo.net?subject=Feedback%20on%20Thrums%200.9.1&")
+    body = parse_qs(urlsplit(link).query)["body"][0]
+    assert body == feedback_text("0.9.1", "Fedora Linux 41 (Workstation Edition)")
+
+
+def test_a_web_form_can_take_its_place() -> None:
+    link = urlsplit(
+        feedback_link(
+            "0.9.1",
+            "Fedora Linux 41 (Workstation Edition)",
+            to="https://github.com/Lubell/thrums/issues/new",
+        )
+    )
     assert (link.scheme, link.netloc, link.path) == (
         "https",
         "github.com",
@@ -40,7 +53,7 @@ def test_feedback_opens_a_new_github_issue_filled_in() -> None:
     assert query["body"] == [feedback_text("0.9.1", "Fedora Linux 41 (Workstation Edition)")]
 
 
-def test_an_email_address_can_take_its_place() -> None:
+def test_any_email_address_works_the_same() -> None:
     link = feedback_link("0.9.1", "Debian GNU/Linux 12 (bookworm)", to="mailto:test@example.com")
     assert link.startswith("mailto:test@example.com?subject=Feedback%20on%20Thrums%200.9.1&body=")
     assert "+" not in link  # spaces as %20, which every mail program reads

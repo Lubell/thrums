@@ -253,14 +253,17 @@ def test_help_send_feedback_opens_a_filled_in_message(thrums_app: ThrumsApp, qtb
     w.show_error = lambda title, text: errors.append(text)  # type: ignore[method-assign]
     action.trigger()
     (link,) = opened
-    assert link.startswith("https://github.com/Lubell/thrums/issues/new?")
+    assert link.startswith("mailto:jlubell@posteo.net?subject=Feedback%20on%20Thrums%20")
     body = parse_qs(urlsplit(link).query)["body"][0]
     assert body == feedback_text(__version__, system_name())
     assert f"Thrums {__version__}" in body
-    assert "ready to send" in w.statusBar().currentMessage()
+    assert "What were you trying to do?" in body
+    assert w.statusBar().currentMessage() == (
+        "Your feedback is ready to send in your email program. Thank you."
+    )
     w.open_location = lambda url: False  # type: ignore[method-assign]
     assert not w.send_feedback()
     assert errors == [
-        "Thrums could not open your web browser. You can send feedback at "
-        "https://github.com/Lubell/thrums/issues/new"
+        "Thrums could not open your email program. You can email your feedback to "
+        "jlubell@posteo.net"
     ]

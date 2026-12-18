@@ -4,7 +4,7 @@ One entry per completed stage (see `SPEC.md` section 12).
 
 ## Desktop: Help > Send Feedback (send-feedback, awaiting approval)
 
-- **Help > Send Feedback...** opens a new GitHub issue in your web browser, filled in with three questions (what you were trying to do, what happened, what you expected) and with your Thrums version and Linux distribution. Thrums sends nothing itself. The user guide's "Getting help" section describes it.
+- **Help > Send Feedback...** opens a new email to the maintainer in your email program, filled in with three questions (what you were trying to do, what happened, what you expected) and with your Thrums version and Linux distribution. Thrums sends nothing itself. If no email program opens, a message gives the address. The user guide's "Getting help" section describes it.
 
 ## Desktop: Black and white cloth dark on light in Evening (desktop-ink-evening)
 

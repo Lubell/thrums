@@ -9,9 +9,9 @@ from __future__ import annotations
 import platform
 from urllib.parse import quote, urlencode
 
-# Where feedback goes: a new GitHub issue for now (the user's choice, 2026-12-18). A
-# "mailto:" address or another web form can replace it here.
-FEEDBACK_TO = "https://github.com/Lubell/thrums/issues/new"
+# Where feedback goes: an email to the maintainer, as most testers have no GitHub account
+# (the user's choice, DECISIONS 2026-12-18). A web form's address can replace it here.
+FEEDBACK_TO = "mailto:jlubell@posteo.net"
 
 QUESTIONS = (
     "What were you trying to do?",
