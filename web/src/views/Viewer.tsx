@@ -90,10 +90,13 @@ export interface ViewerProps {
   download: Download | null;
   onBack: () => void;
   onSettings: () => void;
+  /** To the loom companion. */
+  onWeave: () => void;
 }
 
 export function Viewer(props: ViewerProps) {
-  const { library, entry, settings, theme, pythonReady, download, onBack, onSettings } = props;
+  const { library, entry, settings, theme, pythonReady, download, onBack, onSettings, onWeave } =
+    props;
   const portrait = useMedia(PORTRAIT);
   const compact = useMedia(COMPACT);
   const convention = conventionOf(settings);
@@ -316,6 +319,9 @@ export function Viewer(props: ViewerProps) {
               Zoom in
             </button>
           </div>
+          <button class="button" type="button" onClick={onWeave}>
+            Weave at the loom
+          </button>
           <button class="button" type="button" onClick={onSettings}>
             Settings
           </button>

@@ -20,6 +20,8 @@ export interface LibraryScreenProps {
   notice: Notice | null;
   onNotice: (notice: Notice | null) => void;
   onOpen: (entry: DraftEntry) => void;
+  /** Straight to the loom companion. */
+  onWeave: (entry: DraftEntry) => void;
   onSettings: () => void;
 }
 
@@ -44,8 +46,17 @@ function Thumbnail({ blob }: { blob: Blob | null }) {
 }
 
 export function LibraryScreen(props: LibraryScreenProps) {
-  const { library, convention, pythonReady, download, notice, onNotice, onOpen, onSettings } =
-    props;
+  const {
+    library,
+    convention,
+    pythonReady,
+    download,
+    notice,
+    onNotice,
+    onOpen,
+    onWeave,
+    onSettings,
+  } = props;
   const [entries, setEntries] = useState<DraftEntry[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<DraftEntry | null>(null);
@@ -167,16 +178,28 @@ export function LibraryScreen(props: LibraryScreenProps) {
                     </span>
                   </span>
                 </button>
-                <button
-                  class="button danger"
-                  type="button"
-                  aria-label={`Delete "${entry.title}"`}
-                  onClick={() => {
-                    setDeleting(entry);
-                  }}
-                >
-                  Delete
-                </button>
+                <div class="entry-actions">
+                  <button
+                    class="button"
+                    type="button"
+                    aria-label={`Weave "${entry.title}" at the loom`}
+                    onClick={() => {
+                      onWeave(entry);
+                    }}
+                  >
+                    Weave
+                  </button>
+                  <button
+                    class="button danger"
+                    type="button"
+                    aria-label={`Delete "${entry.title}"`}
+                    onClick={() => {
+                      setDeleting(entry);
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

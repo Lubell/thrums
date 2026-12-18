@@ -19,6 +19,7 @@ const config = JSON.parse(readFileSync("perf.config.json", "utf8")) as {
     openLargeDraftToFirstPaint: number;
     reopenWithoutPython: number;
     repaint: number;
+    stepOnePick: number;
   };
 };
 const { budgets } = config;
@@ -132,12 +133,36 @@ test("cold start from cache: library, Python, and reopening without Python", asy
   report("reopen a draft without Python (page load to first paint)", painted);
   await expect(page.locator(".bottom-bar")).toHaveAttribute("data-source", "cache");
 
+  // From M3, the companion screen: a draft left at the loom reopens there, from the cache.
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Weave at the loom" }).click();
+  // The viewer's paint mark is already there, so wait for the companion's own place,
+  // which it saves once its draft is painted.
+  await expect(page.getByRole("button", { name: "Next pick" })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("thrums.companion") ?? ""))
+    .toContain('"companion":true');
+  await page.goto("about:blank");
+  await slowCpu(page);
+  await page.goto("/");
+  await markTime(page, "thrums:library-shown");
+  const tappedAgain = await page.evaluate(() => performance.now());
+  await page.locator(".entry-open").first().click();
+  const atLoom = await markTime(page, "thrums:draft-painted");
+  await expect(page.getByRole("button", { name: "Next pick" })).toBeVisible();
+  report(
+    "reopen a draft at the loom without Python (tap to first paint)",
+    atLoom - tappedAgain,
+    budgets.reopenWithoutPython,
+  );
+
   // The budget assumes the saved memory snapshot (DECISIONS 2026-12-15): a start that
   // quietly set Python up from the beginning instead fails here, even within the budget.
   expect.soft(from, "Python started without the saved memory snapshot").toBe("snapshot");
   expect.soft(library).toBeLessThan(budgets.coldStartFromCacheToLibrary);
   expect.soft(python).toBeLessThan(budgets.pythonReady);
   expect.soft(painted - tapped).toBeLessThan(budgets.reopenWithoutPython);
+  expect.soft(atLoom - tappedAgain).toBeLessThan(budgets.reopenWithoutPython);
   await context.close();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -204,4 +229,46 @@ test("repaint while zooming, in each drawdown style", async ({ page }) => {
   }
   report("repaint while zooming (worst of 69)", worst, budgets.repaint);
   expect(worst).toBeLessThan(budgets.repaint);
+});
+
+test("step one pick at the loom", async ({ page }) => {
+  // The work of a step (MOBILE-SPEC section 10: < 16 ms, one frame): the paint that shows
+  // the next pick, measured as "thrums:paint". From the key to the screen, which also
+  // waits for the next frame, is reported too.
+  await slowCpu(page);
+  await addLargeDraft(page);
+  await page
+    .getByRole("button", { name: /^Weave / })
+    .first()
+    .click();
+  await markTime(page, "thrums:draft-painted");
+  let worstWork = 0;
+  let worstToScreen = 0;
+  for (const mode of ["Weaving", "Threading"]) {
+    await page.getByRole("button", { name: mode, exact: true }).click();
+    await page.waitForTimeout(300);
+    for (let i = 0; i < 20; i++) {
+      const [work, toScreen] = await page.evaluate(
+        async (key) => {
+          const before = performance.getEntriesByName("thrums:paint").length;
+          const start = performance.now();
+          window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+          for (;;) {
+            await new Promise(requestAnimationFrame);
+            const paints = performance.getEntriesByName("thrums:paint");
+            const last = paints[paints.length - 1];
+            if (paints.length > before && last) {
+              return [last.duration, last.startTime + last.duration - start];
+            }
+          }
+        },
+        i % 5 === 4 ? "PageUp" : "PageDown",
+      );
+      worstWork = Math.max(worstWork, work);
+      worstToScreen = Math.max(worstToScreen, toScreen);
+    }
+  }
+  report("step one pick or end at the loom (worst of 40)", worstWork, budgets.stepOnePick);
+  report("step one pick or end at the loom, key to screen (worst of 40)", worstToScreen);
+  expect(worstWork).toBeLessThan(budgets.stepOnePick);
 });

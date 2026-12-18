@@ -8,13 +8,33 @@ export type ThemeChoice = "system" | "light" | "dark";
 export type TextSize = "normal" | "large" | "larger";
 export type LayoutChoice = "american" | "european" | "custom";
 
+/** The loom companion's choices (MOBILE-SPEC section 6). */
+export interface CompanionSettings {
+  /** Keys (KeyboardEvent.key) that step forward and back: keyboards and page-turner pedals. */
+  next: string[];
+  previous: string[];
+  /** Ends per step when threading: 1, 4 or 8. */
+  group: 1 | 4 | 8;
+  /** A short sound at the end of each repeat. */
+  sound: boolean;
+  /** A short vibration at the end of each repeat (where the phone can). */
+  vibrate: boolean;
+}
+
 export interface Settings {
   theme: ThemeChoice;
   layout: LayoutChoice;
   custom: CustomConvention;
   drawdown: DrawdownMode;
   textSize: TextSize;
+  companion: CompanionSettings;
 }
+
+/** Arrow keys, Page Up and Page Down (what most page-turner pedals send), Space, Enter. */
+export const DEFAULT_KEYS = {
+  next: ["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"],
+  previous: ["ArrowLeft", "ArrowUp", "PageUp", "Backspace"],
+};
 
 /** The desktop's Text Size steps (thrums/app/settings.py TEXT_SIZES). */
 export const TEXT_SCALES: Record<TextSize, number> = { normal: 1, large: 1.25, larger: 1.5 };
@@ -25,7 +45,28 @@ export const DEFAULTS: Settings = {
   custom: { threading_above: true, end1_right: true, picks_top_down: true, filled_means: "rising" },
   drawdown: "ink",
   textSize: "normal",
+  companion: { ...DEFAULT_KEYS, group: 1, sound: false, vibrate: false },
 };
+
+function keyList(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length > 20) return null;
+  return value.every((k) => typeof k === "string" && k.length > 0 && k.length <= 20)
+    ? (value as string[])
+    : null;
+}
+
+function validCompanion(value: unknown): CompanionSettings {
+  const base = DEFAULTS.companion;
+  if (!value || typeof value !== "object") return { ...base };
+  const v = value as Record<string, unknown>;
+  return {
+    next: keyList(v.next) ?? base.next,
+    previous: keyList(v.previous) ?? base.previous,
+    group: v.group === 4 || v.group === 8 ? v.group : 1,
+    sound: v.sound === true,
+    vibrate: v.vibrate === true,
+  };
+}
 
 const KEY = "thrums.settings";
 
@@ -50,6 +91,7 @@ function valid(value: unknown): Partial<Settings> {
   ) {
     out.custom = c as unknown as CustomConvention;
   }
+  out.companion = validCompanion(v.companion);
   return out;
 }
 

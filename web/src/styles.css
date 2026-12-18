@@ -504,3 +504,169 @@ dialog .choices {
 .getting-ready progress::-moz-progress-bar {
   background: var(--color-accent);
 }
+
+/* Library entries: Weave and Delete, one above the other. */
+.entry-actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  flex: none;
+}
+
+/* The loom companion (MOBILE-SPEC section 6): the draft, the readout, and big step
+   buttons in the lower part of the screen, within thumb reach. */
+.companion-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.companion-body .draft-canvas {
+  min-height: 96px;
+}
+
+.readout {
+  padding: 8px 16px;
+  border-top: 1px solid var(--color-rule-strong);
+  background: var(--color-paper);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.readout p {
+  margin: 0;
+}
+
+.readout-place {
+  font-size: 1.125rem;
+}
+
+.readout-big {
+  font-family: var(--font-heading);
+  font-size: 2rem;
+  line-height: 1.15;
+  font-weight: 600;
+}
+
+.readout-small,
+.readout-color {
+  font-size: 1.125rem;
+}
+
+.readout-color {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 1.5em;
+  height: 1em;
+  border-radius: 4px;
+  border: 1px solid var(--color-rule-strong);
+  flex: none;
+}
+
+.readout-ends {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0 16px;
+  font-size: 1.125rem;
+}
+
+.step-bar {
+  flex-wrap: nowrap;
+}
+
+.button.step {
+  min-height: 96px;
+  font-size: 1.25rem;
+  flex: 1;
+}
+
+.button.step.primary {
+  flex: 2;
+}
+
+.key-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 8px 0;
+}
+
+.key-row p {
+  margin: 0;
+}
+
+.listening {
+  font-weight: 600;
+}
+
+/* A phone on its side: the draft on the left, the readout and the step buttons on the
+   right, so the step buttons stay big and the draft keeps the height. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .screen.companion {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "top top"
+      "tabs readout"
+      "canvas readout"
+      "canvas steps";
+  }
+
+  .screen.companion > .top-bar {
+    grid-area: top;
+    min-height: 56px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .screen.companion .companion-body {
+    display: contents;
+  }
+
+  .screen.companion .tabs {
+    grid-area: tabs;
+  }
+
+  .screen.companion .draft-canvas {
+    grid-area: canvas;
+  }
+
+  .screen.companion .readout {
+    grid-area: readout;
+    overflow-y: auto;
+    border-top: none;
+    border-left: 1px solid var(--color-rule-strong);
+  }
+
+  .screen.companion .step-bar {
+    grid-area: steps;
+    border-left: 1px solid var(--color-rule-strong);
+  }
+
+  .screen.companion .button.step {
+    min-height: 72px;
+  }
+
+  .readout-big {
+    font-size: 1.5rem;
+  }
+}
+
+/* The companion's More menu: wide enough to cover the Weaving and Threading row under it. */
+#companion-more {
+  min-width: min(20rem, calc(100vw - 32px));
+}

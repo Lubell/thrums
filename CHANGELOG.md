@@ -2,7 +2,18 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
-## Stage M2: viewer (awaiting review)
+## Stage M3: loom companion (awaiting review)
+
+- **Companion screen** (`web/src/views/Companion.tsx`, `web/src/companion/`): Weaving and Threading, the current pick or end highlighted across the draft, a large readout (pick number, treadle or shafts to lift or lower, weft or warp color as a swatch, "Pick 7 of 24 in the repeat, repeat 3"), and big Previous and Next buttons at the bottom. Steps wrap around. Threading steps one end, 4 ends or 8 ends at a time.
+- **Keys and pedals:** arrows, Page Up and Page Down, Space, Enter and Backspace step; Settings, "At the loom", adds keys by pressing them and resets them.
+- **Repeat awareness:** an optional sound and (on Android) vibration at the end of each repeat.
+- **Screen kept awake** while the companion is open (Screen Wake Lock), released when leaving.
+- **Place remembered** per draft (content hash and file name), kept through reloads and closing the tab; a draft left at the loom reopens there. Start over asks first.
+- **Opening it:** Weave on each library entry (one tap) and "Weave at the loom" in the viewer's More.
+- **Budgets:** one step 3 ms of work (budget 16 ms; 18 ms from key to screen); reopening a draft at the loom without Python 0.16 s (1.5 s).
+- **Tests:** 14 unit tests of the companion's logic (both conventions, liftplan, sinking shed, groups, wraparound); 12 e2e tests (stepping and wraparound, liftplan and treadle drafts, both conventions giving the same picks, threading groups, keys and pedals, the place after a reload, a closed tab and from the library, Start over and Cancel, wake lock, the repeat signal, a phone on its side, the back button, turning the phone, double taps); the companion screens in the interface rules and tap budgets; 12 new snapshot images. The library, delete question and Settings images changed (the Weave buttons and the "At the loom" section); no viewer or desktop image changed.
+
+## Stage M2: viewer (approved 2026-12-18)
 
 - **Library** (`web/src/views/LibraryScreen.tsx`, `web/src/library.ts`): add .thrums and .wif files from the phone, kept on the device (OPFS, IndexedDB fallback), with a thumbnail, the loom line and when each was last opened; the same file twice is caught; delete asks first. Adding a draft opens it.
 - **Viewer** (`web/src/views/Viewer.tsx`, `web/src/render/`): a canvas port of the desktop's renderer, Black and white, Color and Thread drawdowns, all drafting layouts, Light and Evening, pinch and drag, Whole draft, and More (the draft's size, Zoom out, Zoom in). Phone portrait shows one part at a time with an overview strip; landscape and tablets show the whole draft. The tie-up notation label shows when the layout's filled cells differ from the loom's shed.

@@ -1,0 +1,318 @@
+// The loom companion (MOBILE-SPEC section 6, stage M3): stepping, wraparound, treadle
+// and liftplan drafts, both drafting layouts, keys and pedals, and the remembered place.
+import { expect, test, type Page } from "@playwright/test";
+import { join } from "node:path";
+import { OFFLINE, LIFTPLAN_WIF, addDraft, painted, toLibrary } from "./helpers";
+import { DRAFTS } from "./setup";
+
+test.skip(OFFLINE, "skipped: no network (Pyodide's packages were not downloaded)");
+
+const POINT_TWILL = join(DRAFTS, "Point twill.thrums");
+const SINKING_TWILL = join(DRAFTS, "Sinking twill.thrums");
+
+const readout = (page: Page) => page.locator(".readout");
+const next = (page: Page) => page.getByRole("button", { name: /^Next/ }).click();
+const previous = (page: Page) =>
+  page.getByRole("button", { name: /^(Previous pick|Back)$/ }).click();
+
+async function weave(page: Page, file: string): Promise<void> {
+  await addDraft(page, file);
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Weave at the loom" }).click();
+  await painted(page);
+}
+
+/** Point twill: treadles 1, 2, 3, 4 in turn; treadle t lifts shafts t and t+1 (4 and 1). */
+const POINT_TWILL_PICKS = [
+  ["Treadle 1", "Lift shafts 1 and 2"],
+  ["Treadle 2", "Lift shafts 2 and 3"],
+  ["Treadle 3", "Lift shafts 3 and 4"],
+  ["Treadle 4", "Lift shafts 1 and 4"],
+];
+
+test("steps pick by pick, and goes round from the last pick to the first", async ({ page }) => {
+  await page.goto("/");
+  await weave(page, POINT_TWILL);
+  await expect(readout(page)).toContainText("Pick 1 of 64");
+  for (let pick = 1; pick <= 8; pick++) {
+    const [treadle, shafts] = POINT_TWILL_PICKS[(pick - 1) % 4] ?? [];
+    await expect(readout(page)).toContainText(`Pick ${String(pick)} of 64`);
+    await expect(page.locator(".readout-big")).toHaveText(treadle ?? "");
+    await expect(page.locator(".readout-small")).toHaveText(shafts ?? "");
+    await next(page);
+  }
+  await expect(readout(page)).toContainText("Pick 1 of 4 in the repeat, repeat 3");
+  await previous(page);
+  await expect(readout(page)).toContainText("Pick 8 of 64");
+  // Round the end of the draft, both ways.
+  for (let i = 0; i < 8; i++) await previous(page);
+  await expect(readout(page)).toContainText("Pick 64 of 64");
+  await expect(readout(page)).toContainText("repeat 16");
+  await next(page);
+  await expect(readout(page)).toContainText("Pick 1 of 64");
+});
+
+test("a liftplan draft names the shafts to lift", async ({ page }) => {
+  await page.goto("/");
+  await weave(page, LIFTPLAN_WIF);
+  await expect(page.locator(".readout-big")).toHaveText("Lift shaft 1");
+  await expect(page.locator(".readout-small")).toHaveCount(0);
+  await next(page);
+  await expect(readout(page)).toContainText("Pick 2 of 2");
+  await expect(page.locator(".readout-big")).toHaveText("Lift shaft 2");
+  await next(page);
+  await expect(readout(page)).toContainText("Pick 1 of 2");
+});
+
+test("a sinking-shed loom lowers its shafts", async ({ page }) => {
+  await page.goto("/");
+  await weave(page, SINKING_TWILL);
+  await expect(page.locator(".readout-big")).toHaveText(/^Treadle/);
+  await expect(page.locator(".readout-small")).toHaveText(/^Lower shafts? /);
+});
+
+test("threading names each end's shaft, one end or a group at a time", async ({ page }) => {
+  await page.goto("/");
+  await weave(page, POINT_TWILL);
+  await page.getByRole("button", { name: "Threading", exact: true }).click();
+  // Point twill threads 1, 2, 3, 4, 3, 2 and over again.
+  const shafts = [1, 2, 3, 4, 3, 2, 1];
+  for (let end = 1; end <= 7; end++) {
+    await expect(readout(page)).toContainText(`End ${String(end)} of 48`);
+    await expect(page.locator(".readout-big")).toHaveText(`Shaft ${String(shafts[end - 1])}`);
+    await next(page);
+  }
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "4 ends" }).click();
+  await page.getByRole("button", { name: "Close" }).click();
+  // End 8 is in the group of ends 5 to 8.
+  await expect(readout(page)).toContainText("Ends 5 to 8 of 48");
+  await expect(page.locator(".readout-ends li")).toHaveText([
+    "End 5 shaft 3",
+    "End 6 shaft 2",
+    "End 7 shaft 1",
+    "End 8 shaft 2",
+  ]);
+  await next(page);
+  await expect(readout(page)).toContainText("Ends 9 to 12 of 48");
+  await previous(page);
+  await previous(page);
+  await expect(readout(page)).toContainText("Ends 1 to 4 of 48");
+  await previous(page);
+  await expect(readout(page)).toContainText("Ends 45 to 48 of 48");
+  // Weaving keeps its own place.
+  await page.getByRole("button", { name: "Weaving", exact: true }).click();
+  await expect(readout(page)).toContainText("Pick 1 of 64");
+});
+
+test("the same picks and ends in the American and the European layout", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await addDraft(page, POINT_TWILL);
+  await toLibrary(page);
+  const seen: string[][] = [];
+  for (const layout of ["american", "european"]) {
+    // A new page each time: a reload would come back to the companion.
+    const p = await context.newPage();
+    await p.goto("/");
+    await p.evaluate((layout) => {
+      localStorage.clear();
+      localStorage.setItem("thrums.settings", JSON.stringify({ layout }));
+    }, layout);
+    await p.reload();
+    await p.getByRole("button", { name: 'Weave "Point twill" at the loom' }).click();
+    await painted(p);
+    const texts: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      texts.push(await readout(p).innerText());
+      await next(p);
+    }
+    await p.getByRole("button", { name: "Threading", exact: true }).click();
+    for (let i = 0; i < 6; i++) {
+      texts.push(await readout(p).innerText());
+      await next(p);
+    }
+    seen.push(texts);
+    await p.close();
+  }
+  expect(seen[0]?.[0]).toContain("Pick 1 of 64");
+  expect(seen[1]).toEqual(seen[0]);
+});
+
+test("keys and pedals step, and new keys can be added", async ({ page }) => {
+  await page.goto("/");
+  await weave(page, POINT_TWILL);
+  for (const key of ["PageDown", "ArrowRight", "ArrowDown", "Space", "Enter"]) {
+    await page.locator("body").press(key);
+  }
+  await expect(readout(page)).toContainText("Pick 6 of 64");
+  for (const key of ["PageUp", "ArrowLeft"]) await page.locator("body").press(key);
+  await expect(readout(page)).toContainText("Pick 4 of 64");
+  // With the canvas focused too: its own arrow keys pan, so the step keys win.
+  await page.locator(".draft-canvas").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(readout(page)).toContainText("Pick 5 of 64");
+  // A pedal that sends B: added as a Next key in Settings.
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Add a key for next" }).click();
+  await expect(page.getByText("Press the key or pedal now.")).toBeVisible();
+  await page.keyboard.press("b");
+  await expect(
+    page.getByText("Next: Right arrow, Down arrow, Page Down, Space, Enter, B"),
+  ).toBeVisible();
+  await page.goBack();
+  await painted(page);
+  await page.keyboard.press("b");
+  await expect(readout(page)).toContainText("Pick 6 of 64");
+});
+
+test("the place is remembered: after a reload, a closed tab, and from the library", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await weave(page, POINT_TWILL);
+  for (let i = 0; i < 4; i++) await next(page);
+  await expect(readout(page)).toContainText("Pick 5 of 64");
+  await page.reload();
+  await painted(page);
+  await expect(readout(page)).toContainText("Pick 5 of 64");
+  // Closed at the loom: the draft opens in the companion again, at the same pick.
+  await page.close();
+  const again = await context.newPage();
+  await again.goto("/");
+  await again.locator(".entry-open").first().click();
+  await painted(again);
+  await expect(readout(again)).toContainText("Pick 5 of 64");
+  // Left through Draft: it opens in the viewer, and Weave goes back to the same pick.
+  await again.getByRole("button", { name: "Draft", exact: true }).click();
+  await expect(again.getByRole("button", { name: "Whole draft" })).toBeVisible();
+  await toLibrary(again);
+  await again.locator(".entry-open").first().click();
+  await painted(again);
+  await expect(again.getByRole("button", { name: "Whole draft" })).toBeVisible();
+  await toLibrary(again);
+  await again.getByRole("button", { name: 'Weave "Point twill" at the loom' }).click();
+  await painted(again);
+  await expect(readout(again)).toContainText("Pick 5 of 64");
+  // Start over asks first; Cancel keeps the place.
+  await again.getByRole("button", { name: "More" }).click();
+  await again.getByRole("button", { name: "Start over" }).click();
+  await again.getByRole("button", { name: "Cancel" }).click();
+  await expect(readout(again)).toContainText("Pick 5 of 64");
+  await again.getByRole("button", { name: "Start over" }).click();
+  await again
+    .getByRole("group", { name: "More" })
+    .getByRole("button", { name: "Start over" })
+    .click();
+  await expect(readout(again)).toContainText("Pick 1 of 64");
+});
+
+test("the screen stays on while the companion is open", async ({ page }) => {
+  // Headless Chromium refuses wake locks, so a stand-in records what the app asks for.
+  await page.addInitScript(() => {
+    const log: string[] = [];
+    (window as unknown as { wakeLog: string[] }).wakeLog = log;
+    Object.defineProperty(navigator, "wakeLock", {
+      value: {
+        request: (type: string) => {
+          log.push(`request ${type}`);
+          const sentinel = new EventTarget() as EventTarget & { release: () => Promise<void> };
+          sentinel.release = () => {
+            log.push("release");
+            sentinel.dispatchEvent(new Event("release"));
+            return Promise.resolve();
+          };
+          (window as unknown as { wakeSentinel: typeof sentinel }).wakeSentinel = sentinel;
+          return Promise.resolve(sentinel);
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await weave(page, POINT_TWILL);
+  const log = () => page.evaluate(() => (window as unknown as { wakeLog: string[] }).wakeLog);
+  await expect.poll(log).toEqual(["request screen"]);
+  await page.getByRole("button", { name: "More" }).click();
+  await expect(page.getByRole("group", { name: "More" })).toContainText(
+    "The screen stays on while this is open.",
+  );
+  await page.getByRole("button", { name: "Close" }).click();
+  // The browser lets the lock go when the page is hidden; coming back asks again.
+  await page.evaluate(async () => {
+    const w = window as unknown as { wakeSentinel: { release: () => Promise<void> } };
+    await w.wakeSentinel.release();
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(log).toEqual(["request screen", "release", "request screen"]);
+  await page.getByRole("button", { name: "Draft", exact: true }).click();
+  await expect.poll(log).toEqual(["request screen", "release", "request screen", "release"]);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.dataset.wakeLock ?? ""))
+    .toBe("");
+});
+
+test("the end of each repeat is signaled when stepping past it", async ({ page }) => {
+  await page.goto("/");
+  await weave(page, POINT_TWILL);
+  const ended = () => page.evaluate(() => document.documentElement.dataset.repeatEnded ?? "0");
+  for (let i = 0; i < 3; i++) await next(page);
+  expect(await ended()).toBe("0");
+  await next(page);
+  expect(await ended()).toBe("1");
+  await expect(readout(page)).toContainText("Pick 1 of 4 in the repeat, repeat 2");
+});
+
+test("a phone on its side keeps the draft, the readout and big step buttons", async ({ page }) => {
+  await page.setViewportSize({ width: 839, height: 360 });
+  await page.goto("/");
+  await weave(page, POINT_TWILL);
+  const room = await page.evaluate(() => {
+    const box = (s: string) => document.querySelector(s)?.getBoundingClientRect();
+    return {
+      canvas: box(".draft-canvas")?.height ?? 0,
+      next: box(".button.step.primary")?.height ?? 0,
+      wide: document.documentElement.scrollWidth - window.innerWidth,
+      tall: document.documentElement.scrollHeight - window.innerHeight,
+    };
+  });
+  expect(room.canvas).toBeGreaterThan(200);
+  expect(room.next).toBeGreaterThanOrEqual(72);
+  expect(room.wide).toBeLessThanOrEqual(0);
+  expect(room.tall).toBeLessThanOrEqual(0);
+});
+
+test("the phone's back button and turning the phone keep the place", async ({ page }) => {
+  await page.goto("/");
+  await weave(page, POINT_TWILL);
+  for (let i = 0; i < 2; i++) await next(page);
+  // Turned on its side and back, mid-task.
+  await page.setViewportSize({ width: 839, height: 360 });
+  await expect(readout(page)).toContainText("Pick 3 of 64");
+  await next(page);
+  await page.setViewportSize({ width: 412, height: 839 });
+  await expect(readout(page)).toContainText("Pick 4 of 64");
+  // Back goes to the draft; Weave at the loom comes back to the same pick.
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Whole draft" })).toBeVisible();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Weave at the loom" }).click();
+  await expect(readout(page)).toContainText("Pick 4 of 64");
+});
+
+test("a quick double tap on Next steps twice and does not zoom the page", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "taps are on a phone");
+  await page.goto("/");
+  await weave(page, POINT_TWILL);
+  const button = page.getByRole("button", { name: "Next pick" });
+  await button.tap();
+  await button.tap();
+  await expect(readout(page)).toContainText("Pick 3 of 64");
+  expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
+});

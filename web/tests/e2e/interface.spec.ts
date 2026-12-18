@@ -226,6 +226,29 @@ async function everyScreen(page: Page, found: Map<string, Problems>): Promise<vo
   }
   await check("viewer, thread drawdown");
   await page.getByRole("button", { name: "Black and white", exact: true }).click();
+  // The loom companion (stage M3), in each of its states.
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Weave at the loom" }).click();
+  await painted(page);
+  await check("companion, weaving");
+  await page.getByRole("button", { name: "More" }).click();
+  await check("companion, More");
+  await page.getByRole("button", { name: "Start over" }).click();
+  await check("companion, start over question");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Threading", exact: true }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "4 ends" }).click();
+  await check("companion, threading, More");
+  await page.getByRole("button", { name: "Close" }).click();
+  await check("companion, threading by 4 ends");
+  await page.setViewportSize({ width: 839, height: 360 });
+  await check("companion, on its side");
+  if (size) await page.setViewportSize(size);
+  await page.getByRole("button", { name: "Weaving", exact: true }).click();
+  await page.getByRole("button", { name: "Draft", exact: true }).click();
+  await painted(page);
   await toLibrary(page);
   await page.getByRole("button", { name: 'Delete "Format fixture"' }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -242,6 +265,9 @@ async function everyScreen(page: Page, found: Map<string, Problems>): Promise<vo
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Custom" }).click();
   await check("settings, custom layout");
+  await page.getByRole("button", { name: "Add a key for next" }).click();
+  await check("settings, waiting for a key");
+  await page.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "American" }).click();
   await toLibrary(page);
 }

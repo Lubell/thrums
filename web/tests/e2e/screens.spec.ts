@@ -1,4 +1,4 @@
-// MOBILE-SPEC stage M2: snapshots of every screen in the light and evening themes, on a
+// MOBILE-SPEC stages M2 and M3: snapshots of every screen in the light and evening themes, on a
 // phone and a tablet. They change only with `npx playwright test --update-snapshots`,
 // after looking at the difference.
 import { join } from "node:path";
@@ -65,6 +65,29 @@ for (const theme of ["light", "dark"] as const) {
     await forgetPaint(page);
     await toLibrary(page);
     await shot(page, `${label}-library`);
+
+    // The loom companion (stage M3): weaving at pick 7, and threading by 4 ends.
+    await page.getByRole("button", { name: 'Weave "Point twill" at the loom' }).click();
+    await painted(page);
+    for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "Next pick" }).click();
+    await expect(page.locator(".readout")).toContainText("Pick 7 of 64");
+    await shot(page, `${label}-companion-weaving`);
+    await page.getByRole("button", { name: "Threading", exact: true }).click();
+    await page.getByRole("button", { name: "More" }).click();
+    await page.getByRole("button", { name: "4 ends" }).click();
+    await shot(page, `${label}-companion-more`);
+    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(page.locator(".readout")).toContainText("Ends 5 to 8 of 48");
+    await shot(page, `${label}-companion-threading`);
+    await page.getByRole("button", { name: "More" }).click();
+    await page.getByRole("button", { name: "One end" }).click();
+    await page.getByRole("button", { name: "Close" }).click();
+    await forgetPaint(page);
+    await page.getByRole("button", { name: "Draft", exact: true }).click();
+    await painted(page);
+    await forgetPaint(page);
+    await toLibrary(page);
 
     await page.getByRole("button", { name: 'Delete "Point twill"' }).click();
     await expect(page.getByRole("dialog")).toBeVisible();

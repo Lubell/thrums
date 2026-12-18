@@ -98,3 +98,44 @@ export function keepCenter(view: View2D, before: Size, after: Size): View2D {
     y: view.y + (after.height - before.height) / 2,
   };
 }
+
+/**
+ * The loom companion: keeps the current pick (a displayed ``row``) a little above the
+ * middle, with the treadling or liftplan beside it on screen; or the current end (a
+ * displayed ``col``) in the middle across, with its threading on screen.
+ */
+export function follow(
+  layout: Layout,
+  place: { row: number } | { col: number },
+  canvas: Size,
+  cell: number,
+): View2D {
+  const dd = layout.blocks.drawdown;
+  if (!dd) return { cell, x: 0, y: 0 };
+  const room = 3;
+  const wide = layout.width * cell <= canvas.width;
+  const tall = layout.height * cell <= canvas.height;
+  let x: number;
+  let y: number;
+  if ("row" in place) {
+    y = tall
+      ? (canvas.height - layout.height * cell) / 2
+      : canvas.height * 0.4 - (dd.y + place.row + 0.5) * cell;
+    const beside = [layout.blocks.treadling, layout.blocks.liftplan, layout.blocks.weft_colors]
+      .filter((b) => b !== undefined)
+      .map((b) => b.x + b.cols);
+    const right = Math.max(dd.x + dd.cols, ...beside);
+    x = wide ? (canvas.width - layout.width * cell) / 2 : canvas.width - (right + room) * cell;
+  } else {
+    x = wide
+      ? (canvas.width - layout.width * cell) / 2
+      : canvas.width / 2 - (dd.x + place.col + 0.5) * cell;
+    const threading = layout.blocks.threading;
+    y = tall
+      ? (canvas.height - layout.height * cell) / 2
+      : threading
+        ? focusOn(layout, "threading", canvas, cell).y
+        : 0;
+  }
+  return clampOffset({ cell, x, y }, layout, canvas);
+}

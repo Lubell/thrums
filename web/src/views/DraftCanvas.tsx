@@ -32,6 +32,8 @@ export interface DraftCanvasProps {
   /** Called after each paint, with how long it took (ms). */
   onPainted?: (ms: number) => void;
   label: string;
+  /** Keys the canvas leaves alone (the loom companion's step keys). */
+  ignoreKeys?: string[];
 }
 
 export function DraftCanvas(props: DraftCanvasProps) {
@@ -150,6 +152,7 @@ export function DraftCanvas(props: DraftCanvasProps) {
     }
   };
   const onKeyDown = (event: KeyboardEvent) => {
+    if (latest.current.ignoreKeys?.includes(event.key)) return;
     const view = latest.current.view;
     const step = view.cell * 4;
     const moves: Record<string, () => View2D> = {

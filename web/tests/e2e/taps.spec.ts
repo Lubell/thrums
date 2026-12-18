@@ -15,6 +15,10 @@ const TAP_BUDGETS = {
   "go back to the library": 1,
   "switch to evening colors": 2,
   "delete a draft": 2,
+  // The loom companion (stage M3).
+  "weave a draft from the library": 1,
+  "step to the next pick": 1,
+  "start threading at the loom": 1,
 } as const;
 
 class Taps {
@@ -83,6 +87,20 @@ test("the core tasks fit their tap budgets", async ({ page, isMobile }) => {
       .poll(() => page.evaluate(() => document.documentElement.dataset.theme))
       .toBe("dark");
   });
+  await toLibrary(page);
+  await task(page, "weave a draft from the library", async (t) => {
+    await t.tap(page.getByRole("button", { name: 'Weave "Format fixture" at the loom' }));
+    await expect(page.getByText("Pick 1 of 4")).toBeVisible();
+  });
+  await task(page, "step to the next pick", async (t) => {
+    await t.tap(page.getByRole("button", { name: "Next pick" }));
+    await expect(page.getByText("Pick 2 of 4")).toBeVisible();
+  });
+  await task(page, "start threading at the loom", async (t) => {
+    await t.tap(page.getByRole("button", { name: "Threading", exact: true }));
+    await expect(page.getByText("End 1 of 6")).toBeVisible();
+  });
+  await page.getByRole("button", { name: "Draft", exact: true }).click();
   await toLibrary(page);
   await task(page, "delete a draft", async (t) => {
     await t.tap(page.getByRole("button", { name: 'Delete "Format fixture"' }));
