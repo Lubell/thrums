@@ -780,3 +780,10 @@ The user's rule, binding for every Thrums file format from now on:
 
 1. **Released together (the user's decision):** main, with the updated user guide, and the tag `desktop-v0.9.1` are pushed one right after the other, so the guide and the app match.
 2. **Release notes** are kept in `docs/releases/VERSION.md`, in plain language, approved by the user before the tag. The release workflow puts that file on the GitHub release; without one it falls back to a line pointing to CHANGELOG.md.
+
+## 2026-12-18: Send Feedback arrived half decoded (fix-feedback-email)
+
+1. **Found by the user in 0.9.1** (Linux Mint 21, Thunderbird): the email had `%3F` and `%0A` where question marks and line breaks belong. The link was right. On a desktop with a portal, Qt 6.12's `QDesktopServices.openUrl` reads the message out of the link itself and decodes only its spaces before handing it to the portal (confirmed with a stand-in portal on a private bus, which received exactly the user's text).
+2. **Email links go to `xdg-open`** (`thrums/ui/mail.py`), which passes the whole link on for the email program to decode. Web pages, files and folders still open through Qt.
+3. **No email program:** if `xdg-open` is missing or reports failure within 2 seconds, Thrums shows the address, as the guide says.
+4. **The test** checks what the email program receives, with a stand-in `xdg-open`, not only the link Thrums makes, which is why 0.9.1's tests missed this.
