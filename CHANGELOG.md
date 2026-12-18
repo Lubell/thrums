@@ -2,7 +2,11 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
-## Desktop: feedback emails readable (fix-feedback-email, awaiting approval)
+## Desktop release 0.9.2 (beta)
+
+- The version is 0.9.2, with the fix below. Release notes for users: `docs/releases/0.9.2.md`.
+
+## Desktop: feedback emails readable (fix-feedback-email)
 
 - Help > Send Feedback: the email's question marks and line breaks arrive as such, not as `%3F` and `%0A` (found in 0.9.1). Email links now go to `xdg-open` instead of through Qt, which decoded them only in part. New `tests/ui/test_mail.py` checks what the email program receives.
 

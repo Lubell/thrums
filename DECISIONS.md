@@ -787,3 +787,5 @@ The user's rule, binding for every Thrums file format from now on:
 2. **Email links go to `xdg-open`** (`thrums/ui/mail.py`), which passes the whole link on for the email program to decode. Web pages, files and folders still open through Qt.
 3. **No email program:** if `xdg-open` is missing or reports failure within 2 seconds, Thrums shows the address, as the guide says.
 4. **The test** checks what the email program receives, with a stand-in `xdg-open`, not only the link Thrums makes, which is why 0.9.1's tests missed this.
+5. **Tried by the user** with the real Thunderbird: the email reads correctly. The user then approved merging and releasing it as 0.9.2.
+6. **"0 (liftplan)" stays** as the treadle count of a liftplan loom (the user's decision, after asking whether 0 treadles is viable: it is, since a liftplan has no treadles).
