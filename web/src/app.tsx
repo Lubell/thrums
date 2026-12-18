@@ -1,17 +1,24 @@
-// The app's screens (MOBILE-SPEC stage M2): the library, the viewer and settings. Each
+// The app's screens (MOBILE-SPEC stages M2 and M3): the library, the viewer, the loom
+// companion and settings. Each
 // screen is a browser history entry, so the phone's back button goes back, and a
 // reload comes back to the same screen.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { BridgeClient, Download } from "./bridge/client";
+import { leftInCompanion, positionKey } from "./companion/position";
 import { Library, type DraftEntry } from "./library";
 import type { ThemeData } from "./render/paint";
 import { conventionOf, TEXT_SCALES, useSettings } from "./settings";
 import { THEMES, applyTheme, systemTheme } from "./theme";
 import { LibraryScreen, type Notice } from "./views/LibraryScreen";
+import { Companion } from "./views/Companion";
 import { SettingsScreen } from "./views/SettingsScreen";
 import { Viewer } from "./views/Viewer";
 
-type Screen = { screen: "library" } | { screen: "viewer"; id: string } | { screen: "settings" };
+type Screen =
+  | { screen: "library" }
+  | { screen: "viewer"; id: string }
+  | { screen: "companion"; id: string }
+  | { screen: "settings" };
 
 /** How many of the app's own screens are behind this one in the browser's history. */
 function depthOf(state: unknown): number {
@@ -22,6 +29,8 @@ function depthOf(state: unknown): number {
 function screenOf(state: unknown): Screen {
   const s = state as Partial<{ screen: string; id: string }> | null;
   if (s?.screen === "viewer" && typeof s.id === "string") return { screen: "viewer", id: s.id };
+  if (s?.screen === "companion" && typeof s.id === "string")
+    return { screen: "companion", id: s.id };
   if (s?.screen === "settings") return { screen: "settings" };
   return { screen: "library" };
 }
@@ -117,9 +126,11 @@ export function App({ bridge }: { bridge: BridgeClient }) {
     };
   }, []);
 
-  // A viewer restored after a reload finds its draft again (or goes back to the library).
+  // A viewer or companion restored after a reload finds its draft again (or goes back to
+  // the library).
   useEffect(() => {
-    if (screen.screen !== "viewer" || entry?.id === screen.id) return;
+    if (screen.screen !== "viewer" && screen.screen !== "companion") return;
+    if (entry?.id === screen.id) return;
     void library.list().then((entries) => {
       const found = entries.find((e) => e.id === screen.id);
       if (found) setEntry(found);
@@ -130,8 +141,9 @@ export function App({ bridge }: { bridge: BridgeClient }) {
     });
   }, [screen, entry, library]);
 
-  const go = (next: Screen) => {
-    history.pushState({ ...next, depth: depthOf(history.state) + 1 }, "");
+  /** A new screen; ``from`` names the one it was opened from, if that matters for Back. */
+  const go = (next: Screen, from?: string) => {
+    history.pushState({ ...next, from, depth: depthOf(history.state) + 1 }, "");
     setScreen(next);
   };
   // The app's own way back: a step back in the browser's history when the screen before
@@ -147,7 +159,39 @@ export function App({ bridge }: { bridge: BridgeClient }) {
     }
   };
 
-  if (screen.screen === "settings") return <SettingsScreen settings={settings} onBack={back} />;
+  if (screen.screen === "settings") {
+    // Its back button names where it goes: the draft it was opened from, or the library.
+    const from = (history.state as { from?: string } | null)?.from;
+    const backTo = from === "viewer" || from === "companion" ? "Draft" : "Library";
+    return <SettingsScreen settings={settings} backLabel={backTo} onBack={back} />;
+  }
+  if (screen.screen === "companion") {
+    if (!entry || entry.id !== screen.id) return <p role="status">Opening the draft.</p>;
+    return (
+      <Companion
+        library={library}
+        entry={entry}
+        settings={settings}
+        theme={theme}
+        onBack={() => {
+          // Back to this draft's viewer: a step back when the viewer is the screen before,
+          // else the viewer takes the companion's place.
+          const before = (history.state as { from?: unknown } | null)?.from;
+          if (before === "viewer") back();
+          else {
+            history.replaceState(
+              { screen: "viewer", id: entry.id, depth: depthOf(history.state) },
+              "",
+            );
+            setScreen({ screen: "viewer", id: entry.id });
+          }
+        }}
+        onSettings={() => {
+          go({ screen: "settings" }, "companion");
+        }}
+      />
+    );
+  }
   if (screen.screen === "viewer") {
     if (!entry || entry.id !== screen.id) return <p role="status">Opening the draft.</p>;
     return (
@@ -160,7 +204,10 @@ export function App({ bridge }: { bridge: BridgeClient }) {
         download={download}
         onBack={back}
         onSettings={() => {
-          go({ screen: "settings" });
+          go({ screen: "settings" }, "viewer");
+        }}
+        onWeave={() => {
+          go({ screen: "companion", id: entry.id }, "viewer");
         }}
       />
     );
@@ -175,7 +222,13 @@ export function App({ bridge }: { bridge: BridgeClient }) {
       onNotice={setNotice}
       onOpen={(chosen) => {
         setEntry(chosen);
-        go({ screen: "viewer", id: chosen.id });
+        // A draft left in the companion (at the loom) opens there again.
+        const there = leftInCompanion(positionKey(chosen.hash, chosen.name));
+        go({ screen: there ? "companion" : "viewer", id: chosen.id });
+      }}
+      onWeave={(chosen) => {
+        setEntry(chosen);
+        go({ screen: "companion", id: chosen.id });
       }}
       onSettings={() => {
         go({ screen: "settings" });

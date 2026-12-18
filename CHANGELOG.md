@@ -2,6 +2,21 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
+## Stage M3: loom companion (awaiting review)
+
+- **Companion screen** (`web/src/views/Companion.tsx`, `web/src/companion/`): Weaving and Threading, the current pick or end highlighted across the draft, a large readout (pick number, treadle or shafts to lift or lower, weft or warp color as a swatch, "Pick 7 of 24 in the repeat, repeat 3"), and big Previous and Next buttons at the bottom. Steps wrap around. Threading steps one end, 4 ends or 8 ends at a time.
+- **Keys and pedals:** arrows, Page Up and Page Down, Space, Enter and Backspace step; Settings, "At the loom", adds keys by pressing them and resets them.
+- **Repeat awareness:** an optional sound and (on Android) vibration at the end of each repeat.
+- **Screen kept awake** while the companion is open (Screen Wake Lock), released when leaving.
+- **Place remembered** per draft (content hash and file name), kept through reloads and closing the tab; a draft left at the loom reopens there. Start over asks first.
+- **Opening it:** Weave on each library entry and in the viewer (one tap each): in the top bar where it fits, floating over the draft's corner on a phone standing up, and in More on a phone on its side.
+- **Double steps:** a second tap on Previous or Next within 0.4 s is ignored, so a shaky double tap steps once; a second key or pedal press in the same direction within 0.25 s is ignored, for pedals that bounce.
+- **Budgets:** one step 3 ms of work (budget 16 ms; 18 ms from key to screen); reopening a draft at the loom without Python 0.16 s (1.5 s).
+- **Speed budgets on shared machines:** the repaint and loom step budgets try a step that is over budget again, up to 5 tries, and take the best, as the desktop's speed tests do; the budgets are unchanged.
+- **The see-through Weave button** is measured over the real draft behind its label, in both themes, at all three text sizes and in all three drawdowns: at least 7.68:1 (rule 4.5:1).
+- **Tests:** 14 unit tests of the companion's logic (both conventions, liftplan, sinking shed, groups, wraparound); 13 e2e tests (stepping and wraparound, liftplan and treadle drafts, both conventions giving the same picks, threading groups, keys and pedals, the place after a reload, a closed tab and from the library, Start over and Cancel, wake lock, the repeat signal, a phone on its side, the back button, turning the phone, double taps, Settings from the loom); the interface rules now also check that every button label fits inside its button; the companion screens in the interface rules and tap budgets; 12 new snapshot images. The library, delete question and Settings images changed (the Weave buttons and the "At the loom" section); no viewer or desktop image changed.
+- **Persona walkthroughs** on a phone (stepwise driver, run by the coding agent; findings in DECISIONS 2026-12-18, M3 item 13): all three reached pick 5 and named treadle 1, in 8, 12 and 9 steps. Fixed: "Previous pick" cut off at Larger text (the buttons now say Previous and Next), a larger pick number, how to keep the screen on, Settings' back button naming the draft, more room between Weave and Delete. Then, as the user decided: Weave in the viewer itself, and double taps step once.
+
 ## Desktop: Black and white cloth dark on light in Evening (desktop-ink-evening)
 
 - The desktop's Black and white drawdown (`thrums/ui/render.py`, on screen, in `thrums render` and in image, SVG and PDF export) draws the cloth in the Light theme's ink, paper and rules in every theme, so raised warp is dark in Evening too, as in the web app since M2 (DECISIONS 2026-12-18). The threading, tie-up and treadling keep Evening's cream marks.

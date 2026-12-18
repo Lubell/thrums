@@ -42,6 +42,12 @@ export interface RenderOptions {
   grain: boolean;
   /** Settings, Text size (1, 1.25 or 1.5): the numbers beside the grids grow with it. */
   textScale?: number;
+  /**
+   * The loom companion's place: displayed pick rows (across the drawdown, treadling or
+   * liftplan and weft colors) and displayed end columns (down the warp colors,
+   * threading and drawdown), outlined in the accent color.
+   */
+  current?: { rows: number[]; cols: number[] };
 }
 
 export const DEFAULT_OPTIONS: RenderOptions = {
@@ -272,7 +278,63 @@ class Painter {
       this.swatches(b.warp_colors, v.warp_colors, true);
       this.swatches(b.weft_colors, v.weft_colors, false);
     }
+    if (this.opt.current) this.current(this.opt.current);
     if (b.shaft_numbers && this.s >= MIN_CELL_FOR_NUMBERS) this.numbers();
+    ctx.restore();
+  }
+
+  /** Contiguous runs of displayed indices, as [first, last]. */
+  static runs(indices: number[]): [number, number][] {
+    const sorted = [...new Set(indices)].sort((a, b) => a - b);
+    const out: [number, number][] = [];
+    for (const i of sorted) {
+      const last = out[out.length - 1];
+      if (last && i === last[1] + 1) last[1] = i;
+      else out.push([i, i]);
+    }
+    return out;
+  }
+
+  /** The companion's pick (a band across) or ends (a band down), outlined. */
+  current({ rows, cols }: { rows: number[]; cols: number[] }): void {
+    const b = this.layout.blocks;
+    const across = [b.drawdown, b.treadling, b.liftplan, b.weft_colors].filter(
+      (x): x is Block => x !== undefined && x.rows > 0,
+    );
+    const down = [b.warp_colors, b.threading, b.drawdown].filter(
+      (x): x is Block => x !== undefined && x.cols > 0,
+    );
+    const s = this.s;
+    const boxes: { x: number; y: number; w: number; h: number }[] = [];
+    if (across.length > 0 && b.drawdown) {
+      const left = Math.min(...across.map((x) => this.blockRect(x).x));
+      const right = Math.max(...across.map((x) => this.blockRect(x).x + x.cols * s));
+      const top = this.blockRect(b.drawdown).y;
+      for (const [r0, r1] of Painter.runs(rows)) {
+        boxes.push({ x: left, y: top + r0 * s, w: right - left, h: (r1 - r0 + 1) * s });
+      }
+    }
+    if (down.length > 0 && b.drawdown) {
+      const top = Math.min(...down.map((x) => this.blockRect(x).y));
+      const bottom = Math.max(...down.map((x) => this.blockRect(x).y + x.rows * s));
+      const left = this.blockRect(b.drawdown).x;
+      for (const [c0, c1] of Painter.runs(cols)) {
+        boxes.push({ x: left + c0 * s, y: top, w: (c1 - c0 + 1) * s, h: bottom - top });
+      }
+    }
+    const { ctx } = this;
+    const outer = Math.max(2, this.snap(3));
+    const inner = 1;
+    ctx.save();
+    for (const box of boxes) {
+      // A paper line just inside the accent, so the outline shows on any cloth color.
+      ctx.strokeStyle = this.c.paper;
+      ctx.lineWidth = inner;
+      ctx.strokeRect(box.x + inner / 2, box.y + inner / 2, box.w - inner, box.h - inner);
+      ctx.strokeStyle = this.c.accent;
+      ctx.lineWidth = outer;
+      ctx.strokeRect(box.x - outer / 2, box.y - outer / 2, box.w + outer, box.h + outer);
+    }
     ctx.restore();
   }
 

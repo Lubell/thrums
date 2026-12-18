@@ -18,7 +18,8 @@
     "pythonReady": 5000,
     "openLargeDraftToFirstPaint": 1500,
     "reopenWithoutPython": 1500,
-    "repaint": 50
+    "repaint": 50,
+    "stepOnePick": 16
   },
   "largeDraft": { "shafts": 32, "treadles": 32, "ends": 1000, "picks": 1000, "colors": 6 }
 }

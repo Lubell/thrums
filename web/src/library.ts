@@ -2,6 +2,7 @@
 // views (section 10): a draft opened once reopens from the cache, without Python.
 import type { BridgeClient } from "./bridge/client";
 import type { ConventionName, CustomConvention, View } from "./bridge/types";
+import { forgetPosition, positionKey } from "./companion/position";
 import * as db from "./storage/db";
 import * as files from "./storage/files";
 
@@ -145,6 +146,8 @@ export class Library {
   }
 
   async delete(entry: DraftEntry): Promise<void> {
+    // Where the weaver was in the companion goes with the draft.
+    forgetPosition(positionKey(entry.hash, entry.name));
     await db.remove("drafts", entry.id);
     await files.deleteFile(entry.id);
     const others = (await this.list()).some((e) => e.hash === entry.hash);

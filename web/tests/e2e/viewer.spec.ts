@@ -245,28 +245,37 @@ test("in Evening, Black and white shows raised warp dark, as Color does in the s
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
   await addDraft(page, DRAFT_V4);
-  // Lightness of every pixel of the canvas, after two frames for the paint to land.
-  const lightness = async (mode: string) => {
+  // Whether each pixel of the canvas is dark, after two frames for the paint to land.
+  // The first picture stays in the page, and only the counts come back.
+  const darkness = async (mode: string, compare: boolean) => {
     await page.getByRole("button", { name: mode, exact: true }).click();
-    return page.evaluate(async () => {
+    return page.evaluate(async (compare) => {
       for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r));
       const canvas = document.querySelector<HTMLCanvasElement>(".draft-canvas");
       const ctx = canvas?.getContext("2d");
-      if (!canvas || !ctx) return [];
+      if (!canvas || !ctx) return { pixels: 0, flipped: 0 };
       const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      const out: number[] = [];
-      for (let i = 0; i < data.length; i += 4) {
-        out.push((data[i] ?? 0) + (data[i + 1] ?? 0) + (data[i + 2] ?? 0));
+      const middle = 3 * 128;
+      const dark = new Uint8Array(data.length / 4);
+      for (let i = 0; i < dark.length; i++) {
+        dark[i] =
+          (data[i * 4] ?? 0) + (data[i * 4 + 1] ?? 0) + (data[i * 4 + 2] ?? 0) < middle ? 1 : 0;
       }
-      return out;
-    });
+      const w = window as unknown as { firstDark?: Uint8Array };
+      let flipped = 0;
+      if (compare && w.firstDark) {
+        for (let i = 0; i < dark.length; i++) if (dark[i] !== w.firstDark[i]) flipped++;
+      } else w.firstDark = dark;
+      return { pixels: dark.length, flipped };
+    }, compare);
   };
-  const ink = await lightness("Black and white");
-  const color = await lightness("Color");
+  const ink = await darkness("Black and white", false);
+  const color = await darkness("Color", true);
   // Light stays light and dark stays dark: only rules differ, not whole cells (with the
   // cloth in the theme's cream ink, every cell of the cloth would turn over).
-  const middle = 3 * 128;
-  const flipped = ink.filter((v, i) => v < middle !== (color[i] ?? 0) < middle).length;
-  expect(ink.length).toBeGreaterThan(0);
-  expect(flipped / ink.length).toBeLessThan(0.005);
+  expect(ink.pixels).toBeGreaterThan(0);
+  expect(color.pixels).toBe(ink.pixels);
+  const flipped = color.flipped;
+  const total = ink.pixels;
+  expect(flipped / total).toBeLessThan(0.005);
 });
