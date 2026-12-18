@@ -99,3 +99,16 @@ export async function snapshotSaved(page: Page): Promise<void> {
     { timeout: 60_000, polling: 500 },
   );
 }
+
+/** Longer than the companion's window for key and pedal bounces (KEY_REPEAT_MS, 250 ms). */
+export const KEY_PACE_MS = 300;
+const lastPress = new WeakMap<Page, number>();
+
+/** Press a step key at a weaver's pace: at least KEY_PACE_MS after the last paced press
+ * was handled, so the companion never takes it for a bounce, however slow the machine. */
+export async function pacedPress(page: Page, press: () => Promise<void>): Promise<void> {
+  const since = Date.now() - (lastPress.get(page) ?? 0);
+  if (since < KEY_PACE_MS) await page.waitForTimeout(KEY_PACE_MS - since);
+  await press();
+  lastPress.set(page, Date.now());
+}

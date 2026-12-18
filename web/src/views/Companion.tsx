@@ -68,6 +68,9 @@ function Swatch({ hex }: { hex: string }) {
 
 /** A second tap on Previous or Next sooner than this after the last is taken as a slip. */
 export const TAP_REPEAT_MS = 400;
+/** A second key or pedal press in the same direction sooner than this is taken as a
+ * bounce (cheap pedals send one press as two). */
+export const KEY_REPEAT_MS = 250;
 
 export function Companion(props: CompanionProps) {
   const { library, entry, settings, theme, onBack, onSettings } = props;
@@ -165,10 +168,10 @@ export function Companion(props: CompanionProps) {
       if (onControl && [" ", "Enter"].includes(event.key)) return;
       if (companion.next.includes(event.key)) {
         event.preventDefault();
-        stepBy(1);
+        keyStep(1, event.timeStamp);
       } else if (companion.previous.includes(event.key)) {
         event.preventDefault();
-        stepBy(-1);
+        keyStep(-1, event.timeStamp);
       }
     };
     window.addEventListener("keydown", down);
@@ -225,15 +228,24 @@ export function Companion(props: CompanionProps) {
 
   // A shaky tap that comes out double would step two picks, and the weaver would press
   // the wrong treadle. A tap in the same direction within TAP_REPEAT_MS of the last one
-  // is ignored: nobody weaves two picks that fast. Keys and pedals step every time (the
-  // browser gives their clicks a detail of 0).
+  // that counted is ignored: nobody weaves two picks that fast. Keys and pedals get a
+  // shorter window, KEY_REPEAT_MS, for pedals that bounce. Space and Enter on a button
+  // count as keys (the browser gives their clicks a detail of 0).
   const lastTap = useRef<{ by: 1 | -1 | 0; at: number }>({ by: 0, at: -Infinity });
+  const lastKey = useRef<{ by: 1 | -1 | 0; at: number }>({ by: 0, at: -Infinity });
+  function keyStep(by: 1 | -1, at: number) {
+    if (lastKey.current.by === by && at - lastKey.current.at < KEY_REPEAT_MS) return;
+    lastKey.current = { by, at };
+    stepBy(by);
+  }
   const tapStep = (by: 1 | -1, event: MouseEvent) => {
-    if (event.detail > 0) {
-      const now = event.timeStamp;
-      if (lastTap.current.by === by && now - lastTap.current.at < TAP_REPEAT_MS) return;
-      lastTap.current = { by, at: now };
+    if (event.detail === 0) {
+      keyStep(by, event.timeStamp);
+      return;
     }
+    const now = event.timeStamp;
+    if (lastTap.current.by === by && now - lastTap.current.at < TAP_REPEAT_MS) return;
+    lastTap.current = { by, at: now };
     stepBy(by);
   };
 

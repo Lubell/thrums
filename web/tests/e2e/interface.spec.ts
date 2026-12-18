@@ -14,6 +14,7 @@ import {
   snapshotSaved,
   toLibrary,
 } from "./helpers";
+import { DRAFTS } from "./setup";
 
 test.skip(OFFLINE, "skipped: no network (Pyodide's packages were not downloaded)");
 
@@ -408,4 +409,113 @@ test("Text Size and the system text size both scale the interface", async ({ pag
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Larger", exact: true }).click();
   await expect.poll(size).toBe(30);
+});
+
+test("the see-through Weave button reads clearly over the draft, in every theme, text size and drawdown", async ({
+  page,
+  isMobile,
+}) => {
+  // The rule above measures text against CSS backgrounds, which for the floating Weave
+  // button would be plain paper. This measures the pixels really behind its label: a
+  // screenshot with the label hidden, read in the page, against the label's color.
+  test.skip(!isMobile, "Weave floats only on a phone held upright");
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await addDraft(page, join(DRAFTS, "Point twill.thrums"));
+  await toLibrary(page);
+  const failures: string[] = [];
+  for (const theme of ["light", "dark"]) {
+    for (const size of ["normal", "large", "larger"]) {
+      await setUp(page, theme, size);
+      await page.locator(".entry-open").first().click();
+      await painted(page);
+      const weave = page.locator(".weave-float").getByRole("button", { name: "Weave at the loom" });
+      await expect(weave).toBeVisible();
+      // Zoom in so the cloth fills the screen behind the button.
+      for (let i = 0; i < 4; i++) await page.locator(".draft-canvas").press("+");
+      // Paper as drawn, to tell the draft from plain paper behind the label.
+      const paper = await page.evaluate(() => {
+        const probe = document.createElement("div");
+        probe.style.background = "var(--color-paper)";
+        document.body.append(probe);
+        const color = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return (/rgba?\(([^)]+)\)/.exec(color)?.[1] ?? "").split(/[\s,/]+/).map(Number);
+      });
+      let draftBehind = false;
+      for (const mode of ["Black and white", "Color", "Thread"]) {
+        await page.getByRole("button", { name: mode, exact: true }).click();
+        await page.waitForTimeout(300); // the repaint
+        const where = `${theme === "dark" ? "Evening" : "Light"}, ${size}, ${mode}`;
+        // The label: its color, and where its text is.
+        const { color, box } = await weave.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const r = range.getBoundingClientRect();
+          const color = getComputedStyle(el).color;
+          (el as HTMLElement).style.color = "transparent";
+          return { color, box: { x: r.x, y: r.y, width: r.width, height: r.height } };
+        });
+        const shot = await page.screenshot({ clip: box, scale: "css", animations: "disabled" });
+        await weave.evaluate((el) => {
+          (el as HTMLElement).style.color = "";
+        });
+        const result = await page.evaluate(
+          async ({ png, color, paper }) => {
+            const lum = (r: number, g: number, b: number) => {
+              const c = [r, g, b].map((v) => {
+                const s = v / 255;
+                return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+              });
+              return 0.2126 * (c[0] ?? 0) + 0.7152 * (c[1] ?? 0) + 0.0722 * (c[2] ?? 0);
+            };
+            const [fr = 0, fg = 0, fb = 0] = (/rgba?\(([^)]+)\)/.exec(color)?.[1] ?? "")
+              .split(/[\s,/]+/)
+              .map(Number);
+            const text = lum(fr, fg, fb);
+            const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+            const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+            const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+            const context = canvas.getContext("2d");
+            if (!context) throw new Error("no 2d context");
+            context.drawImage(bitmap, 0, 0);
+            const data = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+            let worst = Infinity;
+            let fromPaper = 0;
+            const low = [255, 255, 255];
+            const high = [0, 0, 0];
+            for (let i = 0; i < data.length; i += 4) {
+              const back = lum(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0);
+              for (let c = 0; c < 3; c++) {
+                fromPaper = Math.max(fromPaper, Math.abs((data[i + c] ?? 0) - (paper[c] ?? 0)));
+                low[c] = Math.min(low[c] ?? 255, data[i + c] ?? 0);
+                high[c] = Math.max(high[c] ?? 0, data[i + c] ?? 0);
+              }
+              const [hi, lo] = text > back ? [text, back] : [back, text];
+              worst = Math.min(worst, (hi + 0.05) / (lo + 0.05));
+            }
+            // How far apart the colors behind the label are, in the channel that varies most.
+            const spread = Math.max(...[0, 1, 2].map((c) => (high[c] ?? 0) - (low[c] ?? 0)));
+            return { worst, spread, fromPaper };
+          },
+          { png: shot.toString("base64"), color, paper },
+        );
+        // The draft must really be behind the label, or this proves nothing. Only 15% of it
+        // shows through: two thread colors, or a thread and paper, differ there by a dozen
+        // levels or more; paper's grain by a few. A label inside one paper-colored cell
+        // reads as over plain paper, so it is enough that one drawdown shows the draft.
+        if (result.spread >= 12 || result.fromPaper >= 12) draftBehind = true;
+        if (result.worst < MIN_CONTRAST) {
+          failures.push(`${where}: ${result.worst.toFixed(2)}:1 at worst`);
+        }
+        console.log(`Weave label over the draft, ${where}: ${result.worst.toFixed(2)}:1 at worst`);
+      }
+      if (!draftBehind) failures.push(`${theme}, ${size}: no draft behind the label`);
+      // ...and its label fits, on one line, at this text size.
+      const p = await measure(page);
+      failures.push(...p.targets.filter((t) => t.includes("Weave")).map((t) => `${size}: ${t}`));
+      await page.getByRole("button", { name: "Library" }).click();
+    }
+  }
+  expect(failures).toEqual([]);
 });

@@ -3,7 +3,15 @@
 // after looking at the difference.
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { OFFLINE, addDraft, forgetPaint, painted, pythonReady, toLibrary } from "./helpers";
+import {
+  OFFLINE,
+  addDraft,
+  forgetPaint,
+  pacedPress,
+  painted,
+  pythonReady,
+  toLibrary,
+} from "./helpers";
 import { DRAFTS } from "./setup";
 
 test.skip(OFFLINE, "skipped: no network (Pyodide's packages were not downloaded)");
@@ -69,8 +77,9 @@ for (const theme of ["light", "dark"] as const) {
     // The loom companion (stage M3): weaving at pick 7, and threading by 4 ends.
     await page.getByRole("button", { name: 'Weave "Point twill" at the loom' }).click();
     await painted(page);
-    for (let i = 0; i < 6; i++)
-      await page.getByRole("button", { name: "Next pick" }).press("Enter");
+    for (let i = 0; i < 6; i++) {
+      await pacedPress(page, () => page.getByRole("button", { name: "Next pick" }).press("Enter"));
+    }
     await expect(page.locator(".readout")).toContainText("Pick 7 of 64");
     await shot(page, `${label}-companion-weaving`);
     await page.getByRole("button", { name: "Threading", exact: true }).click();

@@ -2,21 +2,34 @@
 // and liftplan drafts, both drafting layouts, keys and pedals, and the remembered place.
 import { expect, test, type Page } from "@playwright/test";
 import { join } from "node:path";
-import { OFFLINE, LIFTPLAN_WIF, addDraft, forgetPaint, painted, toLibrary } from "./helpers";
+import {
+  KEY_PACE_MS,
+  OFFLINE,
+  LIFTPLAN_WIF,
+  addDraft,
+  forgetPaint,
+  pacedPress,
+  painted,
+  toLibrary,
+} from "./helpers";
 import { DRAFTS } from "./setup";
 
 test.skip(OFFLINE, "skipped: no network (Pyodide's packages were not downloaded)");
+// Step keys are pressed at a weaver's pace (see pacedPress), which takes a few seconds.
+test.describe.configure({ timeout: 60_000 });
 
 const POINT_TWILL = join(DRAFTS, "Point twill.thrums");
 const SINKING_TWILL = join(DRAFTS, "Sinking twill.thrums");
 
 const readout = (page: Page) => page.locator(".readout");
-// Enter on the buttons, as a keyboard or pedal would: taps in quick succession count as
-// one (see the double tap tests), and these helpers step as fast as the test runs.
+// Enter on the buttons, as a keyboard or pedal would, at a weaver's pace: presses in
+// quick succession count as one (see the double tap and bounce tests).
 const next = (page: Page) =>
-  page.getByRole("button", { name: /^Next (pick|ends?)$/ }).press("Enter");
+  pacedPress(page, () => page.getByRole("button", { name: /^Next (pick|ends?)$/ }).press("Enter"));
 const previous = (page: Page) =>
-  page.getByRole("button", { name: /^Previous (pick|ends?)$/ }).press("Enter");
+  pacedPress(page, () =>
+    page.getByRole("button", { name: /^Previous (pick|ends?)$/ }).press("Enter"),
+  );
 
 async function weave(page: Page, file: string): Promise<void> {
   await addDraft(page, file);
@@ -157,14 +170,16 @@ test("keys and pedals step, and new keys can be added", async ({ page }) => {
   // Next has the focus, so Space and Enter (as some pedals send) step forward too.
   await expect(page.getByRole("button", { name: "Next pick" })).toBeFocused();
   for (const key of ["PageDown", "ArrowRight", "ArrowDown", "Space", "Enter"]) {
-    await page.locator("body").press(key);
+    await pacedPress(page, () => page.locator("body").press(key));
   }
   await expect(readout(page)).toContainText("Pick 6 of 64");
-  for (const key of ["PageUp", "ArrowLeft"]) await page.locator("body").press(key);
+  for (const key of ["PageUp", "ArrowLeft"]) {
+    await pacedPress(page, () => page.locator("body").press(key));
+  }
   await expect(readout(page)).toContainText("Pick 4 of 64");
   // With the canvas focused too: its own arrow keys pan, so the step keys win.
   await page.locator(".draft-canvas").focus();
-  await page.keyboard.press("ArrowRight");
+  await pacedPress(page, () => page.keyboard.press("ArrowRight"));
   await expect(readout(page)).toContainText("Pick 5 of 64");
   // A pedal that sends B: added as a Next key in Settings.
   await page.getByRole("button", { name: "More" }).click();
@@ -338,17 +353,53 @@ test("a shaky double tap on Next steps once, and does not zoom the page", async 
   await expect(readout(page)).toContainText("Pick 4 of 64");
 });
 
-test("double clicks with a mouse step once; keys and pedals step every time", async ({
-  page,
-  isMobile,
-}) => {
+test("double clicks with a mouse step once", async ({ page, isMobile }) => {
   test.skip(isMobile, "a mouse");
   await page.goto("/");
   await weave(page, POINT_TWILL);
   await page.getByRole("button", { name: "Next pick" }).dblclick();
   await expect(readout(page)).toContainText("Pick 2 of 64");
-  for (const key of ["PageDown", "PageDown", "PageDown"]) await page.keyboard.press(key);
+});
+
+test("a pedal that bounces steps once; presses at a weaving pace all count", async ({ page }) => {
+  await page.goto("/");
+  await weave(page, POINT_TWILL);
+  // A bouncing pedal: the same key two or three times within a quarter of a second.
+  const bounce = (key: string) =>
+    page.evaluate((key) => {
+      for (let i = 0; i < 3; i++) {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      }
+    }, key);
+  await bounce("PageDown");
+  await expect(readout(page)).toContainText("Pick 2 of 64");
+  // Enter on the focused Next button bounces the same way.
+  await page.waitForTimeout(KEY_PACE_MS);
+  const nextButton = page.getByRole("button", { name: "Next pick" });
+  await expect(nextButton).toBeFocused();
+  // Enter and Space press a button with a click whose detail is 0.
+  await page.evaluate(() => {
+    for (let i = 0; i < 2; i++) {
+      document.activeElement?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    }
+  });
+  await expect(readout(page)).toContainText("Pick 3 of 64");
+  // The other direction straight away counts: a slip put right at once.
+  await bounce("PageUp");
+  await expect(readout(page)).toContainText("Pick 2 of 64");
+  // Presses a weaver makes, a little more than a quarter of a second apart, all count.
+  for (let i = 0; i < 3; i++) await pacedPress(page, () => page.keyboard.press("PageDown"));
   await expect(readout(page)).toContainText("Pick 5 of 64");
+  // The window is a quarter of a second and no more.
+  await page.evaluate(async () => {
+    const send = () =>
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }));
+    await new Promise((r) => setTimeout(r, 300));
+    send();
+    await new Promise((r) => setTimeout(r, 270));
+    send();
+  });
+  await expect(readout(page)).toContainText("Pick 7 of 64");
 });
 
 test("Settings opened at the loom goes back to the draft, at the same pick", async ({ page }) => {
