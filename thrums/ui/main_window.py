@@ -540,6 +540,9 @@ class MainWindow(QMainWindow):
             extra=["F1"],
         )
         self._action("user_guide", self.tr("&User Guide"), self.open_user_guide, menu=help_menu)
+        self._action(
+            "send_feedback", self.tr("Send &Feedback..."), self.send_feedback, menu=help_menu
+        )
         self._action("about", self.tr("&About Thrums"), self.show_about, menu=help_menu)
 
     def _build_rail(self) -> QWidget:
@@ -1622,6 +1625,25 @@ class MainWindow(QMainWindow):
             self.tr("User Guide"),
             self.tr("Thrums could not open your web browser. The guide is at {0}").format(
                 USER_GUIDE_URL
+            ),
+        )
+        return False
+
+    def send_feedback(self) -> bool:
+        """Help > Send Feedback: a new message in the browser, started with the three
+        questions, the Thrums version and the Linux distribution. Thrums sends nothing."""
+        from thrums import __version__
+        from thrums.app.feedback import FEEDBACK_TO, feedback_link, system_name
+
+        if self.open_location(QUrl(feedback_link(__version__, system_name()))):
+            self.statusBar().showMessage(
+                self.tr("Your feedback is ready to send in your web browser. Thank you."), 8000
+            )
+            return True
+        self.show_error(
+            self.tr("Send Feedback"),
+            self.tr("Thrums could not open your web browser. You can send feedback at {0}").format(
+                FEEDBACK_TO
             ),
         )
         return False

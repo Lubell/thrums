@@ -717,3 +717,10 @@ Before the merge (the user approved M2 after two checks):
 
 Decided by the user with the M2 approval: the desktop's Black and white drawdown matches the web app's (2026-12-17, item 8), dark where the warp is raised, in every theme. `thrums/ui/render.py` draws the cloth in the Light theme's ink, paper and rules when the theme's ink is light (`_Painter.ink_cloth`), in the raster and the vector (SVG, PDF) paths alike; the grids keep the theme's own colors. This replaces "the desktop's Evening drawdown is unchanged" in that item; the desktop-and-web comparison no longer differs there.
 
+
+## 2026-12-18: Help > Send Feedback (send-feedback)
+
+1. **Where feedback goes (the user's choice):** a new GitHub issue on the Thrums repository for now, since any address in the code is public. `FEEDBACK_TO` in `thrums/app/feedback.py` is the one line to change for an email address (`mailto:...`, already handled) or a form.
+2. **What it fills in:** the title "Feedback on Thrums <version>" and a body with three questions ("What were you trying to do? What happened? What did you expect?"), room to answer, then the Thrums version and the Linux distribution as `/etc/os-release` names it (`PRETTY_NAME`; Python's platform string if there is no such file).
+3. **Thrums sends nothing:** the browser opens with the text filled in, for the weaver to read, change and send. If the browser cannot be opened, a message gives the address.
+4. **User guide:** "When something goes wrong > Getting help" describes it.
