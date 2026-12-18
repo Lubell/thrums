@@ -2,7 +2,13 @@
 
 One entry per completed stage (see `SPEC.md` section 12).
 
-## Stage M2: viewer (awaiting review)
+## Desktop: Black and white cloth dark on light in Evening (desktop-ink-evening)
+
+- The desktop's Black and white drawdown (`thrums/ui/render.py`, on screen, in `thrums render` and in image, SVG and PDF export) draws the cloth in the Light theme's ink, paper and rules in every theme, so raised warp is dark in Evening too, as in the web app since M2 (DECISIONS 2026-12-18). The threading, tie-up and treadling keep Evening's cream marks.
+- `test_faint_rules_run_behind_ink_drawdown_cells` now expects Light's colors in both themes and also checks each cell's middle (raised: Light's ink; not raised: Light's paper); it fails on the old renderer. Desktop snapshot images changed: `twill-dark-1x`, `twill-dark-2x`, `fixture-liftplan-dark-1x`.
+- `web/scripts/compare-desktop.mjs` chooses each drawdown with its button (a draft with colors opens in Color, so the saved setting alone no longer did) and titles them "Black and white", "Color" and "Thread". The comparison page was made again: the Evening Black and white pairs now match.
+
+## Stage M2: viewer (approved 2026-12-18)
 
 - **Library** (`web/src/views/LibraryScreen.tsx`, `web/src/library.ts`): add .thrums and .wif files from the phone, kept on the device (OPFS, IndexedDB fallback), with a thumbnail, the loom line and when each was last opened; the same file twice is caught; delete asks first. Adding a draft opens it.
 - **Viewer** (`web/src/views/Viewer.tsx`, `web/src/render/`): a canvas port of the desktop's renderer, Black and white, Color and Thread drawdowns, all drafting layouts, Light and Evening, pinch and drag, Whole draft, and More (the draft's size, Zoom out, Zoom in). Phone portrait shows one part at a time with an overview strip; landscape and tablets show the whole draft. The tie-up notation label shows when the layout's filled cells differ from the loom's shed.

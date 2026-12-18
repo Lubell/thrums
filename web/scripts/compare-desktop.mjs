@@ -18,6 +18,7 @@ const PORT = 4190;
 const CELL = 24;
 const THEMES = ["light", "dark"];
 const MODES = ["ink", "color", "thread"];
+const LABELS = { ink: "Black and white", color: "Color", thread: "Thread" };
 
 mkdirSync(DRAFTS, { recursive: true });
 execFileSync("uv", ["run", "--project", "..", "python", "tests/e2e/make_drafts.py", DRAFTS], {
@@ -86,6 +87,8 @@ try {
         await page.waitForFunction(() => document.documentElement.dataset.draftPainted, null, {
           timeout: 120_000,
         });
+        // A draft with colors opens in Color whatever was chosen last, so choose the style.
+        await page.getByRole("button", { name: LABELS[mode], exact: true }).click();
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         await page.waitForTimeout(200);
         const web = `${name}-web.png`;
@@ -124,7 +127,9 @@ and by the web app's canvas at the same cell size, in both themes and each drawd
 The web picture is the whole canvas, so it has more paper around the draft.</p>
 ${rows
   .map(
-    (r) => `<section><h2>${r.title}: ${r.theme === "dark" ? "evening" : "light"}, ${r.mode}</h2>
+    (
+      r,
+    ) => `<section><h2>${r.title}: ${r.theme === "dark" ? "evening" : "light"}, ${LABELS[r.mode]}</h2>
 <div class="pair"><figure><figcaption>Desktop</figcaption><img src="${r.desktop}" alt="Desktop render"></figure>
 <figure><figcaption>Web</figcaption><img src="${r.web}" alt="Web render"></figure></div></section>`,
   )

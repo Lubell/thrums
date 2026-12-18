@@ -586,8 +586,10 @@ class _Painter:
             self.vector_drawdown(draft, block, part, win, (r0, c0))
             return
         if self.opt.drawdown is DrawdownMode.INK:
-            self.rules(block)
-            ink = _argb(self.c.ink)
+            cloth = self.ink_cloth()
+            self.cloth_paper(block, win, cloth)
+            self.rules(block, colors=(cloth.colors.rule_fine, cloth.colors.rule_strong))
+            ink = _argb(cloth.colors.ink)
             pixels = np.where(part, ink, np.uint32(0)).astype(np.uint32)
         else:
             # Same as color_drawdown, for the visible part only.
@@ -613,7 +615,7 @@ class _Painter:
         qp.drawImage(target, image)
         qp.restore()
         if self.opt.drawdown is DrawdownMode.INK:
-            self.ink_rules(block)
+            self.ink_rules(block, self.ink_cloth())
         else:
             if self.cell >= MIN_CELL_FOR_CLOTH_RULES:
                 # Paper-colored hairlines show on cloth that contrasts with the paper ...
@@ -639,9 +641,10 @@ class _Painter:
         """
         r0, c0 = start
         h, w = part.shape
+        ink_theme = self.ink_cloth()
         if self.opt.drawdown is DrawdownMode.INK:
             key = part.astype(np.int64)  # 1: ink
-            fills = {1: self.c.ink}
+            fills = {1: ink_theme.colors.ink}
         else:
             key = np.where(
                 part, draft.warp_colors[None, c0 : c0 + w], draft.weft_colors[r0 : r0 + h, None]
@@ -657,7 +660,8 @@ class _Painter:
         cloth_origin = QPointF(o.x() + dc0 * s, o.y() + dr0 * s)
         qp = self.qp
         if self.opt.drawdown is DrawdownMode.INK:
-            self.rules(block)
+            self.cloth_paper(block, win, ink_theme)
+            self.rules(block, colors=(ink_theme.colors.rule_fine, ink_theme.colors.rule_strong))
         qp.save()
         qp.setPen(Qt.PenStyle.NoPen)
         for value, color in fills.items():
@@ -666,8 +670,8 @@ class _Painter:
             qp.fillPath(path, qcolor(color))
         qp.restore()
         if self.opt.drawdown is DrawdownMode.INK:
-            fine_t, strong_t = self.theme.ink_rule_mix
-            ink, paper = self.c.ink, self.c.paper
+            fine_t, strong_t = ink_theme.ink_rule_mix
+            ink, paper = ink_theme.colors.ink, ink_theme.colors.paper
             lines = (mix(ink, paper, fine_t), mix(ink, paper, strong_t))
             # ink_rules: Lighten on dark ink, Darken on light ink.
             dark_ink = relative_luminance(ink) < relative_luminance(paper)
@@ -823,15 +827,33 @@ class _Painter:
         qp.fillRect(QRectF(rect.right(), top, t, rect.height() + 2 * t), color)
         qp.restore()
 
-    def ink_rules(self, block: Block) -> None:
+    def ink_cloth(self) -> Theme:
+        """The theme the Black and white cloth is drawn in: this one when its ink is
+        dark, else Light, so raised warp is dark on light in every theme, as in the
+        Color drawdown with the starting colors (DECISIONS 2026-12-18)."""
+        if relative_luminance(self.c.ink) < relative_luminance(self.c.paper):
+            return self.theme
+        return LIGHT
+
+    def cloth_paper(self, block: Block, win: tuple[int, int, int, int], cloth: Theme) -> None:
+        """The cloth's own paper under its visible part, when it is not this theme's."""
+        if cloth is self.theme:
+            return
+        dr0, dr1, dc0, dc1 = win
+        o = self.block_origin(block)
+        s = self.cell
+        target = QRectF(o.x() + dc0 * s, o.y() + dr0 * s, (dc1 - dc0) * s, (dr1 - dr0) * s)
+        self.qp.fillRect(target, qcolor(cloth.colors.paper))
+
+    def ink_rules(self, block: Block, cloth: Theme) -> None:
         """Faint rules across ink cells, so the grid seems to run behind the cloth.
 
         The rule color lies between ink and paper and is composited with
         Lighten (dark ink) or Darken (light ink), which changes ink cells only:
         paper cells and the rules already drawn on them keep their color.
         """
-        fine_t, strong_t = self.theme.ink_rule_mix
-        ink, paper = self.c.ink, self.c.paper
+        fine_t, strong_t = cloth.ink_rule_mix
+        ink, paper = cloth.colors.ink, cloth.colors.paper
         dark_ink = relative_luminance(ink) < relative_luminance(paper)
         mode = (
             QPainter.CompositionMode.CompositionMode_Lighten
